@@ -11,7 +11,9 @@ Features: Learning (LMS, skill tree, analysis, planner), AI agent, Library, Know
 ## Decided by you
 
 - Private by default; any item or space can be shared with one or both of the others.
-- Two ways in for now: a portable Windows app (Tauri, no install) and a dedicated phone app. No web page for now.
+- Two ways in for now: a portable Windows app (Tauri, no install) and a dedicated Android app. The web page is for development, and is built first.
+- No accounts and no logins. Each copy of the app belongs to one person.
+- Backend code in `src/core`; frontends in `src/windows`, `src/browser` and `src/android`.
 - The code lives on the device, and everything except sharing, sync, backup and the AI agent works fully offline.
 - A remote server for sharing, sync and backup. It can read the data, but is locked down.
 - The AI agent does small, undoable things directly. It asks before deleting, sharing, changing finances or making bulk changes.
@@ -26,7 +28,7 @@ Features: Learning (LMS, skill tree, analysis, planner), AI agent, Library, Know
                              │ encrypted sync
               ┌──────────────▼──────────────┐
               │ Remote server               │
-              │ logins · sharing · sync     │
+              │ devices · sharing · sync    │
               │ snapshots · files           │
               │ AI agent                    │
               └──────────────┬──────────────┘
@@ -46,7 +48,7 @@ Features: Learning (LMS, skill tree, analysis, planner), AI agent, Library, Know
 
 ## How it is built (my calls)
 
-- **One TypeScript codebase.** React screens shared by both clients: Tauri for the portable Windows app, Capacitor for the phone app.
+- **One TypeScript codebase.** React screens live in `src/browser` and are reused by both apps: Tauri for the portable Windows app, Capacitor for the phone app.
 - **SQLite on every device and on the server.** Screens read and write the local copy only; sync runs in the background.
 - **Portable Windows app.** Runs from its own folder, with the database and files beside it. It uses the WebView2 engine that comes with Windows 11, and can update itself without touching the data.
 - **Screens adapt to any window size,** and the app can open several windows. The phone gets its own touch layouts.
@@ -62,7 +64,8 @@ Features: Learning (LMS, skill tree, analysis, planner), AI agent, Library, Know
 - Unsharing stops updates and removes the item from the other person's app, but cannot undo copies they already made.
 
 ### Security and backup
-- Two-step login, revocable devices, encrypted connections and disks.
+- No logins: each device is linked once with a short-lived, one-time code and then holds its own key. Lost devices can be revoked. Connections and disks are encrypted.
+- Anyone who can open an unlocked device can open the app, so the device's own lock is the protection.
 - No in-app way to view someone else's private data. Whoever runs the server can technically reach it.
 - Dated snapshots, encrypted and stored with a different provider, with a tested restore.
 - Secrets and personal data never go in the repo, which is currently **public**. Recommend making it private.
@@ -79,13 +82,12 @@ Features: Learning (LMS, skill tree, analysis, planner), AI agent, Library, Know
 - The app's data folder is readable by anyone holding the laptop or USB stick unless the disk is encrypted.
 - Windows may show an "unknown publisher" warning unless the app is code-signed, which costs money.
 - WebView2 may be missing on some older Windows 10 machines.
-- Long-term iPhone installation generally needs a paid Apple developer account; Android can install directly.
 - Ongoing costs: server, backup storage and AI usage.
 
 ## Left open
 
-- Phone types (Android, iPhone or both)
-- Whether and when to add a web page; it could reuse the same screens
+- Whether the web page ever becomes more than a development version
+- Where the remote server's code lives in the repo
 - Server provider and AI provider
 - Details of every feature, visual style, build order
 
