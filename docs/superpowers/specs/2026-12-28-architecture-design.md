@@ -11,7 +11,8 @@ Features: Learning (LMS, skill tree, analysis, planner), AI agent, Library, Know
 ## Decided by you
 
 - Private by default; any item or space can be shared with one or both of the others.
-- Two ways in for now: the laptop browser and a dedicated phone app. The portable laptop app is deferred.
+- Two ways in for now: a portable Windows app (Tauri, no install) and a dedicated phone app. No web page for now.
+- The code lives on the device, and everything except sharing, sync, backup and the AI agent works fully offline.
 - A remote server for sharing, sync and backup. It can read the data, but is locked down.
 - The AI agent does small, undoable things directly. It asks before deleting, sharing, changing finances or making bulk changes.
 - Learning: a mix of outside and own material; skills level up from evidence plus your confirmation. Planner: parked.
@@ -19,14 +20,14 @@ Features: Learning (LMS, skill tree, analysis, planner), AI agent, Library, Know
 ## Shape
 
 ```
-      Laptop browser               Phone app
+   Portable Windows app            Phone app
       own data copy                own data copy
              └───────────────┬───────────────┘
                              │ encrypted sync
               ┌──────────────▼──────────────┐
               │ Remote server               │
               │ logins · sharing · sync     │
-              │ snapshots · files · web page│
+              │ snapshots · files           │
               │ AI agent                    │
               └──────────────┬──────────────┘
                              └─> encrypted backups, different provider
@@ -38,13 +39,18 @@ Features: Learning (LMS, skill tree, analysis, planner), AI agent, Library, Know
 |---|---|---|
 | One online app on a managed backend | Least work, but no full copy on your devices | Replaced by your direction |
 | One home machine serving everyone | Simple, but everyone is down when it is off | Replaced by your direction |
+| Laptop client: local web app | Needs a background server program anyway, and a larger download | Not chosen |
+| Laptop client: Flutter | Somewhat lighter and faster to start, but weaker for rich notes and in-app web content | Not chosen |
+| **Laptop client: Tauri** | Small, with strong notes and web content; uses a browser engine | **Chosen** |
 | **Copy on each device + remote server** | Fastest and works offline; sync is the hard part | **Chosen** |
 
 ## How it is built (my calls)
 
-- **One TypeScript codebase.** React screens shared by both clients: a normal browser on the laptop, Capacitor for the phone app.
+- **One TypeScript codebase.** React screens shared by both clients: Tauri for the portable Windows app, Capacitor for the phone app.
 - **SQLite on every device and on the server.** Screens read and write the local copy only; sync runs in the background.
-- **The web page is served by the remote server,** and keeps its own local copy too. Nothing is installed on the laptop.
+- **Portable Windows app.** Runs from its own folder, with the database and files beside it. It uses the WebView2 engine that comes with Windows 11, and can update itself without touching the data.
+- **Screens adapt to any window size,** and the app can open several windows. The phone gets its own touch layouts.
+- **Skill tree:** ordinary page elements for up to several hundred visible skills; canvas or WebGL only if it outgrows that.
 - **Shared core, separate modules.** The core owns people, sharing, links, tags, search, reminders, custom fields and themes. Each feature is a module with its own tables and screens, loaded when opened and able to be switched off.
 - **Common item identity.** Every task, note, course or expense has one core record (id, type, owner, space, title), so sharing, linking and search are built once.
 
@@ -70,15 +76,16 @@ Features: Learning (LMS, skill tree, analysis, planner), AI agent, Library, Know
 ## Risks
 
 - **Sync is the hardest part,** so it is proved first with one simple feature.
-- The browser's local copy is readable by anyone who can use that laptop account, so signing out must clear it.
-- Browsers can clear stored data, so the web page must sync promptly.
+- The app's data folder is readable by anyone holding the laptop or USB stick unless the disk is encrypted.
+- Windows may show an "unknown publisher" warning unless the app is code-signed, which costs money.
+- WebView2 may be missing on some older Windows 10 machines.
 - Long-term iPhone installation generally needs a paid Apple developer account; Android can install directly.
 - Ongoing costs: server, backup storage and AI usage.
 
 ## Left open
 
 - Phone types (Android, iPhone or both)
-- Whether and when to add the portable laptop app; it could reuse the same screens
+- Whether and when to add a web page; it could reuse the same screens
 - Server provider and AI provider
 - Details of every feature, visual style, build order
 
@@ -90,7 +97,7 @@ Features: Learning (LMS, skill tree, analysis, planner), AI agent, Library, Know
 
 ## Verification (for the first build)
 
-A sync proof with one simple item type on laptop browser and phone must show:
+A sync proof with one simple item type on the Windows app and phone must show:
 - edits made offline on two devices both arrive after reconnecting
 - same-field conflicts resolve identically everywhere, with history kept
 - a private item never reaches another person's device, even with a tampered client
