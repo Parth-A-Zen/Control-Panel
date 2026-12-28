@@ -1,0 +1,353 @@
+import { useEffect, useInsertionEffect, useRef, useState, type FormEvent } from 'react'
+import { byNeed, pace } from '../core/goals.ts'
+import {
+  PANELS, originAt,
+  addDays, addTask, dateOf, dayKey, monthGrid, tasksFor, toggleTask,
+  type State,
+} from '../core/panel.ts'
+import { Dock } from './Dock.tsx'
+import { clock, clockAt, format, longDate } from './format.ts'
+import { Goals } from './Goals.tsx'
+import { Home } from './Home.tsx'
+import { Month } from './Month.tsx'
+import { PAGES, go, usePage } from './pages.tsx'
+import { Scene } from './Scene.tsx'
+import { Settings } from './Settings.tsx'
+import { Side } from './Side.tsx'
+import { Tree } from './Tree.tsx'
+import { KEY, load, save } from './storage.ts'
+
+type Update = (change: (state: State) => State) => void
+/** Makes a change and offers to undo it. */
+type Change = (what: string, change: (state: State) => State) => void
+type View = { state: State; update: Update; day: string; today: string; pick: (day: string) => void }
+
+const percent = (hours: number, minutes: number) => `${((hours * 60 + minutes) / 1440) * 100}%`
+
+function useNow() {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const next = new Date()
+      setNow((last) => (Math.floor(+last / 60000) === Math.floor(+next / 60000) ? last : next))
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [])
+  return now
+}
+
+export function App() {
+  const page = usePage()
+  const [first] = useState(load)
+  const [state, setState] = useState(first.state)
+  const [problem, setProblem] = useState(first.problem)
+  const [picked, setPicked] = useState<string | null>(null)
+  const [undo, setUndo] = useState<{ what: string; before: State } | null>(null)
+  const [time, setTime] = useState('')
+  const [dockOpen, setDockOpen] = useState(false)
+  const adding = useRef(false)
+  const titleInput = useRef<HTMLInputElement>(null)
+  const now = useNow()
+  const today = dayKey(now)
+  const day = picked ?? today
+
+  const store = (next: State) => {
+    setState(next)
+    setProblem(save(next) ? '' : 'Your last change could not be saved. Browser storage may be full or blocked.')
+  }
+  // Any later change drops the undo, so undoing can never throw that change away.
+  const update: Update = (change) => {
+    store(change(state))
+    setUndo(null)
+  }
+  const change: Change = (what, change) => {
+    store(change(state))
+    setUndo({ what, before: state })
+  }
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== KEY) return
+      setState(load().state)
+      setUndo(null)
+    }
+    addEventListener('storage', onStorage)
+    return () => removeEventListener('storage', onStorage)
+  }, [])
+
+  const quickAdd = () => {
+    setPicked(null)
+    if (location.pathname === '/today') return titleInput.current?.focus()
+    adding.current = true
+    go('/today')
+  }
+  useEffect(() => {
+    if (adding.current) titleInput.current?.focus()
+    adding.current = false
+  }, [page])
+
+  // Hotkeys: a number for each page, N for a new task.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).matches('input:not([type=checkbox], [type=radio]), textarea')) return
+      const target = PAGES[Number(e.key) - 1]
+      if (target) {
+        ;(document.activeElement as HTMLElement | null)?.blur() // or a link clicked earlier would hold the side panel open
+        go(target.path)
+      }
+      if (e.key.toLowerCase() !== 'n') return
+      e.preventDefault()
+      quickAdd()
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [])
+
+  // Set before anything on the page is measured, or the backdrop would be seen sliding into place on arrival.
+  useInsertionEffect(() => {
+    const root = document.documentElement
+    root.style.colorScheme = state.theme === 'day' ? 'light' : 'dark'
+    root.dataset.lamp = state.lamp
+    root.dataset.spacing = state.spacing
+    // The page is pushed away from wherever the tree starts.
+    const from = originAt(state.origin)
+    root.style.setProperty('--push-x', `${from.x === 0.5 ? 0 : 1 - from.x * 2}`)
+    root.style.setProperty('--push-y', `${from.x === 0.5 ? 1 - from.y * 2 : 0}`)
+    root.style.setProperty('--origin', `${from.x * 100}% ${from.y * 100}%`)
+  }, [state.theme, state.lamp, state.spacing, state.origin])
+
+  const view: View = { state, update, day, today, pick: (d) => setPicked(d === today ? null : d) }
+  const timed = tasksFor(state.tasks, day, today).filter((t) => t.time)
+  const nowTime = now.toTimeString().slice(0, 5)
+  const next = tasksFor(state.tasks, today, today).find((t) => !t.done && t.day === today && t.time >= nowTime)
+  const todays = tasksFor(state.tasks, today, today)
+  const around = {
+    behind: byNeed(state.goals, today).filter((g) => pace(g, today).state === 'behind').length,
+    page: page.path,
+    time: clock(now),
+    next: next ? `${clockAt(next.time)} ${next.title}` : '',
+  }
+  const shown = state.panels.filter((p) => p.on)
+
+  const content = {
+    tasks: <Tasks {...view} time={time} setTime={setTime} titleInput={titleInput} change={change} />,
+    calendar: <Calendar key={day} {...view} />,
+    note: <Note {...view} />,
+    week: <Week {...view} />,
+  }
+
+  return (
+    <>
+      <Scene />
+      {problem && <p className="problem" role="alert">{problem}</p>}
+
+      <div className="page">
+        {page.name === 'Home' && <Home state={state} today={today} change={change} onAddTask={quickAdd} week={<Week {...view} pick={(d) => { view.pick(d); go('/today') }} />} />}
+        {page.name === 'Goals' && <Goals goals={state.goals} today={today} change={change} update={(edit) => update((s) => ({ ...s, goals: edit(s.goals) }))} />}
+
+        {page.name === 'Calendar' && <Month tasks={state.tasks} today={today} pick={(d) => { view.pick(d); go('/today') }} />}
+        {page.name === 'Tree' && <Tree leaves={state.leaves} growth={state.growth} origin={state.origin} />}
+        {page.name === 'Settings' && <Settings state={state} update={update} />}
+
+        {page.name === 'Today' && (
+          <>
+            <header className="band">
+              <h1>{longDate(day)}</h1>
+              {day !== today && <button onClick={() => setPicked(null)}>Back to today</button>}
+              {/* A mouse and touch shortcut. The time field in Tasks does the same job for keyboards and screen readers. */}
+              <div className="hours" aria-hidden="true">
+                {Array.from({ length: 24 }, (_, h) => {
+                  const hour = `${String(h).padStart(2, '0')}:00`
+                  return (
+                    <button
+                      key={h}
+                      tabIndex={-1}
+                      title={`Add a task at ${clockAt(hour)}`}
+                      data-past={day < today || (day === today && h < now.getHours())}
+                      disabled={!state.panels.some((p) => p.id === 'tasks' && p.on)}
+                      onClick={() => {
+                        setTime(hour)
+                        titleInput.current?.focus()
+                      }}
+                    >
+                      {h % 6 === 0 && <span>{new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: 'numeric' })}</span>}
+                    </button>
+                  )
+                })}
+                {timed.map((t) => {
+                  const [h, m] = t.time.split(':').map(Number)
+                  return <i key={t.id} className="lamp" data-done={!!t.done} style={{ left: percent(h, m) }} />
+                })}
+                {day === today && <i className="needle" style={{ left: percent(now.getHours(), now.getMinutes()) }} />}
+              </div>
+            </header>
+
+            <main className="board">
+              {shown.map((p) => (
+                <section key={p.id} className="plate" data-wide={p.wide} aria-label={PANELS[p.id]}>
+                  {content[p.id]}
+                </section>
+              ))}
+              {!shown.length && <p className="empty">Every panel is switched off. Open Settings to bring some back.</p>}
+            </main>
+          </>
+        )}
+      </div>
+
+      <div role="status">
+        {undo && (
+          <div className="toast">
+            <span>{undo.what}</span>
+            <button
+              onClick={() => {
+                store(undo.before)
+                setUndo(null)
+              }}
+            >
+              Undo
+            </button>
+            <button onClick={() => setUndo(null)}>Dismiss</button>
+          </div>
+        )}
+      </div>
+
+      <Side page={around.page} behind={around.behind} />
+      <Dock
+        {...around}
+        finished={todays.length ? todays.filter((t) => t.done).length / todays.length : null}
+        open={dockOpen}
+        setOpen={setDockOpen}
+      />
+    </>
+  )
+}
+
+function Tasks({ state, update, day, today, time, setTime, titleInput, change }: View & {
+  time: string
+  setTime: (time: string) => void
+  titleInput: React.RefObject<HTMLInputElement | null>
+  change: Change
+}) {
+  const [title, setTitle] = useState('')
+  const tasks = tasksFor(state.tasks, day, today)
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (!title.trim()) return
+    update((s) => addTask(s, { id: crypto.randomUUID(), title, day, time }))
+    setTitle('')
+    setTime('')
+    titleInput.current?.focus()
+  }
+
+  return (
+    <>
+      <h2>{day === today ? 'Today' : format(day, { weekday: 'long' })}</h2>
+      <form className="add" onSubmit={submit}>
+        <input ref={titleInput} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder="What needs doing?" aria-label="New task" />
+        <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Time, optional" />
+        <button>Add task</button>
+      </form>
+      {tasks.length ? (
+        <ul className="tasks">
+          {tasks.map((t) => (
+            <li key={t.id}>
+              <label>
+                <input type="checkbox" checked={!!t.done} onChange={() => update((s) => toggleTask(s, t.id, today))} />
+                <span className="title">{t.title}</span>
+              </label>
+              <span className="when">
+                {t.day !== day && `from ${format(t.day, { day: 'numeric', month: 'short' })} `}
+                {t.time && clockAt(t.time)}
+              </span>
+              <button
+                className="quiet"
+                aria-label={`Delete ${t.title}`}
+                onClick={() => change(`Deleted “${t.title}”`, (s) => ({ ...s, tasks: s.tasks.filter((x) => x.id !== t.id) }))}
+              >
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="empty">Nothing here yet. Add a task above, or pick an hour on the day band to give it a time.</p>
+      )}
+    </>
+  )
+}
+
+function Calendar({ state, day, today, pick }: View) {
+  const [month, setMonth] = useState(day)
+  const turn = (step: number) => {
+    const d = dateOf(month)
+    setMonth(dayKey(new Date(d.getFullYear(), d.getMonth() + step, 1)))
+  }
+  const grid = monthGrid(month)
+  const busy = new Set(state.tasks.filter((t) => !t.done).map((t) => t.day))
+
+  return (
+    <>
+      <div className="plate-head">
+        <h2 aria-live="polite">{format(month, { month: 'long', year: 'numeric' })}</h2>
+        <button className="quiet" aria-label="Previous month" onClick={() => turn(-1)}>‹</button>
+        <button className="quiet" aria-label="Next month" onClick={() => turn(1)}>›</button>
+      </div>
+      <div className="month">
+        {grid.slice(0, 7).map((d) => (
+          <span key={d} aria-hidden="true">{format(d, { weekday: 'narrow' })}</span>
+        ))}
+        {grid.map((d) => (
+          <button
+            key={d}
+            aria-label={longDate(d) + (busy.has(d) ? ', has open tasks' : '')}
+            aria-pressed={d === day}
+            aria-current={d === today ? 'date' : undefined}
+            data-outside={d.slice(0, 7) !== month.slice(0, 7)}
+            data-busy={busy.has(d)}
+            onClick={() => pick(d)}
+          >
+            {Number(d.slice(8))}
+          </button>
+        ))}
+      </div>
+    </>
+  )
+}
+
+function Note({ state, update }: View) {
+  return (
+    <>
+      <h2 id="note-title">Scratch note</h2>
+      <textarea
+        aria-labelledby="note-title"
+        value={state.note}
+        onChange={(e) => update((s) => ({ ...s, note: e.target.value }))}
+        placeholder="Write anything down. It saves as you type."
+      />
+    </>
+  )
+}
+
+function Week({ state, day, today, pick }: View) {
+  return (
+    <>
+      <h2>Next seven days</h2>
+      <div className="week">
+        {Array.from({ length: 7 }, (_, i) => addDays(today, i)).map((d) => {
+          const open = tasksFor(state.tasks, d, today).filter((t) => !t.done)
+          return (
+            <button key={d} aria-pressed={d === day} onClick={() => pick(d)}>
+              <span className="week-day">
+                {format(d, { weekday: 'short' })} <b>{Number(d.slice(8))}</b>
+              </span>
+              {open.slice(0, 3).map((t) => <span key={t.id} className="week-task">{t.title}</span>)}
+              {open.length > 3 && <span>{open.length - 3} more</span>}
+              {!open.length && <span className="empty">Free</span>}
+            </button>
+          )
+        })}
+      </div>
+    </>
+  )
+}

@@ -4,6 +4,13 @@
 
 A personal management system for three people that replaces a pile of separate apps with one connected place. It must be very fast, visually appealing and highly customizable.
 
+**What it is for, in order:**
+1. **The long view.** See where I am going, whether I am heading in the right direction, and whether my speed is right: neither falling behind nor overloading.
+2. **Day to day.** Run daily life, with a visible link between today's work and the long-term goals.
+3. **Tools.** Knowledge base, library, AI agent and the rest support the first two.
+
+When features compete for space or build order, this order decides.
+
 We are still in discussion. This document records the **architecture only**. Feature details come later, one feature at a time. **Approving it does not start any app building.**
 
 Features: Learning (LMS, skill tree, analysis, planner), AI agent, Library, Knowledge Base, Meetings, Tasks, Portfolio, Career + Goals, Calendar + Habits, Finance with tabs.
