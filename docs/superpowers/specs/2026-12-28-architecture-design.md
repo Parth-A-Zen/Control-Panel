@@ -11,8 +11,7 @@ Features: Learning (LMS, skill tree, analysis, planner), AI agent, Library, Know
 ## Decided by you
 
 - Private by default; any item or space can be shared with one or both of the others.
-- The main code lives on each person's machine: a lightweight portable app, no install. Also usable as a web page.
-- A dedicated phone app.
+- Two ways in for now: the laptop browser and a dedicated phone app. The portable laptop app is deferred.
 - A remote server for sharing, sync and backup. It can read the data, but is locked down.
 - The AI agent does small, undoable things directly. It asks before deleting, sharing, changing finances or making bulk changes.
 - Learning: a mix of outside and own material; skills level up from evidence plus your confirmation. Planner: parked.
@@ -20,9 +19,9 @@ Features: Learning (LMS, skill tree, analysis, planner), AI agent, Library, Know
 ## Shape
 
 ```
- Portable laptop app     Phone app        Web page
- own data copy           own data copy    own data copy in the browser
-        └────────────────────┼────────────────┘
+      Laptop browser               Phone app
+      own data copy                own data copy
+             └───────────────┬───────────────┘
                              │ encrypted sync
               ┌──────────────▼──────────────┐
               │ Remote server               │
@@ -37,15 +36,15 @@ Features: Learning (LMS, skill tree, analysis, planner), AI agent, Library, Know
 
 | Approach | Trade-off | Result |
 |---|---|---|
-| One online app on a managed backend | Least work, but nothing lives on your machine | Replaced by your direction |
+| One online app on a managed backend | Least work, but no full copy on your devices | Replaced by your direction |
 | One home machine serving everyone | Simple, but everyone is down when it is off | Replaced by your direction |
 | **Copy on each device + remote server** | Fastest and works offline; sync is the hard part | **Chosen** |
 
 ## How it is built (my calls)
 
-- **One TypeScript codebase.** React screens shared by all three clients: Tauri for the portable app, Capacitor for the phone, a normal browser for the web page.
+- **One TypeScript codebase.** React screens shared by both clients: a normal browser on the laptop, Capacitor for the phone app.
 - **SQLite on every device and on the server.** Screens read and write the local copy only; sync runs in the background.
-- **The web page is served by the remote server,** and keeps its own local copy too. This replaces the "local web page" I mentioned in chat: it avoids running a second server program on each laptop.
+- **The web page is served by the remote server,** and keeps its own local copy too. Nothing is installed on the laptop.
 - **Shared core, separate modules.** The core owns people, sharing, links, tags, search, reminders, custom fields and themes. Each feature is a module with its own tables and screens, loaded when opened and able to be switched off.
 - **Common item identity.** Every task, note, course or expense has one core record (id, type, owner, space, title), so sharing, linking and search are built once.
 
@@ -71,14 +70,15 @@ Features: Learning (LMS, skill tree, analysis, planner), AI agent, Library, Know
 ## Risks
 
 - **Sync is the hardest part,** so it is proved first with one simple feature.
-- The portable app's data folder is readable by anyone holding the laptop or USB stick unless the disk is encrypted.
+- The browser's local copy is readable by anyone who can use that laptop account, so signing out must clear it.
 - Browsers can clear stored data, so the web page must sync promptly.
 - Long-term iPhone installation generally needs a paid Apple developer account; Android can install directly.
 - Ongoing costs: server, backup storage and AI usage.
 
 ## Left open
 
-- Phone types (Android, iPhone or both) and laptop systems other than Windows
+- Phone types (Android, iPhone or both)
+- Whether and when to add the portable laptop app; it could reuse the same screens
 - Server provider and AI provider
 - Details of every feature, visual style, build order
 
@@ -90,7 +90,7 @@ Features: Learning (LMS, skill tree, analysis, planner), AI agent, Library, Know
 
 ## Verification (for the first build)
 
-A sync proof with one simple item type on laptop, phone and web must show:
+A sync proof with one simple item type on laptop browser and phone must show:
 - edits made offline on two devices both arrive after reconnecting
 - same-field conflicts resolve identically everywhere, with history kept
 - a private item never reaches another person's device, even with a tampered client
