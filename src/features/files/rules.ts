@@ -6,6 +6,12 @@ export type Folder = Entry & { size?: undefined }
 /** `type` is one from the list below, or '' for a file that can only be downloaded. `day` is when it was added, or last changed on the disk (YYYY-MM-DD), and `changed` the exact moment of that. The contents are kept apart. */
 export type StoredFile = Entry & { type: string; size: number; changed?: number }
 export type Item = Folder | StoredFile
+export type FilesData = {
+  files: StoredFile[]
+  folders: Folder[]
+  /** Files and folders that were deleted while they may still be there. */
+  trash: string[]
+}
 export type Kind = 'image' | 'pdf' | 'text' | 'sound' | 'video' | 'other'
 
 /** The only files that are ever shown, by the end of their name, and what they are shown as. A web page is not one of them, as its scripts could read everything saved here. */

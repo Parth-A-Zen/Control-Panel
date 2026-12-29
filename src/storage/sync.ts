@@ -30,6 +30,8 @@ export type Doc = {
   take: (text: string, was: string) => boolean | Promise<boolean>
   /** A few words about what is in it, for when a choice has to be made. */
   about: (text: string) => string
+  /** Whether `mine` has less than `theirs` because something was damaged. What is in the folder is then copied to Backups before it is replaced. */
+  loses?: (mine: string, theirs: string) => boolean
 }
 
 /** What was last seen in the folder. */
@@ -197,6 +199,7 @@ async function settleDoc(to: Disk, link: Link, doc: Doc, answer?: Answer, onlyLo
     if (onlyLook) return null
     if (use === 'mine') {
       await backUpDaily(to, name, raw || mine)
+      if (theirs && doc.loses?.(mine, theirs)) await backUp(to, `${name} ${stamp(new Date())} from the folder.json`, raw)
       if (doc.path.length > 1) await to.makeFolder(doc.path.slice(0, -1))
       if ((await (await to.write(doc.path, new Blob([mine]))).text()) !== mine) throw new Error('It was not written whole')
     } else if (use === 'theirs' && !(await doc.take(theirs!, mine))) continue

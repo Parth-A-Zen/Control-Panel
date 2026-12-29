@@ -4,6 +4,7 @@ import { tasksFor } from '../tasks/rules.ts'
 
 /** Within one local day (YYYY-MM-DD). Times are HH:MM, and `end` can be 24:00 for midnight. Both are '' when it lasts all day. */
 export type Event = { id: string; title: string; day: string; start: string; end: string }
+export type CalendarData = { events: Event[] }
 
 /** Anything the calendar shows. Tasks and goals have no `end`. */
 export type Item = { kind: 'event' | 'task' | 'goal'; id: string; title: string; day: string; start: string; end: string; done: boolean }

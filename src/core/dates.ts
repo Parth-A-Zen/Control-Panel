@@ -9,6 +9,11 @@ export function dateOf(day: string): Date {
   return new Date(y, m - 1, d)
 }
 
+/** Whether it is a day that exists. */
+export const isDay = (v: unknown) => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && dayKey(dateOf(v)) === v
+/** The day something was finished, or null. */
+export const isDone = (v: unknown) => v === null || isDay(v)
+
 export function addDays(day: string, count: number): string {
   const date = dateOf(day)
   date.setDate(date.getDate() + count)

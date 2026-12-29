@@ -9,6 +9,7 @@ export type Habit = {
   /** The days it was kept, oldest first. */
   done: string[]
 }
+export type HabitsData = { habits: Habit[] }
 /** What a day was for a habit. `open` is today while it still waits. */
 export type Mark = 'kept' | 'missed' | 'rest' | 'open'
 

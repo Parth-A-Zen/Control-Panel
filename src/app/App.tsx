@@ -1,6 +1,6 @@
 import { useEffect, useInsertionEffect, useRef, useState } from 'react'
 import { dayKey } from '../core/dates.ts'
-import { BLANK, originAt, parseState, stateText, type State } from '../core/state.ts'
+import { BLANK, aboutState, parseState, stateText, takeOver, type State } from '../core/state.ts'
 import { CalendarPage } from '../features/calendar/CalendarPage.tsx'
 import { Files } from '../features/files/Files.tsx'
 import { goBack } from '../features/files/rules.ts'
@@ -16,6 +16,7 @@ import { Today } from '../features/today/Today.tsx'
 import { WeekPanel, type Change, type Update, type View } from '../features/today/TodayPanels.tsx'
 import { Tools } from '../features/tools/Tools.tsx'
 import { Tree } from '../features/tree/Tree.tsx'
+import { originAt } from '../features/tree/rules.ts'
 import { Ask, StorageNotice } from '../storage/StorageParts.tsx'
 import { useEmptyTrash } from '../storage/fileStore.ts'
 import { DATA, itemsOf } from '../storage/folder.ts'
@@ -39,7 +40,8 @@ function lastUndo(): Undo | null {
     return null // there is none
   }
 }
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+/** How many pieces are set aside in the text of the data. */
+const asideIn = (text: string): number => (text.includes('"damaged"') && JSON.parse(text).damaged?.length) || 0
 
 function useNow() {
   const [now, setNow] = useState(() => new Date())
@@ -113,6 +115,15 @@ export function App() {
     },
   }), [])
 
+  // Said when it is found. Opening alone saves nothing, so until the next change it is found again.
+  const aside = useRef(first.aside)
+  useEffect(() => {
+    const damaged = state.damaged ?? []
+    const found = damaged.slice(aside.current).flatMap((d) => Object.keys(d ?? {}))
+    aside.current = damaged.length
+    if (found.length) setProblem(`Part of your saved data could not be read: ${found.join(', ')}. It is kept as it was, in the data under “damaged”. The rest is fine.`)
+  }, [state.damaged])
+
   // Everything goes to a folder on the computer too, once one is chosen.
   useEffect(() => {
     /** Leaves a problem on screen, as nobody here did this. */
@@ -134,14 +145,12 @@ export function App() {
         let taken = false
         await adopt((s) => {
           taken = stateText(parseState(JSON.stringify(s))) === was // `was` has been read from storage too
-          return taken ? { ...parseState(text), files: s.files, folders: s.folders, trash: s.trash } : s
+          return taken ? { ...takeOver(parseState(text), s), files: s.files, folders: s.folders, trash: s.trash } : s
         })
         return taken
       },
-      about: (text) => {
-        const { goals, tasks, habits } = parseState(text)
-        return [plural(goals.length, 'goal'), plural(tasks.length, 'task'), plural(habits.length, 'habit')].join(', ')
-      },
+      about: (text) => aboutState(parseState(text)),
+      loses: (mine, theirs) => asideIn(mine) > asideIn(theirs),
     })
   }, [])
   useEffect(() => {

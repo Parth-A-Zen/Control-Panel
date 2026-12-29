@@ -1,8 +1,10 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { GROWTHS, LAMPS, LEAVES, ORIGINS, PANELS, SPACINGS, THEMES, knownPanels, movePanel, originAt, type Panel, type State } from '../../core/state.ts'
+import { LAMPS, SPACINGS, THEMES, type State } from '../../core/state.ts'
 import { StorageSettings } from '../../storage/StorageSettings.tsx'
 import { Icon } from '../../ui/icons.tsx'
 import { PAGES, PageLink } from '../../ui/nav.tsx'
+import { PANELS, knownPanels, movePanel, type Panel } from '../today/rules.ts'
+import { GROWTHS, LEAVES, ORIGINS, originAt } from '../tree/rules.ts'
 import './settings.css'
 
 /** Place and turn of each leaf in the small pictures. */

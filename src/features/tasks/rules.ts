@@ -1,3 +1,4 @@
+import { isDay, isDone } from '../../core/dates.ts'
 import type { State } from '../../core/state.ts'
 
 /** The areas of the matrix: urgent and important, only important, only urgent, neither. */
@@ -11,6 +12,21 @@ export type Area = (typeof AREAS)[number] | ''
  */
 export type Task = { id: string; title: string; day: string; time: string; done: string | null; book: string; parent: string | null; folded: boolean; area: Area }
 export type Book = { id: string; name: string }
+export type TasksData = {
+  tasks: Task[]
+  /** Never empty. The first takes tasks added on other pages. */
+  books: Book[]
+  /** The book last looked at, or '' for all of them. */
+  openBook: string
+}
+
+export function isTask(t: Task | null): boolean {
+  return (
+    !!t && typeof t.id === 'string' && typeof t.title === 'string' &&
+    (t.day === '' || isDay(t.day)) && /^(([01]\d|2[0-3]):[0-5]\d)?$/.test(t.time) && isDone(t.done)
+  )
+}
+export const isBook = (b: Book | null) => !!b && typeof b.id === 'string' && b.id !== '' && typeof b.name === 'string'
 
 /** Tasks for a day. Today also carries over unfinished tasks from earlier days. */
 export function tasksFor(tasks: Task[], day: string, today: string): Task[] {

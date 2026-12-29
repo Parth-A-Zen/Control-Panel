@@ -1,8 +1,18 @@
-import { dayNumber } from '../../core/dates.ts'
+import { dayNumber, isDay, isDone } from '../../core/dates.ts'
 
 /** Dates are local days (YYYY-MM-DD). `done` is the day it was finished, or null. */
 export type Milestone = { id: string; title: string; done: string | null }
 export type Goal = { id: string; title: string; start: string; target: string; milestones: Milestone[] }
+export type GoalsData = { goals: Goal[] }
+
+export function isGoal(g: Goal | null): boolean {
+  return (
+    !!g && typeof g.id === 'string' && typeof g.title === 'string' &&
+    isDay(g.start) && isDay(g.target) && g.target > g.start &&
+    Array.isArray(g.milestones) &&
+    g.milestones.every((m) => m && typeof m.id === 'string' && typeof m.title === 'string' && isDone(m.done))
+  )
+}
 
 export type Pace = {
   state: 'unplanned' | 'behind' | 'on' | 'ahead' | 'reached'

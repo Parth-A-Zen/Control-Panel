@@ -1,14 +1,11 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { test } from 'node:test'
+import { FEATURES } from '../features.ts'
 import { addTask } from '../features/tasks/rules.ts'
-import { ORIGINS, initialState, knownPanels, movePanel, originAt, parseState, type State } from './state.ts'
+import { BLANK, PIECES, aboutState, initialState, parseState, stateText, takeOver } from './state.ts'
 
 const add = (id: string, day: string, time = '', state = initialState) => addTask(state, { id, title: ` ${id} `, day, time })
-
-test('panels move but not past the ends', () => {
-  assert.equal(movePanel(initialState, 'tasks', 1).panels[1].id, 'tasks')
-  assert.equal(movePanel(initialState, 'tasks', -1), initialState)
-})
 
 test('saved data survives a round trip; damaged data is refused', () => {
   const s = add('a', '2026-12-28', '09:00')
@@ -27,32 +24,6 @@ test('data saved before goals existed still loads; damaged goals are refused', (
     assert.throws(() => parseState(JSON.stringify({ ...old, goals: bad })), JSON.stringify(bad))
 })
 
-/** As a newer version could have saved it, with a panel that has more to it and one with the name of something every object has. */
-const newer = () => {
-  const extra = { id: 'later', on: true, wide: false, tall: true }
-  const panels = [{ id: 'week', on: false, wide: true }, extra, { id: 'note', on: true, wide: false }, { id: 'toString', on: true, wide: true }]
-  return { extra, panels, state: parseState(JSON.stringify({ ...initialState, panels: [null, 'x', { id: 7 }, ...panels, panels[0], { ...extra, on: false }] })) }
-}
-
-test('unknown panels are kept as they are but not shown, each once, and missing ones added', () => {
-  const { panels, state } = newer()
-  assert.deepEqual(state.panels, [...panels, initialState.panels[0], initialState.panels[1]])
-  assert.deepEqual(knownPanels(state.panels).map((p) => p.id), ['week', 'note', 'tasks', 'calendar'])
-  assert.deepEqual(parseState(JSON.stringify(state)), state)
-})
-
-test('moving a panel steps over the unknown ones, which stay where they are', () => {
-  const { state } = newer()
-  const ids = (s: State) => s.panels.map((p) => p.id).join()
-  const down = movePanel(state, 'week', 1)
-  assert.equal(ids(down), 'note,later,week,toString,tasks,calendar')
-  assert.deepEqual(movePanel(down, 'week', -1), state)
-  assert.equal(movePanel(state, 'week', -1), state)
-  // At the ends, an unknown one beyond the last shown one is no place to go.
-  const last = { ...state, panels: [state.panels[1], state.panels[0], state.panels[3]] }
-  for (const step of [-1, 1] as const) assert.equal(movePanel(last, 'week', step), last)
-})
-
 test('data saved before the tree settings existed still loads', () => {
   const { leaves, growth, origin, ...older } = initialState
   assert.deepEqual(parseState(JSON.stringify(older)), initialState)
@@ -61,9 +32,65 @@ test('data saved before the tree settings existed still loads', () => {
   assert.throws(() => parseState(JSON.stringify({ ...initialState, origin: 'middle' })))
 })
 
-test('every origin is a different point on the edge of the screen', () => {
-  const points = ORIGINS.map((o) => originAt(o))
-  assert.equal(new Set(points.map((p) => `${p.x} ${p.y}`)).size, 8)
-  assert.ok(points.every((p) => p.x !== 0.5 || p.y !== 0.5))
-  assert.deepEqual(originAt('bottom-left'), { x: 0, y: 1 })
+const read = (more: object) => parseState(JSON.stringify({ ...initialState, ...more }))
+
+test('no two features share an id, and no two pieces a part of the data', () => {
+  const ids = FEATURES.map((f) => f.id)
+  assert.equal(new Set(ids).size, ids.length)
+  const keys = ['damaged', ...PIECES.flatMap((p) => Object.keys({ ...p.first, ...p.later }))]
+  assert.equal(new Set(keys).size, keys.length)
+  for (const p of PIECES) if (p.later) assert.deepEqual(p.first, {}, 'a later piece is absent until used')
+})
+
+test('the text of new data never changes, or everyone would be asked which data to use', () => {
+  assert.equal(createHash('sha256').update(BLANK).digest('hex'), '2a5c5c6ff8f9f52f5eb600f024ae6f33d7b778b66a3f91ab46217ffa3ed5285e')
+  assert.equal(stateText(parseState(BLANK)), BLANK)
+})
+
+test('reading and saving gives back the same text, with parts of features that are not here', () => {
+  const text = JSON.stringify({ later: { a: [1] }, ...add('a', '2026-12-28'), plugin: null, styles: { theme: 'x', 'tree/rune/ink': 'red' }, damaged: [{ gone: 1 }] })
+  const state = parseState(text)
+  assert.deepEqual(state, JSON.parse(text))
+  const changed = parseState(JSON.stringify(addTask(state, { id: 'b', title: 'b', day: '', time: '' })))
+  assert.deepEqual({ ...changed, tasks: state.tasks }, state)
+  assert.deepEqual(JSON.parse(stateText(state)).later, { a: [1] })
+  // As taken from a folder.
+  assert.deepEqual(takeOver(parseState(stateText(state)), initialState), state)
+})
+
+test('styles are absent until one is chosen, and unknown ones stay', () => {
+  assert.ok(!('styles' in read({})))
+  assert.ok(!('styles' in read({ styles: {} })))
+  assert.deepEqual(read({ styles: { tree: 'rune' } }), { ...initialState, styles: { tree: 'rune' } })
+})
+
+test('a later piece that is damaged is set aside once, and the rest is read', () => {
+  for (const styles of [null, 5, 'x', [], ['a'], { tree: 1 }, { tree: 'rune', lms: null }]) {
+    const state = read({ styles, note: 'here' })
+    assert.deepEqual(state, { ...initialState, note: 'here', damaged: [{ styles }] })
+    // The same each time, and for two tabs that found it at the same moment.
+    assert.deepEqual(parseState(JSON.stringify(state)), state)
+    assert.equal(stateText(parseState(stateText(state))), stateText(state))
+    assert.deepEqual(read({ styles, note: 'here', damaged: state.damaged }), state)
+    // Chosen anew, both stay.
+    assert.deepEqual(read({ styles: { a: 'b' }, damaged: state.damaged }), { ...initialState, styles: { a: 'b' }, damaged: [{ styles }] })
+    assert.throws(() => read({ styles, lamp: 'x' }), 'damage in the first pieces still refuses everything')
+  }
+  assert.deepEqual(read({ damaged: 'x' }).damaged, ['x'])
+  assert.ok(!('damaged' in read({ damaged: [] })))
+})
+
+test('a piece that arrives damaged does not take the sound one here along', () => {
+  const here = read({ styles: { tree: 'rune' } })
+  const hurt = read({ styles: 5, note: 'theirs' })
+  assert.deepEqual(takeOver(hurt, here), { ...hurt, styles: { tree: 'rune' } })
+  assert.deepEqual(takeOver(hurt, { ...here, damaged: hurt.damaged }), hurt) // known here already, and gone since
+  assert.deepEqual(takeOver(read({ note: 'theirs' }), here), read({ note: 'theirs' })) // the default was chosen there
+  assert.deepEqual(takeOver(read({ styles: { tree: 'x' }, damaged: [{ styles: 5 }] }), here).styles, { tree: 'x' })
+  assert.deepEqual(takeOver(read({ damaged: [{ note: 5 }, null] }), read({ note: 'here' })).note, '')
+})
+
+test('what is in the data is said by the features that have something to say', () => {
+  assert.equal(aboutState(initialState), '0 goals, 0 tasks, 0 habits')
+  assert.equal(aboutState(add('a', '')), '0 goals, 1 task, 0 habits')
 })

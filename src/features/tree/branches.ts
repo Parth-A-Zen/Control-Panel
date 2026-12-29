@@ -1,4 +1,4 @@
-import { originAt, type State } from '../../core/state.ts'
+import { originAt, type TreeData } from './rules.ts'
 
 /** A branch is named by the turns taken to reach it: '' is the main root, '2.0' the first branch of its third branch. */
 export type Id = string
@@ -68,19 +68,19 @@ const SHAPES = {
   foot: { spot: (r: number, t: number): Point => ({ x: 800 + 730 * r * Math.sin(t * 78 * D), y: 860 - 760 * r * Math.cos(t * 78 * D) }), base: [800, 940], waist: [800, 830], spread: [1, 0], heading: [0, -1] },
 }
 
-const shapeFor = (origin: State['origin']) => {
+const shapeFor = (origin: TreeData['origin']) => {
   const { x, y } = originAt(origin)
   return SHAPES[x === 0.5 ? 'foot' : y === 0.5 ? 'side' : 'corner']
 }
 /** Which way the strands of a branch lie next to each other. */
-export const spreadOf = (origin: State['origin']): Point => {
+export const spreadOf = (origin: TreeData['origin']): Point => {
   const { x, y } = originAt(origin)
   const [a, b] = shapeFor(origin).spread
   return { x: x === 1 ? -a : a, y: y === 0 ? -b : b }
 }
 
 /** Lays out everything visible from one branch. That branch always starts at the edge and has the whole screen. */
-export function layout(focus: Id, origin: State['origin']): Branch[] {
+export function layout(focus: Id, origin: TreeData['origin']): Branch[] {
   const { x: ox, y: oy } = originAt(origin)
   const shape = shapeFor(origin)
   const far = focus ? FAR_FROM_BRANCH : FAR_FROM_ROOT

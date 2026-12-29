@@ -16,8 +16,9 @@ npm run build    # type check and production build
 - `ui/`: what several features draw with: icons, menus, page links, animations, date texts, shared styles
 - `storage/`: saving in this browser and in your folder. `disk.ts` is all that touches the folder, `sync.ts` keeps it up to date
 - `core/`: what everything shares: all the saved data as one (`state.ts`) and days (`dates.ts`)
+- `features.ts`: the list of features that save something. `feature.ts` says what each can bring along
 
-To change something, start in its folder in `features/`. A new page also needs a line in `ui/nav.tsx` and in `app/App.tsx`, and if it saves something, its data in `core/state.ts`.
+To change something, start in its folder in `features/`. A new page also needs a line in `ui/nav.tsx` and in `app/App.tsx`, and if it saves something, a `feature.ts` in its folder and a line in `features.ts`. The saved data follows from that list.
 
 ## Where data is kept
 

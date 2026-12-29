@@ -60,14 +60,14 @@ let missed = 0
 
 const count = () => Number(localStorage.getItem(COUNT)) || 0
 
-/** Call this once, before the rest. */
+/** Call this once, before the rest. `aside` is how many damaged pieces were set aside before this visit. */
 export function start() {
   const first = load()
   state = first.state
   try {
     text = localStorage.getItem(KEY)
   } catch {} // storage is blocked
-  return first
+  return { ...first, aside: (state.damaged && text && JSON.parse(text).damaged?.length) || 0 }
 }
 
 export function follow(events: On) {

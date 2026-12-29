@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
-import { originAt, type State } from '../../core/state.ts'
 import { Moves } from '../../ui/moves.ts'
 import { layout, nameOf, parentOf, type Id } from './branches.ts'
 import { painter } from './canvas.ts'
+import { originAt, type TreeData } from './rules.ts'
 
 /** A tree to travel through: any branch can be entered, and then has the whole screen. The canvas shows it; the unseen buttons make it work with a keyboard and a screen reader. */
-export function Tree({ leaves, growth, origin }: Pick<State, 'leaves' | 'growth' | 'origin'>) {
+export function Tree({ leaves, growth, origin }: TreeData) {
   const [focus, setFocus] = useState<Id>('')
   const [times, setTimes] = useState(0)
   const main = useRef<HTMLElement>(null)

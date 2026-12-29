@@ -34,7 +34,8 @@ src/
 export type Piece<D> = {
   first: D
   read: (saved: Partial<D>) => D      // fills in, repairs, throws on real damage
-  about?: (data: D) => string         // "3 goals", for the "Which data?" question
+  about?: (data: D) => string         // "3 goals", for the "Which data?" question; '' says nothing
+  later?: Record<keyof D, true>       // every piece added after package 3: all its keys, absent until used
 }
 export type Feature<D = {}> = {
   id: string
@@ -47,7 +48,9 @@ export type Feature<D = {}> = {
 export const goals: Feature<GoalsData> = { … }     // the annotation avoids circular types
 export const FEATURES = [home, goals, …] as const  // features.ts
 ```
-- `State` is every `D` joined, plus `Look`. Rules keep their form `(state: State, …) => State`.
+- After package 3 a feature has only `id` and `data`, and only the eight that save something are on the list. Package 4a adds `page` and the other five.
+- `State` is every `D` joined, plus `Look`, `styles` and `damaged`, which are in `core/state.ts`. A feature's part has a name in its `rules.ts`, such as `GoalsData`.
+- `read` gets only what was saved. It gives the same for the same data, and for what it gave: tabs and the folder compare the text. Rules keep their form `(state: State, …) => State`.
 - Rules that need the list (`levelsOf`, `moveTool`, `movePanel`) get the known ids as an argument.
 - Number keys stay by page position. `N` stays in the shell.
 - Only the calendar uses `parts`; it keeps the key `control-panel-view`.
@@ -137,7 +140,7 @@ export function ownFile<T>(o: {
 | other files of a feature | own folder, `core`, `ui`, `storage`, `themes`; another feature only through `rules.ts` or `shared.tsx` |
 | `app` | everything |
 
-`imports.test.ts` reads files with `node:fs`, finds imports with a regular expression and checks this table. It also checks:
+`imports.test.ts` reads files with `node:fs`, finds imports with a regular expression and checks this table. Package 3 has the rows for `core`, `feature.ts`, `rules.ts` and `ui`, and a loose one for the other files of a feature; 4b makes that one strict and adds `app`, `storage` and `themes`. It also checks:
 - ids and paths are unique, and own-file paths are unique and not `link`;
 - every feature with a page or panel has a `screens.tsx`, and no `screens.tsx` imports a tab's editor or store;
 - `rules.ts` never mentions `document`, `window` or `localStorage`.
@@ -151,7 +154,10 @@ export function ownFile<T>(o: {
 - **Unknown panels and pins** are kept and hidden; moving steps over them. Deleting a shortcut still removes its pin.
 - **Panels:** loading adds only today's four, as now. Later ones are added for display and saved with the first panel change.
 - **Later features:** `first` is `{}` and keys are absent until used. Otherwise `BLANK` changes and people get a false "Which data?".
-- **Damage:** today's pieces still throw. For later ones and `styles`, `state.ts` uses `first` and adds the raw value to a saved `damaged` list. The shell says so once, but not through `load().problem`, because `loadSaved` throws on that.
+- **Damage:** today's pieces still throw. A piece with `later`, and `styles`, is left out instead, and its saved keys go as they were into a saved `damaged` list, such as `[{ finance: … }]`, each once. Nothing empties that list yet.
+  - The shell says so when one is found, but not through `load().problem`, because `loadSaved` throws on that, and other tabs and the folder would stop. Opening alone saves nothing in the browser (the folder does get the new text), so it is said again at each opening until the next change. A newer version opened before that finds its data untouched.
+  - **Two tabs:** `parseState` alone sets pieces aside, never a change function, so two tabs that find the same damage save the same. A tab takes over what another one saved even if a piece in it is damaged. Keeping its own would leave it different from what is saved, and the folder would then compare them without end.
+  - **Folder:** a piece that arrives damaged does not replace a sound one here (`takeOver`). The sound one goes back to the folder with the next save. The other way round, the folder's version is copied to Backups before one that lost a piece replaces it (`loses`).
 - Storage keys, lock and channel names and folder paths do not change.
 
 ## Challenges rejected
@@ -181,7 +187,7 @@ export function ownFile<T>(o: {
 |---|---|---|---|---|
 | 1 | **Safe loading.** Keep unknown panels and pins, hidden. Change the two tests that expect them dropped. | `core/panel.ts`, `core/tools.ts`, tests, `App`, `Settings`, `Tools` | sample unchanged | alone |
 | 2 | **Folders.** Moves only; shared pieces to `ui`; `core/dates.ts`. Keep css import order. | everything | built css has the same rules in the same order | alone |
-| 3 | **Data pieces.** Split `core/state.ts`, which package 2 left with the panels, the choices of each feature and all of `parseState` (the rules of tasks and days are out already); add `feature.ts`, `features.ts`, `styles`, `damaged`, `about`; first import test. | `core`, `features.ts`, every `feature.ts` and `rules.ts`, imports elsewhere | old and new `parseState` agree on the same samples | alone |
+| 3 | **Data pieces.** Split `core/state.ts`, which package 2 left with the panels, the choices of each feature and all of `parseState`; add `feature.ts`, `features.ts`, `styles`, `damaged`, `about`; first import test. | `core`, `features.ts`, every `feature.ts` and `rules.ts`, imports elsewhere | old and new `parseState` agree on the same samples | alone |
 | 4a | **Shell: navigation and pages.** | `app`, `ui/nav.tsx`, every `feature.ts` and `screens.tsx` | computed styles, as the glob changes css order; action time, memory | alone |
 | 4b | **Shell: Today, panels, Settings, tool tabs.** Full import table on. | same, plus `today`, `settings`, `Choice` | action time, memory | after 4a |
 | 4c | **Feature css out of `style.css`.** Moved rules now load earlier and can lose ties; restore them with the feature's root class, never `!important`. `PEN` and `BIN` can then go from `TileMenu.tsx` to `icons.tsx`; until then importing them is what loads `tileMenu.css` first. | `ui/style.css`, feature css | computed styles | after 4b |

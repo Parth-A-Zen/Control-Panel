@@ -1,8 +1,8 @@
 import type { RefObject } from 'react'
-import { PANELS, knownPanels } from '../../core/state.ts'
 import { clockAt, longDate } from '../../ui/format.ts'
 import { tasksFor } from '../tasks/rules.ts'
 import { CalendarPanel, NotePanel, TasksPanel, WeekPanel, type Change, type View } from './TodayPanels.tsx'
+import { PANELS, knownPanels } from './rules.ts'
 
 const percent = (hours: number, minutes: number) => `${((hours * 60 + minutes) / 1440) * 100}%`
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ORIGINS } from '../../core/state.ts'
 import { SHAPE, childrenOf, isWithin, layout, parentOf, travel } from './branches.ts'
+import { ORIGINS, originAt } from './rules.ts'
 
 test('three levels show from the main root and from any other branch, however deep', () => {
   let deep = '2'
@@ -55,4 +55,11 @@ test('branches stay joined to their parent all the way through a zoom, even one 
       }
     }
   }
+})
+
+test('every origin is a different point on the edge of the screen', () => {
+  const points = ORIGINS.map((o) => originAt(o))
+  assert.equal(new Set(points.map((p) => `${p.x} ${p.y}`)).size, 8)
+  assert.ok(points.every((p) => p.x !== 0.5 || p.y !== 0.5))
+  assert.deepEqual(originAt('bottom-left'), { x: 0, y: 1 })
 })

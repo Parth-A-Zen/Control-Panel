@@ -1,5 +1,5 @@
-import type { State } from '../../core/state.ts'
 import { SHAPE, hash, isWithin, parentOf, spreadOf, stepsTo, travel, type Branch, type Id } from './branches.ts'
+import type { TreeData } from './rules.ts'
 
 /** A branch on screen, on its way from one shape to another. */
 type Live = {
@@ -78,7 +78,7 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
   let live: Live[] = []
   let byId = new Map<Id, Live>()
   let parentsFirst: Live[] = []
-  let look: Pick<State, 'leaves' | 'growth' | 'origin'> = { leaves: 'few', growth: 'quick', origin: 'bottom-left' }
+  let look: TreeData = { leaves: 'few', growth: 'quick', origin: 'bottom-left' }
   let near: Id | null = null
   let focus: Id = ''
   let moveStart = -Infinity

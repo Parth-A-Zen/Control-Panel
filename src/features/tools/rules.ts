@@ -2,6 +2,11 @@ import type { State } from '../../core/state.ts'
 
 /** A shortcut to a website. */
 export type Tool = { id: string; name: string; url: string }
+export type ToolsData = {
+  tools: Tool[]
+  /** The ids of the tools kept on top, in order. As with panels, some can be unknown here. */
+  pinned: string[]
+}
 
 /** The tools that are part of this app. Each has a page of its own, at /tools/ and its id. */
 export const OWN = [{ id: 'whiteboard', name: 'Whiteboard' }, { id: 'notes', name: 'Notes' }] as const
