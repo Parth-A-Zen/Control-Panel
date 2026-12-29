@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
-import { addDays, dateOf, dayKey, monthGrid } from '../../core/dates.ts'
+import { addDays } from '../../core/dates.ts'
 import type { State } from '../../core/state.ts'
-import { clockAt, format, longDate } from '../../ui/format.ts'
+import { SmallMonth } from '../../ui/SmallMonth.tsx'
+import { clockAt, format } from '../../ui/format.ts'
 import { Moves } from '../../ui/moves.ts'
 import { DayPanel, LeftActs, rescheduled } from '../tasks/TaskParts.tsx'
 import { addTask, cancelTask, cancelled, deleteTask, deleted, editTask, leftOver, tasksFor, toggleTask, toggled } from '../tasks/rules.ts'
@@ -112,49 +113,8 @@ function LeftOver({ state, today, pick, change }: Pick<View, 'state' | 'today' |
 
 /** `oneWeek` is only the week it is now. */
 export function CalendarPanel({ state, day, today, pick, oneWeek }: View & { oneWeek?: boolean }) {
-  const [month, setMonth] = useState(day)
-  const [last, setLast] = useState(day)
-  if (last !== day) {
-    setLast(day)
-    setMonth(day)
-  }
-  const turn = (step: number) => {
-    const d = dateOf(month)
-    setMonth(dayKey(new Date(d.getFullYear(), d.getMonth() + step, 1)))
-  }
-  const all = monthGrid(oneWeek ? today : month)
-  const monday = Math.floor(all.indexOf(today) / 7) * 7
-  const grid = oneWeek ? all.slice(monday, monday + 7) : all
   const busy = new Set(state.tasks.filter((t) => !t.done).map((t) => t.day))
-
-  return (
-    <>
-      <Moves />
-      {!oneWeek && <div className="plate-head">
-        <h2 aria-live="polite"><span key={month.slice(0, 7)} data-order={month.slice(0, 7)}>{format(month, { month: 'long', year: 'numeric' })}</span></h2>
-        <button className="quiet" aria-label="Previous month" onClick={() => turn(-1)}>‹</button>
-        <button className="quiet" aria-label="Next month" onClick={() => turn(1)}>›</button>
-      </div>}
-      <div key={month.slice(0, 7)} className="month" data-order={month.slice(0, 7)}>
-        {grid.slice(0, 7).map((d) => (
-          <span key={d} aria-hidden="true">{format(d, { weekday: 'narrow' })}</span>
-        ))}
-        {grid.map((d) => (
-          <button
-            key={d}
-            aria-label={longDate(d) + (busy.has(d) ? ', has open tasks' : '')}
-            aria-pressed={d === day}
-            aria-current={d === today ? 'date' : undefined}
-            data-outside={!oneWeek && d.slice(0, 7) !== month.slice(0, 7)}
-            data-busy={busy.has(d)}
-            onClick={() => pick(d)}
-          >
-            {Number(d.slice(8))}
-          </button>
-        ))}
-      </div>
-    </>
-  )
+  return <SmallMonth day={day} today={today} pick={pick} busy={busy} what="open tasks" oneWeek={oneWeek} />
 }
 
 export function NotePanel({ state, update }: View) {
