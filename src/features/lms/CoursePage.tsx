@@ -1,0 +1,256 @@
+import { useState, type ClipboardEvent, type CSSProperties, type FormEvent } from 'react'
+import { addDays, dayNumber } from '../../core/dates.ts'
+import { BIN, PEN, TileMenu } from '../../ui/TileMenu.tsx'
+import { format, longDate } from '../../ui/format.ts'
+import { DOWN, Icon } from '../../ui/icons.tsx'
+import { Moves } from '../../ui/moves.ts'
+import { PageLink } from '../../ui/nav.tsx'
+import { BOX, RETURN, weekText } from './Courses.tsx'
+import { lecturesFrom, openable } from './links.ts'
+import { BACK, Bar, CHECK, CourseForm, Emblem, LOWER, LectureForm, NEXT, OUT, SectionForm, Track, UP, linkName, plural, useFocusNext, verb } from './parts.tsx'
+import {
+  addLectures, changeLecture, changeSection, countIn, countOf, currentIn, deleteLecture, deleteSection, guessText, isArchived, isFinished, keyOf, lecturesOf, moveSection, paceOf, percent, putLecture, sizeOf, roomIn, stepLecture, timeOf, timeText, toggleLecture, weeksOf,
+  type Course, type Lecture, type Section,
+} from './rules.ts'
+
+/** A course with more lectures than this opens with only the section that is next unfolded. */
+const LONG = 30
+
+type Edit = (what: string, how: (course: Course) => Course) => void
+type Props = { course: Course; now: boolean; today: string; edit: Edit; archive: () => void; remove: () => void }
+
+export function CoursePage({ course, now, today, edit, archive, remove }: Props) {
+  const next = currentIn(course)
+  const lectures = lecturesOf(course)
+  /** The ids of what is being changed: lectures, sections or the course. */
+  const [editing, setEditing] = useState<string[]>([])
+  const [menu, setMenu] = useState<string | null>(null)
+  const [open, setOpen] = useState(() => new Set(course.sections.filter((s) => lectures.length <= LONG || !s.lectures.length || s.lectures.includes(next!)).map((s) => s.id)))
+  const focusNext = useFocusNext()
+  const unfold = (id: string, on = true) => setOpen((all) => new Set(on ? [...all, id] : [...all].filter((o) => o !== id)))
+  const start = (id: string) => {
+    setMenu(null)
+    setEditing([...editing, id])
+  }
+  const stop = (id: string) => {
+    focusNext.current = `at-${id}`
+    setEditing((all) => all.filter((e) => e !== id))
+  }
+  const menuOf = (id: string) => ({ open: menu === id, setOpen: (on: boolean) => setMenu(on ? id : null) })
+  const link = course.from && openable(course.from)
+  const loose = sizeOf(course) - course.sections.reduce((n, s) => n + roomIn(s), 0)
+
+  const row = (section: Section, l: Lecture, i: number) => {
+    if (editing.includes(l.id)) {
+      return (
+        <li key={`edit ${l.id}`} className="lms-edit" data-glide>
+          <LectureForm course={course} lecture={l} close={() => stop(l.id)} save={(fields, to) => {
+            edit(`Changed “${fields.title}”`, (c) => {
+              const changed = changeLecture(c, l.id, (l) => ({ ...l, ...fields }))
+              return to === section.id ? changed : putLecture(changed, l.id, to)
+            })
+            unfold(to)
+          }} />
+        </li>
+      )
+    }
+    const before = section.lectures[i - 1]
+    const done = isFinished(l)
+    const move = (by: -1 | 1, name: string, icon: string) => {
+      const moved = stepLecture(course, l.id, by)
+      return (
+        <button id={`step${by} ${l.id}`} aria-label={name} title={name} aria-disabled={moved === course} onClick={() => {
+          if (moved === course) return
+          focusNext.current = `step${by} ${l.id}` // in another section the menu is a new one
+          unfold(moved.sections.find((s) => s.lectures.some((x) => x.id === l.id))!.id)
+          edit(`Moved “${l.title}”`, (c) => stepLecture(c, l.id, by))
+        }}><Icon path={icon} /></button>
+      )
+    }
+    return (
+      <li key={l.id} className="tile lms-row" data-glide data-name={`lecture ${l.id}`} data-state={done ? 'done' : l === next ? 'now' : 'ahead'} data-joined={before && !editing.includes(before.id)} data-lit={before && isFinished(before)} data-open={menu === l.id}>
+        <button className="lms-tick" role="checkbox" aria-checked={done} aria-label={`${l.title}, finished`} onClick={() => edit('', (c) => toggleLecture(c, l.id, today))}><i className="gem"><Icon path={CHECK} shown={done} /></i></button>
+        <PageLink id={`at-${l.id}`} href={`/lms#${keyOf(course, l)}`} aria-current={l === next ? 'step' : undefined}>
+          <span className="title">{l.title}</span>
+          {l.minutes && <span className="when">{timeText(l.minutes)}</span>}
+        </PageLink>
+        <TileMenu name={l.title} {...menuOf(l.id)}>
+          <div className="steps">{move(-1, 'Move up', UP)}{move(1, 'Move down', LOWER)}</div>
+          <button onClick={() => start(l.id)}><Icon path={PEN} />Edit</button>
+          <button onClick={() => {
+            const beside = section.lectures[i + 1] ?? before
+            focusNext.current = beside ? `at-${beside.id}` : `add-${section.id}`
+            setMenu(null)
+            edit(`Deleted “${l.title}”`, (c) => deleteLecture(c, l.id))
+          }}><Icon path={BIN} />Delete</button>
+        </TileMenu>
+      </li>
+    )
+  }
+
+  const part = (s: Section, i: number) => {
+    const count = countIn(s)
+    const shown = open.has(s.id)
+    const step = (by: -1 | 1, name: string, icon: string, end: boolean) => (
+      <button aria-label={name} title={name} aria-disabled={end} onClick={() => end || edit(`Moved “${s.title}”`, (c) => moveSection(c, s.id, by))}><Icon path={icon} /></button>
+    )
+    return (
+      <section key={s.id} className="plate lms-section" data-open={menu === s.id || s.lectures.some((l) => l.id === menu)} aria-label={s.title}>
+        {editing.includes(s.id) ? (
+          <div key="form" data-glide><SectionForm section={s} close={() => stop(s.id)} save={(fields) => edit(`Changed “${fields.title}”`, (c) => changeSection(c, s.id, (s) => ({ ...s, ...fields })))} /></div>
+        ) : (
+          <div key="head" className="tile lms-section-head">
+            <h2><button id={`at-${s.id}`} aria-expanded={shown} onClick={() => unfold(s.id, !shown)}><Icon path={DOWN} /><span className="title">{s.title}</span></button></h2>
+            {count.all > 0 && <span className="when">{count.done} of {count.all}</span>}
+            <TileMenu name={s.title} {...menuOf(s.id)}>
+              <div className="steps">
+                {step(-1, 'Move up', UP, i === 0)}
+                {step(1, 'Move down', LOWER, i === course.sections.length - 1)}
+              </div>
+              <button onClick={() => start(s.id)}><Icon path={PEN} />Edit</button>
+              <button onClick={() => {
+                const beside = course.sections[i + 1] ?? course.sections[i - 1]
+                focusNext.current = beside ? `at-${beside.id}` : 'add-section'
+                setMenu(null)
+                edit(`Deleted “${s.title}”`, (c) => deleteSection(c, s.id))
+              }}><Icon path={BIN} />Delete</button>
+            </TileMenu>
+          </div>
+        )}
+        {count.all > 0 && <Bar key="bar" {...count} />}
+        {shown && (
+          <ol key="rows" className="lms-lessons">
+            {s.lectures.map((l, i) => row(s, l, i))}
+            {count.all > count.here && <Missing key="missing" count={count.all - count.here} />}
+          </ol>
+        )}
+        {shown && <AddLectures key="add" id={`add-${s.id}`} section={s.title} count={lectures.length} add={(made) => {
+          const added = made.map((l) => ({ ...l, id: crypto.randomUUID() }))
+          edit(`Added ${added.length === 1 ? `“${added[0].title}”` : plural(added.length, 'lecture')}`, (c) => addLectures(c, s.id, added))
+        }} />}
+      </section>
+    )
+  }
+
+  return (
+    <>
+      <Moves />
+      <PageLink className="lms-back" href="/lms"><Icon path={BACK} />All courses</PageLink>
+      {editing.includes(course.id) ? (
+        <section key="form" className="plate" aria-label="Course">
+          <CourseForm course={course} close={() => stop(course.id)} save={(fields) => edit(`Changed “${fields.title}”`, (c) => ({ ...c, ...fields }))} />
+        </section>
+      ) : (
+        <header key="head" className="lms-head tile" data-open={menu === course.id}>
+          <Emblem course={course} now={now} />
+          <div>
+            <h1 id={`at-${course.id}`} tabIndex={-1}>{course.title}</h1>
+            {course.about && <p>{course.about}</p>}
+            <p className="when">
+              {isArchived(course) && <span data-glide>Archived</span>}
+              {link ? <a href={link} target="_blank" rel="noreferrer">{linkName(course.from!, link)}<Icon path={OUT} /><span className="sr-only">, opens a new tab</span></a> : course.from && <span>{course.from.name || course.from.url}</span>}
+            </p>
+          </div>
+          {next && !isArchived(course) && <PageLink className="lms-button" href={`/lms#${keyOf(course, next)}`}>{verb(course)}<Icon path={NEXT} /></PageLink>}
+          <TileMenu name={course.title} {...menuOf(course.id)}>
+            <button onClick={() => start(course.id)}><Icon path={PEN} />Edit</button>
+            <button onClick={() => { setMenu(null); archive() }}><Icon path={isArchived(course) ? RETURN : BOX} />{isArchived(course) ? 'Bring back' : 'Archive'}</button>
+            <button onClick={remove}><Icon path={BIN} />Delete</button>
+          </TileMenu>
+        </header>
+      )}
+      {sizeOf(course) > 0 && <Standing key="standing" course={course} today={today} at={next?.id} />}
+      {course.sections.map(part)}
+      {loose > 0 && <ol key="loose" className="plate lms-lessons"><Missing count={loose} /></ol>}
+      <AddLine key="new-section" id="add-section" label="New section" button="Add" add={(title) => {
+        const id = crypto.randomUUID()
+        edit(`Added “${title}”`, (c) => ({ ...c, sections: [...c.sections, { id, title, lectures: [] }] }))
+        unfold(id)
+        focusNext.current = `add-${id}`
+      }} />
+    </>
+  )
+}
+
+/** How far the course is: of what is here, and of all of it. */
+function Standing({ course, today, at }: { course: Course; today: string; at?: string }) {
+  const { done, here, all } = countOf([course])
+  const time = timeOf([course])
+  const pace = paceOf([course], today)
+  const weeks = weeksOf([course], today)
+  const most = Math.max(...weeks)
+  const far = pace?.until && dayNumber(pace.until) - dayNumber(today) > 90
+  return (
+    <section className="plate lms-standing" aria-label="Progress">
+      <Track course={course} at={at} />
+      <dl>
+        <div><dt>{here < all ? 'Whole course' : 'Finished'}</dt><dd><b>{percent(done, all)}%</b>{done} of {plural(all, 'lecture')}</dd></div>
+        {here < all && <div data-glide><dt>What is here</dt><dd><b>{percent(done, here)}%</b>{here ? `${done} of ${here}` : 'nothing yet'}</dd></div>}
+        {time && <div data-glide><dt>Time left</dt><dd><b>{guessText(time.left, time.leftGuessed)}</b>{guessText(time.done, time.doneGuessed)} done{(time.leftGuessed || time.doneGuessed) && <small>Unknown ones count as {timeText(time.average)}</small>}</dd></div>}
+        {pace && <div data-glide><dt>Lately</dt><dd><b>{weekText(pace.week)} a week</b>{pace.until && `done about ${format(pace.until, far ? { month: 'long', year: 'numeric' } : { day: 'numeric', month: 'short' })}`}</dd></div>}
+      </dl>
+      {most > 0 && (
+        <figure className="lms-weeks" data-glide>
+          <figcaption>Finished each week</figcaption>
+          <ol>
+            {weeks.map((n, i) => {
+              const from = addDays(today, -7 * (7 - i) - 6)
+              return (
+                <li key={i}>
+                  <span className="sr-only">Seven days from {longDate(from)}: {n}</span>
+                  <b aria-hidden="true">{n || ''}</b>
+                  <i data-some={n > 0} style={{ '--part': n / most } as CSSProperties} />
+                  <small aria-hidden="true">{i % 2 ? '' : format(from, { day: 'numeric', month: 'short' })}</small>
+                </li>
+              )
+            })}
+          </ol>
+        </figure>
+      )}
+    </section>
+  )
+}
+
+const Missing = ({ count }: { count: number }) => <li className="lms-missing" data-glide><i className="gem" /><span key={count} data-glide>{count} more expected</span></li>
+
+/** A field that stays, to add one after another. */
+function AddLine({ id, label, hint = label, button, add, typed, paste }: { id: string; label: string; hint?: string; button: string; add: (text: string) => void; typed?: (text: string) => void; paste?: (e: ClipboardEvent) => void }) {
+  const [text, setText] = useState('')
+  const type = (text: string) => {
+    setText(text)
+    typed?.(text)
+  }
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (!text.trim()) return
+    add(text.trim())
+    type('')
+  }
+  return (
+    <form className="add lms-add" onSubmit={submit}>
+      <input id={id} value={text} onChange={(e) => type(e.target.value)} onPaste={paste} maxLength={3000} autoComplete="off" placeholder={hint} aria-label={label} />
+      <button className="quiet">{button}</button>
+    </form>
+  )
+}
+
+function AddLectures({ id, section, count, add }: { id: string; section: string; count: number; add: (made: ReturnType<typeof lecturesFrom>) => void }) {
+  const [many, setMany] = useState(1)
+  return (
+    <AddLine
+      id={id}
+      label={`New lecture in ${section}`}
+      hint="New lecture, or Lecture 1 to 24"
+      // Says it before it happens.
+      button={many > 1 ? `Add ${many}` : 'Add'}
+      typed={(text) => setMany(lecturesFrom(text, count).length)}
+      add={(text) => add(lecturesFrom(text, count))}
+      paste={(e) => {
+        const text = e.clipboardData.getData('text')
+        if (!/[\r\n]/.test(text.trim())) return
+        e.preventDefault()
+        add(lecturesFrom(text, count))
+      }}
+    />
+  )
+}

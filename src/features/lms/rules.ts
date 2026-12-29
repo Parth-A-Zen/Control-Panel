@@ -1,42 +1,249 @@
-/** Where a lesson lives in the address, after the #, and its name everywhere else: course id, slash, lesson id. */
-export type Key = string
-export type Lesson = {
+import { addDays, dayNumber, isDay } from '../../core/dates.ts'
+import { swap } from '../tools/rules.ts'
+
+/** `url` is '' for a provider without a page. Data that was damaged can have anything in it, so it is checked again where it opens. */
+export type Link = { name: string; url: string }
+export type Lecture = {
   id: string
   title: string
-  minutes: number
-  /** Paragraphs. */
-  text: string[]
-  video?: boolean
-  link?: { name: string; url: string }
+  minutes?: number
+  links?: Link[]
+  /** The day it was finished, or '' when that is not known. */
+  done?: string
+}
+export type Section = {
+  id: string
+  title: string
+  lectures: Lecture[]
+  /** How many lectures there will be in all, which keeps space for those that are not here yet. */
+  expected?: number
 }
 export type Course = {
   id: string
   title: string
+  /** A name from ICONS. One of another version stays, and shows as a book. */
   icon: string
-  /** The skill it grows on the Tree. */
-  skill: string
-  sections: { title: string; lessons: Lesson[] }[]
+  about?: string
+  /** The provider and the page of the course. */
+  from?: Link
+  sections: Section[]
+  expected?: number
+  /** The day it was put away. It keeps everything, but is no longer carried on with or counted. */
+  archived?: string
+  /** The lecture opened last, and when. */
+  last?: { lecture: string; at: number }
 }
-export type Progress = {
-  done: Key[]
-  /** Lessons opened, the latest first. */
-  recent: Key[]
+/** Not there until the first course, so that data without it stays the same. */
+export type LmsData = { courses?: Course[] }
+
+/** The most that a count of lectures or minutes can be. */
+export const MOST = 9999
+
+const sum = <T>(all: T[], of: (one: T) => number) => all.reduce((n, one) => n + of(one), 0)
+export const lecturesOf = (course: Course): Lecture[] => course.sections.flatMap((s) => s.lectures)
+export const isFinished = (l: Lecture) => l.done !== undefined
+export const isArchived = (c: Course) => c.archived !== undefined
+
+/** Where a lecture lives in the address, after the #. */
+export const keyOf = (course: Course, lecture: Lecture) => `${course.id}/${lecture.id}`
+
+/** The lecture to carry on with: the last one opened, or the next unfinished one after it, going around to any skipped earlier. */
+export function currentIn(course: Course): Lecture | undefined {
+  const all = lecturesOf(course)
+  const at = Math.max(0, all.findIndex((l) => l.id === course.last?.lecture))
+  return [...all.slice(at), ...all.slice(0, at)].find((l) => !isFinished(l))
 }
 
-export const keysOf = (course: Course): Key[] => course.sections.flatMap((s) => s.lessons.map((l) => `${course.id}/${l.id}`))
-
-/** The lesson to carry on with: the last one opened, or the next unfinished one after it, going around to any skipped earlier. */
-export function currentIn(course: Course, { done, recent }: Progress): Key | undefined {
-  const keys = keysOf(course)
-  const at = Math.max(0, keys.indexOf(recent.find((k) => keys.includes(k)) ?? ''))
-  return [...keys.slice(at), ...keys.slice(0, at)].find((k) => !done.includes(k))
+/** The course to carry on with: the last one opened that has something left, or else the first one that has. */
+export function courseNow(courses: Course[]): Course | undefined {
+  return courses.filter((c) => !isArchived(c) && currentIn(c)).sort((a, b) => (b.last?.at ?? 0) - (a.last?.at ?? 0))[0]
 }
 
-/** The course to carry on with: the last one opened that is not finished, or else the first one that is not. */
-export function courseNow(courses: Course[], progress: Progress): Course | undefined {
-  const opened = progress.recent.flatMap((k) => courses.find((c) => c.id === k.split('/')[0]) ?? [])
-  return [...opened, ...courses].find((c) => currentIn(c, progress))
+/** How many lectures a section or a course will have. What is there counts when it is more than was expected. */
+export const roomIn = (s: Section) => Math.max(s.lectures.length, s.expected ?? 0)
+export const sizeOf = (c: Course) => Math.max(sum(c.sections, roomIn), c.expected ?? 0)
+
+/** Lectures finished, those that are here, and all that are expected. */
+export type Count = { done: number; here: number; all: number }
+export const countIn = (s: Section): Count => ({ done: s.lectures.filter(isFinished).length, here: s.lectures.length, all: roomIn(s) })
+export function countOf(courses: Course[]): Count {
+  const all = courses.flatMap(lecturesOf)
+  return { done: all.filter(isFinished).length, here: all.length, all: sum(courses, sizeOf) }
+}
+/** Rounded down, so that 100 means all of it. Anything done is at least 1. */
+export const percent = (part: number, whole: number) => (part && whole ? Math.min(100, Math.max(1, Math.floor((100 * part) / whole))) : 0)
+
+const averageOf = (lectures: Lecture[]) => {
+  const known = lectures.flatMap((l) => l.minutes ?? [])
+  return known.length ? sum(known, Number) / known.length : null
+}
+export type Time = { done: number; left: number; doneGuessed: boolean; leftGuessed: boolean; average: number }
+/** Minutes done and left. Lectures without minutes, and those not here yet, count as the average of their course, or else of all of these. null when nothing is known. */
+export function timeOf(courses: Course[]): Time | null {
+  const average = averageOf(courses.flatMap(lecturesOf))
+  if (average === null) return null
+  const time: Time = { done: 0, left: 0, doneGuessed: false, leftGuessed: false, average }
+  for (const course of courses) {
+    const lectures = lecturesOf(course)
+    const each = averageOf(lectures) ?? average
+    for (const l of lectures) {
+      const [what, guessed] = isFinished(l) ? ['done', 'doneGuessed'] as const : ['left', 'leftGuessed'] as const
+      time[what] += l.minutes ?? each
+      time[guessed] ||= l.minutes === undefined
+    }
+    const missing = sizeOf(course) - lectures.length
+    time.left += missing * each
+    time.leftGuessed ||= missing > 0
+  }
+  return time
+}
+/** The lectures finished, with their minutes as above. `minutes` is null when nothing is known. */
+export function finishedIn(courses: Course[]) {
+  const average = averageOf(courses.flatMap(lecturesOf))
+  return courses.flatMap((c) => {
+    const lectures = lecturesOf(c)
+    const each = averageOf(lectures) ?? average
+    return lectures.flatMap((l) => (l.done ? [{ day: l.done, title: l.title, minutes: l.minutes ?? each, guessed: l.minutes === undefined }] : []))
+  })
 }
 
-export const visit = (p: Progress, key: Key): Progress => (p.recent[0] === key ? p : { ...p, recent: [key, ...p.recent.filter((k) => k !== key)] })
-export const toggleDone = (p: Progress, key: Key): Progress => ({ ...p, done: p.done.includes(key) ? p.done.filter((k) => k !== key) : [...p.done, key] })
+/** Lectures a week over the last four weeks, and the day all will be finished at that pace. null until there is a week to go by, with something finished on three days of it. */
+export function paceOf(courses: Course[], today: string): { week: number; until: string | null } | null {
+  const days = courses.flatMap(lecturesOf).flatMap((l) => (l.done && l.done <= today ? l.done : []))
+  if (!days.length) return null
+  const first = days.reduce((a, b) => (a < b ? a : b))
+  const span = Math.min(28, dayNumber(today) - dayNumber(first) + 1)
+  const since = addDays(today, 1 - span)
+  const lately = days.filter((d) => d >= since)
+  if (span < 7 || new Set(lately).size < 3) return null
+  const { done, all } = countOf(courses)
+  return { week: (lately.length * 7) / span, until: all > done ? addDays(today, Math.ceil(((all - done) * span) / lately.length)) : null }
+}
+/** Lectures finished in each of the last eight weeks of seven days, the latest last. */
+export function weeksOf(courses: Course[], today: string): number[] {
+  const weeks = Array<number>(8).fill(0)
+  for (const { done } of courses.flatMap(lecturesOf)) {
+    const ago = done ? Math.floor((dayNumber(today) - dayNumber(done)) / 7) : -1
+    if (ago >= 0 && ago < 8) weeks[7 - ago]++
+  }
+  return weeks
+}
+
+export function timeText(minutes: number): string {
+  const all = Math.round(minutes)
+  if (all < 60) return `${all} min`
+  if (all >= 600) return `${Math.round(all / 60)} h`
+  return `${Math.floor(all / 60)} h${all % 60 ? ` ${all % 60} min` : ''}`
+}
+
+/** An estimate says so, and is only as exact as it can be. */
+export const guessText = (minutes: number, guessed: boolean) => (guessed && minutes ? `about ${timeText(minutes < 120 ? minutes : Math.round(minutes / 60) * 60)}` : timeText(minutes))
+
+export const changeCourse = (courses: Course[], id: string, edit: (course: Course) => Course) => courses.map((c) => (c.id === id ? edit(c) : c))
+/** One step among those that are archived too, or not. */
+export function moveCourse(courses: Course[], id: string, step: -1 | 1): Course[] {
+  const course = courses.find((c) => c.id === id)
+  if (!course) return courses
+  const group = courses.filter((c) => isArchived(c) === isArchived(course))
+  return swap(courses, course, group[group.indexOf(course) + step])
+}
+
+export const changeSection = (course: Course, id: string, edit: (section: Section) => Section): Course => ({ ...course, sections: course.sections.map((s) => (s.id === id ? edit(s) : s)) })
+export const deleteSection = (course: Course, id: string): Course => ({ ...course, sections: course.sections.filter((s) => s.id !== id) })
+export function moveSection(course: Course, id: string, step: -1 | 1): Course {
+  const at = course.sections.findIndex((s) => s.id === id)
+  return at < 0 ? course : { ...course, sections: swap(course.sections, course.sections[at], course.sections[at + step]) }
+}
+
+export const addLectures = (course: Course, section: string, lectures: Lecture[]) => changeSection(course, section, (s) => ({ ...s, lectures: [...s.lectures, ...lectures] }))
+export const changeLecture = (course: Course, id: string, edit: (lecture: Lecture) => Lecture): Course => ({
+  ...course, sections: course.sections.map((s) => (s.lectures.some((l) => l.id === id) ? { ...s, lectures: s.lectures.map((l) => (l.id === id ? edit(l) : l)) } : s)),
+})
+export const deleteLecture = (course: Course, id: string): Course => ({ ...course, sections: course.sections.map((s) => ({ ...s, lectures: s.lectures.filter((l) => l.id !== id) })) })
+/** Puts a lecture at a place in a section, or at its end. */
+export function putLecture(course: Course, id: string, section: string, at = Infinity): Course {
+  const lecture = lecturesOf(course).find((l) => l.id === id)
+  if (!lecture || !course.sections.some((s) => s.id === section)) return course
+  return changeSection(deleteLecture(course, id), section, (s) => ({ ...s, lectures: s.lectures.toSpliced(at, 0, lecture) }))
+}
+/** One step up or down, and past the end of its section into the next one. The same course when there is nowhere to go. */
+export function stepLecture(course: Course, id: string, step: -1 | 1): Course {
+  const from = course.sections.findIndex((s) => s.lectures.some((l) => l.id === id))
+  if (from < 0) return course
+  const at = course.sections[from].lectures.findIndex((l) => l.id === id) + step
+  if (at >= 0 && at < course.sections[from].lectures.length) return putLecture(course, id, course.sections[from].id, at)
+  const next = course.sections[from + step]
+  return next ? putLecture(course, id, next.id, step > 0 ? 0 : Infinity) : course
+}
+
+export const toggleLecture = (course: Course, id: string, today: string) => changeLecture(course, id, ({ done, ...l }) => (done === undefined ? { ...l, done: today } : l))
+/** Remembers the lecture that is on screen. The same courses when it is the last one already. */
+export function visit(courses: Course[], id: string, lecture: string, at: number): Course[] {
+  const course = courses.find((c) => c.id === id)
+  if (!course || (course.last?.lecture === lecture && courses.every((c) => (c.last?.at ?? 0) <= course.last!.at))) return courses
+  return changeCourse(courses, id, (c) => ({ ...c, last: { lecture, at } }))
+}
+
+const damaged = () => new Error('The courses are damaged')
+/** Empty places in a list held nothing. Anything else that does not belong there did, so then all of it is set aside. */
+function listOf<T>(list: unknown, read: (one: any, i: number) => T): T[] {
+  if (!Array.isArray(list ?? [])) throw damaged()
+  return ((list ?? []) as unknown[]).filter((one) => one !== null).map((one, i) => {
+    if (typeof one !== 'object' || Array.isArray(one)) throw damaged()
+    return read(one, i)
+  })
+}
+function textOf(v: unknown, or = ''): string {
+  if (typeof v === 'object' && v) throw damaged()
+  return String(v ?? '').trim() ? String(v) : or
+}
+const numberOf = (v: unknown) => {
+  const n = typeof v === 'number' || typeof v === 'string' ? Math.round(Number(v)) : 0
+  return n > 0 ? Math.min(n, MOST) : undefined
+}
+/** Something finished on a day that cannot be read is still finished. */
+const dayOf = (v: unknown) => (v === undefined || v === null || v === false ? undefined : isDay(v) ? (v as string) : '')
+const linkOf = (l: any): Link => ({ ...l, name: textOf(l.name), url: textOf(l.url) })
+/** One that is missing, cannot be in an address or is there twice gets another, always the same one. */
+function idOf(ids: Set<string>, id: unknown, or: string) {
+  let own = typeof id === 'string' && /^[\w-]+$/.test(id) ? id : or
+  while (ids.has(own)) own += '-'
+  ids.add(own)
+  return own
+}
+const clean = <T extends object>(all: T): T => Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined)) as T
+
+/** Repairs what it can, and throws when something that was written would be lost. */
+export function readCourses(saved: unknown): Course[] {
+  if (!Array.isArray(saved)) throw damaged()
+  const ids = new Set<string>()
+  return listOf(saved, (c, i): Course => {
+    const [own, sections] = [new Set<string>(), new Set<string>()]
+    const id = idOf(ids, c.id, `course-${i + 1}`)
+    if (typeof (c.from ?? {}) !== 'object') throw damaged()
+    return clean({
+      ...c, id,
+      title: textOf(c.title, 'Untitled'),
+      icon: textOf(c.icon, 'book'),
+      about: c.about === undefined ? undefined : textOf(c.about),
+      from: c.from ? linkOf(c.from) : undefined,
+      sections: listOf(c.sections, (s, k): Section => clean({
+        ...s,
+        id: idOf(sections, s.id, `section-${k + 1}`),
+        title: textOf(s.title, 'Untitled'),
+        lectures: listOf(s.lectures, (l, n): Lecture => clean({
+          ...l,
+          id: idOf(own, l.id, `lecture-${k + 1}-${n + 1}`),
+          title: textOf(l.title, 'Untitled'),
+          minutes: numberOf(l.minutes),
+          links: l.links === undefined ? undefined : listOf(l.links, linkOf),
+          done: dayOf(l.done),
+        })),
+        expected: numberOf(s.expected),
+      })),
+      expected: numberOf(c.expected),
+      archived: dayOf(c.archived),
+      last: typeof c.last?.lecture === 'string' && Number.isFinite(c.last.at) ? c.last : undefined,
+    })
+  })
+}

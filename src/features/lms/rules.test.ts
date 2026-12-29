@@ -1,37 +1,145 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { childrenOf, nameOf } from '../tree/branches.ts'
-import { courseNow, currentIn, keysOf, toggleDone, visit, type Course } from './rules.ts'
-import { COURSES, PROGRESS } from './sample.ts'
+import { initialState, parseState, stateText } from '../../core/state.ts'
+import { addDays } from '../../core/dates.ts'
+import {
+  addLectures, changeCourse, changeLecture, changeSection, countIn, guessText, countOf, courseNow, currentIn, deleteLecture, deleteSection, finishedIn, lecturesOf, moveCourse, moveSection, paceOf, percent, putLecture, readCourses, sizeOf, stepLecture, timeOf, timeText, toggleLecture, visit, weeksOf,
+  type Course, type Lecture,
+} from './rules.ts'
 
-const course = (id: string): Course => ({ id, title: id, icon: '', skill: '', sections: [['1', '2'], ['3']].map((ids) => ({ title: '', lessons: ids.map((l) => ({ id: l, title: l, minutes: 1, text: [] })) })) })
-const [a, b] = [course('a'), course('b')]
+const TODAY = '2026-12-29'
+const lecture = (id: string, more: Partial<Lecture> = {}): Lecture => ({ id, title: id, ...more })
+/** Sections named s1, s2 with these lectures. */
+const course = (id: string, sections: (string | Lecture)[][], more: Partial<Course> = {}): Course => ({
+  id, title: id, icon: 'book', sections: sections.map((all, i) => ({ id: `s${i + 1}`, title: `s${i + 1}`, lectures: all.map((l) => (typeof l === 'string' ? lecture(l) : l)) })), ...more,
+})
+const finish = (c: Course, ...ids: string[]) => ids.reduce((c, id) => toggleLecture(c, id, TODAY), c)
+const order = (c: Course) => c.sections.map((s) => s.lectures.map((l) => l.id).join('')).join('|')
 
-test('carries on with the last lesson opened, then the next unfinished one, then any skipped', () => {
-  let p = { done: [] as string[], recent: [] as string[] }
-  assert.equal(currentIn(a, p), 'a/1')
-  p = visit(p, 'a/2')
-  assert.equal(currentIn(a, p), 'a/2')
-  p = toggleDone(p, 'a/2')
-  assert.equal(currentIn(a, p), 'a/3')
-  p = toggleDone(p, 'a/3')
-  assert.equal(currentIn(a, p), 'a/1')
-  assert.equal(currentIn(a, toggleDone(p, 'a/1')), undefined)
+test('carries on with the last lecture opened, then the next unfinished one, then any skipped', () => {
+  let c = course('a', [['1', '2'], ['3']])
+  assert.equal(currentIn(c)?.id, '1')
+  c = visit([c], 'a', '2', 1)[0]
+  assert.equal(currentIn(c)?.id, '2')
+  c = finish(c, '2')
+  assert.equal(currentIn(c)?.id, '3')
+  c = finish(c, '3')
+  assert.equal(currentIn(c)?.id, '1')
+  assert.equal(currentIn(finish(c, '1')), undefined)
+  assert.equal(currentIn(course('b', [])), undefined)
 })
 
-test('carries on with the last course opened, and moves on once it is finished', () => {
-  let p = visit(visit({ done: [], recent: [] }, 'a/1'), 'b/1')
-  assert.equal(courseNow([a, b], p), b)
-  for (const k of keysOf(b)) p = toggleDone(p, k)
-  assert.equal(courseNow([a, b], p), a)
-  for (const k of keysOf(a)) p = toggleDone(p, k)
-  assert.equal(courseNow([a, b], p), undefined)
+test('carries on with the last course opened that has something left and is not archived', () => {
+  let all = [course('a', [['1']]), course('b', [['1', '2']]), course('empty', [])]
+  assert.equal(courseNow(all)?.id, 'a')
+  all = visit(visit(all, 'a', '1', 1), 'b', '1', 2)
+  assert.equal(courseNow(all)?.id, 'b')
+  assert.equal(visit(all, 'b', '1', 3), all, 'nothing to save for the one that is last already')
+  assert.notEqual(visit(all, 'a', '1', 3), all)
+  assert.equal(courseNow(changeCourse(all, 'b', (c) => ({ ...c, archived: TODAY })))?.id, 'a')
+  assert.equal(courseNow(changeCourse(all, 'b', (c) => finish(c, '1', '2')))?.id, 'a')
+  assert.equal(courseNow([course('empty', [])]), undefined)
 })
 
-test('the sample fits together', () => {
-  const keys = COURSES.flatMap(keysOf)
-  assert.equal(new Set(keys).size, keys.length)
-  assert.ok([...PROGRESS.done, ...PROGRESS.recent].every((k) => keys.includes(k)))
-  const skills = childrenOf('').flatMap((id) => [id, ...childrenOf(id)]).map(nameOf)
-  assert.ok(COURSES.every((c) => skills.includes(c.skill)))
+test('space is kept for what is not there yet, and what is there counts when it is more', () => {
+  let c = course('a', [['1', '2', '3'], ['4']])
+  assert.deepEqual(countOf([c]), { done: 0, here: 4, all: 4 })
+  c = changeSection(c, 's1', (s) => ({ ...s, expected: 10 }))
+  c = changeSection(c, 's2', (s) => ({ ...s, expected: 0 }))
+  assert.equal(sizeOf(c), 11)
+  assert.equal(sizeOf({ ...c, expected: 5 }), 11, 'the sections add up to more')
+  assert.equal(sizeOf({ ...c, expected: 40 }), 40)
+  assert.equal(sizeOf(changeSection(c, 's1', (s) => ({ ...s, expected: 2 }))), 4, 'more is here than was expected')
+  assert.deepEqual(countIn(finish(c, '1').sections[0]), { done: 1, here: 3, all: 10 })
+  assert.deepEqual(countOf([finish({ ...c, expected: 40 }, '1'), course('b', [['1']])]), { done: 1, here: 5, all: 41 })
+  assert.deepEqual(countOf([]), { done: 0, here: 0, all: 0 })
+})
+
+test('a percentage is never above 100, and says 100 only when all is done', () => {
+  assert.deepEqual([percent(0, 0), percent(0, 5), percent(1, 900), percent(12, 40), percent(199, 200), percent(5, 5), percent(9, 5)], [0, 0, 1, 30, 99, 100, 100])
+})
+
+test('time that is not known is estimated from what is', () => {
+  assert.equal(timeOf([course('a', [['1', '2']])]), null)
+  assert.equal(timeOf([]), null)
+  const all = [lecture('1', { minutes: 40, done: TODAY }), lecture('2', { minutes: 60 })]
+  assert.deepEqual(timeOf([course('a', [all])]), { done: 40, left: 60, doneGuessed: false, leftGuessed: false, average: 50 })
+  assert.deepEqual(timeOf([course('a', [[...all, lecture('3', { done: TODAY }), '4']], { expected: 10 })]), { done: 90, left: 60 + 7 * 50, doneGuessed: true, leftGuessed: true, average: 50 })
+  // One that knows nothing of its own goes by the others.
+  assert.equal(timeOf([course('a', [all]), course('b', [['1']])])!.left, 110)
+  assert.deepEqual(finishedIn([course('a', [[...all, lecture('3', { done: TODAY })]])]).map((l) => [l.minutes, l.guessed]), [[40, false], [50, true]])
+  assert.equal(finishedIn([course('a', [[lecture('1', { done: TODAY })]])])[0].minutes, null)
+  assert.deepEqual([0, 45.4, 60, 90, 599.6, 860].map(timeText), ['0 min', '45 min', '1 h', '1 h 30 min', '10 h', '14 h'])
+  assert.deepEqual([guessText(560, true), guessText(560, false), guessText(47.2, true), guessText(0, true)], ['about 9 h', '9 h 20 min', 'about 47 min', '0 min'])
+})
+
+test('a pace is only given once there is enough to go by', () => {
+  const on = (...ago: number[]) => course('a', [ago.map((n, i) => lecture(`${i}`, { done: addDays(TODAY, -n) }))], { expected: 20 })
+  assert.equal(paceOf([course('a', [['1']])], TODAY), null)
+  assert.equal(paceOf([on(0, 1, 2, 3)], TODAY), null, 'not a week yet')
+  assert.equal(paceOf([on(6, 6, 6, 6, 0)], TODAY), null, 'only two days')
+  assert.deepEqual(paceOf([on(6, 3, 0)], TODAY), { week: 3, until: addDays(TODAY, Math.ceil((17 * 7) / 3)) })
+  // What came before the last four weeks makes them whole, and no more.
+  assert.equal(paceOf([on(200, 27, 14, 13, 0)], TODAY)!.week, 1)
+  assert.equal(paceOf([on(200, 100, 90)], TODAY), null, 'nothing lately')
+  assert.equal(paceOf([{ ...on(6, 3, 0), expected: 3 }], TODAY)!.until, null, 'nothing left')
+  assert.equal(paceOf([course('a', [[lecture('1', { done: '' })]])], TODAY), null)
+  assert.deepEqual(weeksOf([on(0, 6, 7, 55, 56, -1)], TODAY), [1, 0, 0, 0, 0, 0, 1, 2])
+})
+
+test('lectures, sections and courses change place', () => {
+  let c = course('a', [['1', '2'], [], ['3']])
+  assert.equal(order(stepLecture(c, '1', 1)), '21||3')
+  assert.equal(order((c = stepLecture(c, '2', 1))), '1|2|3')
+  assert.equal(order((c = stepLecture(c, '2', 1))), '1||23')
+  assert.equal(order(stepLecture(c, '2', -1)), '1|2|3')
+  assert.equal(stepLecture(c, '1', -1), c)
+  assert.equal(stepLecture(c, '3', 1), c)
+  assert.equal(order(putLecture(c, '1', 's3')), '||231')
+  assert.equal(putLecture(c, '1', 'gone'), c)
+  assert.equal(order(moveSection(c, 's3', -1)), '1|23|')
+  assert.equal(order(moveSection(c, 's1', -1)), '1||23')
+  assert.equal(order(deleteLecture(c, '2')), '1||3')
+  assert.equal(order(deleteSection(c, 's3')), '1|')
+  assert.equal(order(addLectures(c, 's2', [lecture('4'), lecture('5')])), '1|45|23')
+  assert.equal(lecturesOf(changeLecture(c, '3', (l) => ({ ...l, minutes: 5 })))[2].minutes, 5)
+  const all = [course('a', []), course('old', [], { archived: TODAY }), course('b', [])]
+  assert.deepEqual(moveCourse(all, 'b', -1).map((c) => c.id), ['b', 'old', 'a'])
+  assert.deepEqual(moveCourse(all, 'old', 1), all)
+})
+
+test('finishing and reopening leaves nothing behind', () => {
+  const c = course('a', [['1']])
+  assert.equal(finish(c, '1').sections[0].lectures[0].done, TODAY)
+  assert.deepEqual(finish(c, '1', '1'), c)
+})
+
+test('sound courses are read as they are, and data without them stays the same', () => {
+  const all = [course('a', [[lecture('1', { minutes: 5, links: [{ name: '', url: 'https://a.b/' }], done: TODAY })], []], { expected: 9, about: 'x', from: { name: 'y', url: '' }, archived: TODAY, last: { lecture: '1', at: 5 }, later: 1 } as object)]
+  assert.deepEqual(readCourses(all), all)
+  assert.equal(JSON.stringify(readCourses(all)), JSON.stringify(all))
+  assert.ok(!('courses' in parseState(JSON.stringify(initialState))))
+  const text = stateText({ ...initialState, courses: all })
+  assert.equal(stateText(parseState(text)), text)
+})
+
+test('damage is repaired the same way each time, and what was written stays', () => {
+  const read = readCourses([null, {
+    title: 5, sections: [{ id: 'a/b', title: ' ', expected: -3, lectures: [{ title: 'One', minutes: '12', done: true, links: [null, { url: 'javascript:alert(1)' }] }, { id: 'x' }, { id: 'x', minutes: 'long', done: null }, null] }],
+    expected: 1e9, archived: 'yes', last: { lecture: 5 }, extra: { kept: true },
+  }, { id: 'course-1' }])
+  assert.deepEqual(read, [{
+    title: '5', sections: [{ id: 'section-1', title: 'Untitled', lectures: [
+      { title: 'One', minutes: 12, done: '', links: [{ url: 'javascript:alert(1)', name: '' }], id: 'lecture-1-1' }, { id: 'x', title: 'Untitled' }, { id: 'x-', title: 'Untitled' },
+    ] }],
+    expected: 9999, archived: '', extra: { kept: true }, id: 'course-1', icon: 'book',
+  }, { id: 'course-1-', title: 'Untitled', icon: 'book', sections: [] }])
+  assert.deepEqual(readCourses(read), read)
+})
+
+test('what cannot be repaired is set aside whole, and the rest is read', () => {
+  for (const courses of [null, 5, {}, ['Physics'], [{ title: { a: 1 } }], [{ sections: 'all' }], [{ sections: [{ lectures: { a: 1 } }] }], [{ from: 'MIT' }]]) {
+    const state = parseState(JSON.stringify({ ...initialState, courses }))
+    assert.deepEqual(state, { ...initialState, damaged: [{ courses }] })
+  }
 })

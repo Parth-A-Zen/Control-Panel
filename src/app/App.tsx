@@ -10,7 +10,6 @@ import { Goals } from '../features/goals/Goals.tsx'
 import { byNeed, pace } from '../features/goals/rules.ts'
 import { Habits } from '../features/habits/Habits.tsx'
 import { Home } from '../features/home/Home.tsx'
-import { Lms } from '../features/lms/Lms.tsx'
 import { Settings } from '../features/settings/Settings.tsx'
 import { Reminders } from '../features/tasks/Reminders.tsx'
 import { AllTasks } from '../features/tasks/Tasks.tsx'
@@ -32,6 +31,10 @@ import { WIDGETS } from '../widgets.ts'
 import { Dock } from './Dock.tsx'
 import { Scene } from './Scene.tsx'
 import { Side } from './Side.tsx'
+
+/** Loaded beside the rest, so that it does not hold up the start. */
+let Lms: typeof import('../features/lms/Lms.tsx').Lms | undefined
+const lms = import('../features/lms/Lms.tsx').then((m) => void (Lms = m.Lms))
 
 type Undo = { what: string; before: State }
 /** Deleted files are still in the trash of the folder after a reload, so bringing them back is still on offer. */
@@ -77,6 +80,8 @@ export function App() {
   const arrived = useRef(false)
   const fading = useRef(0)
   const now = useNow()
+  const [, setLoaded] = useState(!!Lms)
+  useEffect(() => void lms.then(() => setLoaded(true)), [])
   const today = dayKey(now)
   const day = picked ?? today
 
@@ -259,7 +264,7 @@ export function App() {
         {page.name === 'Files' && <Files state={state} today={today} change={change} update={update} arrive={arrive} tell={setProblem} />}
         {page.name === 'Tools' && <Tools state={state} change={change} />}
         {page.name === 'Analytics' && <Analytics state={state} today={today} />}
-        {page.name === 'LMS' && <Lms />}
+        {page.name === 'LMS' && Lms && <Lms courses={state.courses} today={today} change={change} update={update} look={store} />}
         {page.name === 'Tree' && <Tree leaves={state.leaves} growth={state.growth} origin={state.origin} />}
         {page.name === 'Today' && <Today {...view} now={now} time={time} setTime={setTime} titleInput={titleInput} change={change} />}
         {page.name === 'Settings' && <Settings state={state} update={update} />}
