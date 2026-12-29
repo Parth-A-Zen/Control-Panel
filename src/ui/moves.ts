@@ -8,7 +8,7 @@ export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
  * and after it, such as a day: it slides to the side the next one comes from. In style.css, --from says how far.
  * `data-name` is for one that can turn up elsewhere as a new element: it carries on from where the last one with that name was.
  */
-const PIECES = '.page main:not(.skills) > *, .paths > *, .plate, .plate > *, .band, .band > *, .tasks li, .tiles li, .panels li, .choice > *, .path li, .path-gap, .path-ghost, .hours i, .week button > *, .toast, .problem, .dock, .dock-time > *, .week > *, .note, .skill-card, [data-glide], [data-order], [data-name], .calendar, .row, .row > .grip, .row-end, .books > *, .panel, .lms-foot > *, .turn, .day > small, .chip, .timeline-head, .timeline-body, .day-panel > *, .day-panel li, .entry > *, .entry-time > *, .card, .ask, .tool > .tile-more'
+const PIECES = '.page main:not(.skills) > *, .paths > *, .plate, .plate > *, .band, .band > *, .tasks li, .tiles li, .panels li, .choice > *, .path li, .path-gap, .path-ghost, .hours i, .week button > *, .toast, .problem, .dock, .dock-time > *, .week > *, .note, .skill-card, [data-glide], [data-order], [data-name], .calendar, .row, .row > .grip, .row-end, .books li, .books li > *, .panel, .lms-foot > *, .turn, .day > small, .chip, .timeline-head, .timeline-body, .day-panel > *, .day-panel li, .entry > *, .entry-time > *, .card, .ask, .tool > .tile-more'
 /** Nothing in these is a piece, which saves looking. */
 const WHOLE = 'svg, .chip, .block, [data-whole]'
 /** These have a background of their own in ::before, which can change size without stretching what is on it. */
@@ -21,8 +21,10 @@ const SIZES = '.block'
 const FILLS = '.day-panel ul'
 /** An area of the matrix with all its tasks shown. */
 const LONG = '.rows[data-long="true"]'
+/** This cuts off only what does not fit. When all of it does, nothing on its way is cut off. */
+const FITS = '.book-list'
 /** These cut off what is in them, also what is on its way out. */
-const SCROLLERS = `.timeline, .day-panel ul, .files-pane, ${LONG}`
+const SCROLLERS = `.timeline, .day-panel ul, .files-pane, .book-list, ${LONG}`
 /** What does not go along when the thing it is on turns up elsewhere. */
 const PARTS = '.panel, .sort-now'
 const MOVE = { duration: 500, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
@@ -169,11 +171,13 @@ function glide(was: Map<HTMLElement, Seen>) {
     const [last, next] = outer && !loose(outer) ? [was.get(outer), spots.get(outer)] : []
     const { x, y } = shift(old, is, last && next && shift(last, next))
     const moves = Math.abs(x) > 0.5 || Math.abs(y) > 0.5
+    const fits = el.matches(FITS) && el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth
     // Adding to a place of its own is something only the processor can do, so that is kept for those that have one.
-    return { el, is, old, x, y, moves, composite: moves && getComputedStyle(el).translate !== 'none' ? 'add' as const : 'replace' as const }
+    return { el, is, old, x, y, moves, fits, composite: moves && getComputedStyle(el).translate !== 'none' ? 'add' as const : 'replace' as const }
   })
 
-  for (const { el, is, old, x, y, moves, composite } of stay) {
+  for (const { el, is, old, x, y, moves, fits, composite } of stay) {
+    if (fits) play(el, [{ overflow: 'visible' }, { overflow: 'visible' }])
     if (moves && el.matches(SIZES)) play(el, [{ zIndex: 1 }, { zIndex: 1 }]) // over the other days on its way
     if (moves && heirs.has(el) && el.matches(PICTURES)) play(el, [{ zIndex: 1 }, { zIndex: 1 }]) // over what it passes
     const plate = moves && el.dataset.name && el.closest<HTMLElement>('.plate')

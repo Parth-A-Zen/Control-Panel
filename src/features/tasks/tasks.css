@@ -3,24 +3,45 @@
 .all-tasks h1 { font-size: 2.5rem; line-height: 1.1; }
 .all-tasks .plate { min-height: 0; gap: 0.75rem; }
 
-.all-tasks .books { display: flex; flex-wrap: wrap; gap: 0.625rem 0.5rem; }
-.all-tasks .books { position: relative; z-index: 2; }
-.all-tasks .books > button, .book { min-height: 2.75rem; border-radius: 1.375rem; color: var(--ink); font-weight: 500; }
-.all-tasks .books > button, .all-tasks .book::before { background: var(--plate); box-shadow: 0 0.25rem 0 var(--low); }
-.book { position: relative; z-index: 0; display: flex; max-width: 100%; }
-.book:has(> .panel) { z-index: 1; }
-.book, .book::before { transition: background-color 0.15s, color 0.15s, box-shadow 0.15s, outline-color 0.15s; }
-.all-tasks .book > button { min-width: 0; min-height: 2.75rem; border-radius: 1.375rem; background: none; box-shadow: none; color: inherit; font-weight: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.all-tasks .books > [aria-pressed='true'], .book[data-on='true'] { color: var(--lit-ink); }
-.all-tasks .books > [aria-pressed='true'], .all-tasks .book[data-on='true']::before { background: var(--metal); box-shadow: 0 0.25rem 0 var(--metal-low); }
-.all-tasks .book > [aria-pressed='true'] { padding-right: 0.5rem; }
-.all-tasks .book > .book-more { flex: none; display: grid; place-items: center; padding: 0 0.875rem 0 0.375rem; }
-.all-tasks .books > .book-add { display: grid; place-items: center; width: 2.75rem; padding: 0; background: none; box-shadow: none; color: var(--muted); }
-.all-tasks .books > button:hover:not([aria-pressed='true']), .all-tasks .book:hover:not([data-on='true'])::before { background: var(--well); color: var(--ink); }
-.books > input { width: 10rem; min-height: 2.75rem; padding: 0 1.25rem; border: 1px solid var(--line); border-radius: 1.375rem; background: var(--well); }
+/* The list is in the middle, for as long as the books fit to the right of it. They stay there while it scrolls. */
+.all-tasks[data-narrow='false'] { max-width: none; grid-template: auto 1fr / 1fr minmax(0, 45.5rem) minmax(18.75rem, 1fr); column-gap: 0; }
+[data-narrow='false'] > :is(h1, .task-list) { grid-column: 2; }
+.books[data-narrow='false'] { grid-area: 1 / 3 / span 2; align-self: start; position: sticky; top: var(--top); width: 17rem; max-height: calc(100dvh - var(--top) - 2rem); margin-left: 1.75rem; }
+.task-list { display: grid; align-content: start; grid-template-columns: minmax(0, 1fr); gap: calc(var(--gap) * 1.4); }
+
+.all-tasks .books { z-index: 2; gap: 0.25rem; padding: 0.75rem; }
+.book-list { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; border-radius: 1rem; }
+.book { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr) 2.75rem; border-radius: 1rem; font-weight: 500; }
+.all-tasks .book::before { background: transparent; box-shadow: none; }
+.book, .book::before { transition: background-color 0.15s, color 0.15s, outline-color 0.15s; }
+.all-tasks .book > button { grid-area: 1 / 1 / auto / -1; display: flex; align-items: center; gap: 0.75rem; min-width: 0; min-height: 2.75rem; padding: 0 2.75rem 0 1rem; border-radius: 1rem; background: none; box-shadow: none; color: inherit; font-weight: inherit; text-align: left; }
+.book-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.all-tasks .book > .book-more { grid-column: 2; justify-content: center; padding: 0; }
+.all-tasks .book:hover::before { background: var(--well); }
+.book[data-on='true'], .book[data-on='true'] .when { color: var(--lit-ink); }
+.all-tasks .book[data-on='true']::before { background: var(--metal); }
+.books :focus-visible { outline-offset: -3px; }
+.all-tasks .books > .book-add { flex: none; display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; padding: 0 1rem; border-radius: 1rem; font-weight: 500; }
+.books input { width: 100%; min-height: 2.75rem; padding: 0 1rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--well); }
+.all-tasks .book-list > li > .panel { position: relative; top: 0; width: auto; margin: 0.375rem 0 0.75rem; }
+/* Its scrollbar has room in the margin, so that nothing moves when that comes. */
+.books[data-narrow='false'] .book-list { grid-template-columns: 15.5rem; margin-right: -0.75rem; overflow-x: hidden; }
 /* While a task is held, the books it can go to stand out, and the one under it most. */
-[data-dragging='true'] .book:not([data-on='true']) { outline: 2px dashed var(--muted); outline-offset: -2px; }
-[data-dragging='true'] .book[data-over='true'] { outline: 3px solid var(--lamp); }
+[data-dragging='true'] .book[data-book]:not([data-on='true']) { outline: 2px dashed var(--line); outline-offset: -2px; }
+[data-dragging='true'] .book[data-over] { outline: 3px solid var(--lamp); outline-offset: -3px; }
+
+/* A row that scrolls sideways. A new book is named over the end of it. */
+.all-tasks .books[data-narrow='true'] { display: grid; grid-template-columns: minmax(0, 1fr) 2.75rem; padding: 0.375rem; }
+.books[data-narrow='true'] .book-list { display: flex; }
+.books[data-narrow='true'] .book-list > li { flex: none; --from: 0.75rem 0rem; }
+.books[data-narrow='true'] .book { display: flex; }
+.all-tasks .books[data-narrow='true'] .book > button { max-width: 14rem; padding: 0 1rem; }
+.all-tasks .books[data-narrow='true'] .book > [aria-pressed='true']:not(:last-child) { padding-right: 0.25rem; }
+.all-tasks .books[data-narrow='true'] .book > .book-more { flex: none; width: 2.75rem; padding: 0; }
+.all-tasks .books[data-narrow='true'] > .book-add { justify-content: center; padding: 0; }
+.books[data-narrow='true'] input { width: 12rem; }
+.books[data-narrow='true'] > input { position: absolute; z-index: 1; right: 0.375rem; top: 0.375rem; }
+.books[data-narrow='true'] > .panel { top: calc(100% + 0.625rem); right: auto; left: 0; }
 
 /* A diamond is a task, as in the calendar. Its colour says how pressing the group is. */
 .all-tasks .plate > h2 { display: flex; align-items: center; gap: 0.875rem; }
@@ -91,7 +112,6 @@
 .all-tasks .finished[aria-expanded='false'] > .icon { rotate: -90deg; }
 
 .panel { position: absolute; z-index: 2; top: calc(100% + 0.25rem); right: 0; width: 15rem; display: grid; gap: 0.25rem; padding: 0.625rem; border-radius: 1.5rem; background: var(--band); box-shadow: 0 0.375rem 0 var(--band-low); color: var(--band-ink); scroll-margin: 1rem; }
-.book > .panel { right: auto; left: 0; top: calc(100% + 0.625rem); }
 .all-tasks .panel button { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; padding: 0 0.875rem; border-radius: 1rem; background: none; box-shadow: none; color: inherit; font-weight: 500; text-align: left; overflow-wrap: anywhere; }
 .all-tasks .panel button:hover { background: var(--band-idle); }
 .all-tasks .panel [aria-pressed='true'] { background: var(--metal); color: var(--lit-ink); }

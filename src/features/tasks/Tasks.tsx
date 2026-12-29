@@ -1,12 +1,10 @@
-import { useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent, type RefObject } from 'react'
 import type { State } from '../../core/state.ts'
 import { Panel } from '../../ui/Panel.tsx'
 import { follow } from '../../ui/followPointer.ts'
 import { clockAt } from '../../ui/format.ts'
 import { Icon, DOWN, MORE, PLUS } from '../../ui/icons.tsx'
-import { Moves } from '../../ui/moves.ts'
-import { go } from '../../ui/nav.tsx'
-import { Matrix } from './Matrix.tsx'
+import { Moves, calm } from '../../ui/moves.ts'
 import { AddTask, DAY, DayPanel, GRIP, TitleField, bookName, dayText, type TitleProps } from './TaskParts.tsx'
 import { addBook, addTask, after, branchOf, deleteBook, deleteTask, editTask, groupTasks, moveBook, moveTask, outline, placeTask, renameBook, stepTask, toggleTask, deleted, toggled, type Place, type Row, type Task } from './rules.ts'
 import './tasks.css'
@@ -34,11 +32,17 @@ const STEPS: [Step, string, string][] = [
 ]
 /** How far a drag goes sideways to reach the next level. */
 const LEVEL = 24
+/** Too narrow for the books beside the list. Not in the styles, or moves.ts could not see the change coming. */
+const NARROW = matchMedia('(max-width: 68rem)')
+const watchNarrow = (tell: () => void) => {
+  NARROW.addEventListener('change', tell)
+  return () => NARROW.removeEventListener('change', tell)
+}
 
-/** Every task, in books. All gathers the ones with a date; a book shows its tasks inside one another. The matrix is at /tasks#matrix. */
+/** Every task, in books. All gathers the ones with a date; a book shows its tasks inside one another. */
 export function AllTasks({ state, today, update, change, look, pick, titleInput }: Props) {
-  const matrix = location.hash === '#matrix'
-  const book = matrix ? undefined : state.books.find((b) => b.id === state.openBook)
+  const narrow = useSyncExternalStore(watchNarrow, () => NARROW.matches)
+  const book = state.books.find((b) => b.id === state.openBook)
   const [editing, setEditing] = useState<string | null>(null)
   /** The one last edited, whose field fades back into plain text. */
   const edited = useRef(editing)
@@ -75,11 +79,11 @@ export function AllTasks({ state, today, update, change, look, pick, titleInput 
   const rows = book ? outline(shown.tasks, book.id, opened) : []
 
   const open = (id: string) => {
-    if (matrix) go('/tasks')
     look((s) => ({ ...s, openBook: id }))
     setOpened(new Set())
     stop()
     lastAdded.current = null
+    scrollTo({ top: 0, behavior: calm() ? 'instant' : 'smooth' }) // the books stay in view far down a list
   }
   const stop = () => {
     setEditing(null)
@@ -147,10 +151,19 @@ export function AllTasks({ state, today, update, change, look, pick, titleInput 
     let place: Place | null = null
 
     const look = (at: { x: number; y: number }) => {
-      const over = document.elementFromPoint(at.x, at.y)?.closest<HTMLElement>('[data-book]')?.dataset.book
-      if (over !== undefined) {
-        place = over === task.book ? null : { book: over, parent: null, before: null }
-        return setDrag({ task, branch, drop: place && { book: over } })
+      const hit = document.elementFromPoint(at.x, at.y)
+      if (hit?.closest('.books')) {
+        const over = hit.closest<HTMLElement>('[data-book]')?.dataset.book
+        place = !over || over === task.book ? null : { book: over, parent: null, before: null }
+        setDrag({ task, branch, drop: place && { book: place.book } })
+        // Near its ends the list of books scrolls along.
+        const books = hit.closest('.book-list')
+        if (!books) return
+        const box = books.getBoundingClientRect()
+        const { scrollLeft, scrollTop } = books
+        const past = (at: number, from: number, to: number) => (Math.min(0, at - from - 32) + Math.max(0, at - to + 32)) / 4
+        books.scrollBy(past(at.x, box.left, box.right), past(at.y, box.top, box.bottom))
+        return books.scrollLeft !== scrollLeft || books.scrollTop !== scrollTop
       }
       const { tasks } = live.current.state
       const items = [...list.current!.querySelectorAll<HTMLElement>('[data-depth]:not([inert])')].filter((el) => !branch.has(el.dataset.id!))
@@ -271,17 +284,6 @@ export function AllTasks({ state, today, update, change, look, pick, titleInput 
     </li>
   )
 
-  if (matrix) {
-    return (
-      <main className="all-tasks" data-view="matrix">
-        <Moves />
-        <h1>Tasks</h1>
-        <Books state={state} matrix open={open} update={update} change={change} focusTop={() => (focusNext.current = '')} over={null} dragging={false} />
-        <Matrix state={state} today={today} update={update} change={change} pick={pick} open={open} titleInput={titleInput} />
-      </main>
-    )
-  }
-
   const groups = groupTasks(state.tasks, today)
   const within = Map.groupBy(state.tasks, (t) => t.parent) // once for the whole list, as branchOf for every row is slow
   const inside = (id: string): Task[] => (within.get(id) ?? []).flatMap((t) => [t, ...inside(t.id)])
@@ -292,61 +294,63 @@ export function AllTasks({ state, today, update, change, look, pick, titleInput 
   const due = ([['Late', groups.late], ['Today', groups.now], ['Coming up', groups.coming]] as const).filter(([, tasks]) => tasks.length)
 
   return (
-    <main className="all-tasks">
+    <main className="all-tasks" data-narrow={narrow}>
       {/* While a task is held, all that moves follows the pointer. */}
       <Moves when={drag ? 'held' : {}} />
       <h1>Tasks</h1>
-      <Books state={state} open={open} update={update} change={change} focusTop={() => (focusNext.current = '')} over={drag?.drop && 'book' in drag.drop ? drag.drop.book : null} dragging={!!drag} />
-      <AddTask
-        key={book?.id ?? ''}
-        today={book ? null : today}
-        titleInput={titleInput}
-        add={(task) => {
-          const id = crypto.randomUUID()
-          update((s) => {
-            const last = s.tasks.find((t) => t.id === lastAdded.current && t.book === book?.id && !t.parent)
-            const first = s.tasks.find((t) => t.book === book?.id && !t.parent)
-            return addTask(s, { ...task, id, book: book?.id ?? s.books[0].id }, (last ? after(s.tasks, last) : first?.id) ?? null)
-          })
-          lastAdded.current = id
-        }}
-        leave={() => (lastAdded.current = null)}
-      />
+      <Books state={state} narrow={narrow} open={open} update={update} change={change} focusTop={() => (focusNext.current = '')} over={drag?.drop && 'book' in drag.drop ? drag.drop.book : null} dragging={!!drag} />
+      <div className="task-list">
+        <AddTask
+          key={book?.id ?? ''}
+          today={book ? null : today}
+          titleInput={titleInput}
+          add={(task) => {
+            const id = crypto.randomUUID()
+            update((s) => {
+              const last = s.tasks.find((t) => t.id === lastAdded.current && t.book === book?.id && !t.parent)
+              const first = s.tasks.find((t) => t.book === book?.id && !t.parent)
+              return addTask(s, { ...task, id, book: book?.id ?? s.books[0].id }, (last ? after(s.tasks, last) : first?.id) ?? null)
+            })
+            lastAdded.current = id
+          }}
+          leave={() => (lastAdded.current = null)}
+        />
 
-      {book ? rows.length > 0 && (
-        <section className="plate" aria-label={book.name}>
-          <ul key={book.id} ref={list} className="rows" data-order={state.books.indexOf(book)}>
-            {rows.map((r) => ('task' in r ? row(r) : fold(r.fold, r.depth, r.count, r.open)))}
-            {drag?.drop && 'top' in drag.drop && <li key="landing" className="landing" data-glide aria-hidden="true" style={{ translate: `0 ${drag.drop.top}px`, '--depth': drag.drop.depth } as React.CSSProperties} />}
-          </ul>
-        </section>
-      ) : due.map(([name, tasks]) => (
-        <section key={name} className="plate" data-group={name} aria-label={name}>
-          <h2>{name}</h2>
-          <ul className="rows" data-all>{flat(tasks)}</ul>
-        </section>
-      ))}
-      {!(book ? rows.some((r) => 'task' in r && !r.task.done) : due.length) && (
-        <div key={`clear ${!!book}`} className="all-clear">
-          <i><Icon path="M5 12.500l4.500 4.500L19 7.500" /></i>
-          <p>{book ? 'All clear' : 'Nothing due'}</p>
-        </div>
-      )}
-      {!book && groups.finished.length > 0 && (
-        <section className="plate" aria-label="Finished">
-          <ul className="rows" data-all>
-            {fold('', 0, groups.finished.length, opened.has(''))}
-            {opened.has('') && flat(groups.finished)}
-          </ul>
-        </section>
-      )}
+        {book ? rows.length > 0 && (
+          <section className="plate" aria-label={book.name}>
+            <ul key={book.id} ref={list} className="rows" data-order={state.books.indexOf(book)}>
+              {rows.map((r) => ('task' in r ? row(r) : fold(r.fold, r.depth, r.count, r.open)))}
+              {drag?.drop && 'top' in drag.drop && <li key="landing" className="landing" data-glide aria-hidden="true" style={{ translate: `0 ${drag.drop.top}px`, '--depth': drag.drop.depth } as React.CSSProperties} />}
+            </ul>
+          </section>
+        ) : due.map(([name, tasks]) => (
+          <section key={name} className="plate" data-group={name} aria-label={name}>
+            <h2>{name}</h2>
+            <ul className="rows" data-all>{flat(tasks)}</ul>
+          </section>
+        ))}
+        {!(book ? rows.some((r) => 'task' in r && !r.task.done) : due.length) && (
+          <div key={`clear ${!!book}`} className="all-clear" data-glide>
+            <i><Icon path="M5 12.500l4.500 4.500L19 7.500" /></i>
+            <p>{book ? 'All clear' : 'Nothing due'}</p>
+          </div>
+        )}
+        {!book && groups.finished.length > 0 && (
+          <section className="plate" aria-label="Finished">
+            <ul className="rows" data-all>
+              {fold('', 0, groups.finished.length, opened.has(''))}
+              {opened.has('') && flat(groups.finished)}
+            </ul>
+          </section>
+        )}
+      </div>
       {drag && <div ref={ghost} className="ghost" data-name={drag.task.id} aria-hidden="true" style={{ translate: held.current }}>{drag.task.title}</div>}
     </main>
   )
 }
 
-function Books({ state, matrix = false, open, update, change, focusTop, over, dragging }: Pick<Props, 'state' | 'update' | 'change'> & {
-  matrix?: boolean
+function Books({ state, narrow, open, update, change, focusTop, over, dragging }: Pick<Props, 'state' | 'update' | 'change'> & {
+  narrow: boolean
   open: (id: string) => void
   focusTop: () => void
   /** The book a task is held over. */
@@ -359,7 +363,11 @@ function Books({ state, matrix = false, open, update, change, focusTop, over, dr
 
   const field = (id: string, name: string) => {
     const save = (text: string, typing: boolean) => {
-      if (text.trim() && text.trim() !== name) update((s) => (id ? renameBook(s, id, text) : addBook(s, { id: crypto.randomUUID(), name: text })))
+      if (text.trim() && text.trim() !== name) {
+        if (!id) added.current = crypto.randomUUID()
+        const book = { id: id || added.current, name: text }
+        update((s) => (id ? renameBook(s, id, text) : addBook(s, book)))
+      }
       if (typing) focusTop()
       setNaming(null)
     }
@@ -375,44 +383,85 @@ function Books({ state, matrix = false, open, update, change, focusTop, over, dr
         onBlur={(e) => save(e.target.value, false)}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return
-          if (e.key === 'Enter') save(e.currentTarget.value, true)
+          if (e.key === 'Enter') {
+            e.preventDefault() // or it would also press Add task, which gets the focus
+            save(e.currentTarget.value, true)
+          }
           if (e.key === 'Escape') save('', true)
         }}
       />
     )
   }
 
+  const at = state.books.findIndex((b) => b.id === state.openBook)
+  const book = state.books[at]
+  const count = state.tasks.filter((t) => t.book === state.openBook).length
+  const steps = narrow
+    ? [[-1, 'Move earlier', 'M19 12H5M11 6l-6 6 6 6'], [1, 'Move later', 'M5 12h14M13 6l6 6-6 6']] as const
+    : [[-1, 'Move up', STEPS[0][2]], [1, 'Move down', STEPS[1][2]]] as const
+  const menu = book && more && (
+    <Panel label={`More for ${book.name}`} close={() => setMore(false)}>
+      <button onClick={() => { setNaming(book.id); setMore(false) }}><Icon path="M4 20h4L19 9l-4-4L4 16z" />Rename</button>
+      {state.books.length > 1 && (
+        <>
+          <div className="steps">
+            {steps.map(([step, name, icon]) => {
+              const end = !state.books[at + step]
+              return <button key={step} aria-label={name} title={name} aria-disabled={end} onClick={() => end || update((s) => moveBook(s, book.id, step))}><Icon path={icon} /></button>
+            })}
+          </div>
+          <button onClick={() => { change(`Deleted “${book.name}” and ${count} ${count === 1 ? 'task' : 'tasks'}`, (s) => deleteBook(s, book.id)); setMore(false) }}><Icon path="M5 7h14M10 4h4M7 7l1 13h8l1-13" />Delete</button>
+        </>
+      )}
+    </Panel>
+  )
+
+  // The open book stays in sight in the list, and so does one just added.
+  const list = useRef<HTMLUListElement>(null)
+  const added = useRef('')
+  const last = useRef<HTMLUListElement>(null)
+  useLayoutEffect(() => {
+    const box = list.current!
+    const el = box.querySelector<HTMLElement>(added.current ? `[data-id="${added.current}"]` : 'li:not([inert]):has([data-on=true])')
+    added.current = ''
+    if (el) {
+      box.scrollTo({
+        left: Math.max(el.offsetLeft + el.offsetWidth - box.clientWidth, Math.min(box.scrollLeft, el.offsetLeft)),
+        top: Math.max(el.offsetTop + el.offsetHeight - box.clientHeight, Math.min(box.scrollTop, el.offsetTop)),
+        behavior: last.current === box && !calm() ? 'smooth' : 'instant',
+      })
+    }
+    last.current = box
+  }, [state.openBook, at, state.books.length, narrow])
+
+  const left = new Map<string, number>()
+  for (const t of state.tasks) if (!t.done) left.set(t.book, (left.get(t.book) ?? 0) + 1)
   return (
-    <nav className="books" aria-label="Books" data-dragging={dragging}>
+    <nav key={`${narrow}`} className="books plate" data-narrow={narrow} aria-label="Books" data-dragging={dragging}>
       <Moves when={dragging ? 'held' : {}} />
-      <button aria-pressed={!matrix && !state.openBook} onClick={() => open('')}>All</button>
-      <button className="to-matrix" aria-pressed={matrix} onClick={() => matrix || go('/tasks#matrix')}><Icon path="M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z" />Matrix</button>
-      {state.books.map((b, i) => {
-        if (naming === b.id) return field(b.id, b.name)
-        const on = !matrix && b.id === state.openBook
-        const count = state.tasks.filter((t) => t.book === b.id).length
-        return (
-          <span key={b.id} className="book" data-on={on} data-book={b.id} data-over={over === b.id}>
-            <button aria-pressed={on} onClick={() => open(b.id)} onDoubleClick={() => setNaming(b.id)}>{b.name}</button>
-            {on && <button className="book-more" data-glide aria-label={`More for ${b.name}`} aria-expanded={more} onClick={() => setMore(!more)}><Icon path={MORE} /></button>}
-            {on && more && (
-              <Panel label={`More for ${b.name}`} close={() => setMore(false)}>
-                <button onClick={() => { setNaming(b.id); setMore(false) }}><Icon path="M4 20h4L19 9l-4-4L4 16z" />Rename</button>
-                {state.books.length > 1 && (
-                  <>
-                    <div className="steps">
-                      <button aria-label="Move earlier" title="Move earlier" aria-disabled={i === 0} onClick={() => i > 0 && update((s) => moveBook(s, b.id, -1))}><Icon path="M19 12H5M11 6l-6 6 6 6" /></button>
-                      <button aria-label="Move later" title="Move later" aria-disabled={i === state.books.length - 1} onClick={() => i < state.books.length - 1 && update((s) => moveBook(s, b.id, 1))}><Icon path="M5 12h14M13 6l6 6-6 6" /></button>
-                    </div>
-                    <button onClick={() => { change(`Deleted “${b.name}” and ${count} ${count === 1 ? 'task' : 'tasks'}`, (s) => deleteBook(s, b.id)); setMore(false) }}><Icon path="M5 7h14M10 4h4M7 7l1 13h8l1-13" />Delete</button>
-                  </>
-                )}
-              </Panel>
-            )}
-          </span>
-        )
-      })}
-      {naming === '' ? field('', '') : <button className="book-add" aria-label="New book" onClick={() => setNaming('')}><Icon path={PLUS} /></button>}
+      <ul ref={list} className="book-list">
+        <li><span className="book" data-on={!state.openBook}><button aria-pressed={!state.openBook} onClick={() => open('')}>All</button></span></li>
+        {state.books.map((b) => {
+          const on = b === book
+          const todo = left.get(b.id) ?? 0
+          return (
+            <li key={b.id} data-id={b.id}>
+              {naming === b.id ? field(b.id, b.name) : (
+                <span className="book" data-on={on} data-book={b.id} data-over={over === b.id || undefined}>
+                  <button aria-pressed={on} aria-label={`${b.name}, ${todo} open`} onClick={() => open(b.id)} onDoubleClick={() => setNaming(b.id)}>
+                    <span className="book-name">{b.name}</span><span key={todo} className="when" data-glide>{todo}</span>
+                  </button>
+                  {on && <button className="book-more" data-glide aria-label={`More for ${b.name}`} aria-expanded={more} onClick={() => setMore(!more)}><Icon path={MORE} /></button>}
+                </span>
+              )}
+              {on && !narrow && menu}
+            </li>
+          )
+        })}
+      </ul>
+      {naming === '' ? field('', '') : <button className="quiet book-add" aria-label="New book" onClick={() => setNaming('')}><Icon path={PLUS} />{!narrow && 'New book'}</button>}
+      {/* The row cuts off what is in it, so there it goes below. */}
+      {narrow && menu}
     </nav>
   )
 }

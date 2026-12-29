@@ -1,3 +1,4 @@
+// Put away for now: nothing shows this or loads its styles. It was at /tasks#matrix.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import type { State } from '../../core/state.ts'
 import { Panel } from '../../ui/Panel.tsx'
