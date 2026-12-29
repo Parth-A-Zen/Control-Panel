@@ -90,24 +90,31 @@ function Rename({ item, done }: { item: Item; done: (name: string) => void }) {
   )
 }
 
-/** The small picture of an image, fetched when it comes near the screen. */
+/** The small picture of an image, only there while it is near the screen: each takes about 1 MB, half of it on the graphics card. */
 function Picture({ file }: { file: StoredFile }) {
   const image = useRef<HTMLImageElement>(null)
   const [shown, setShown] = useState(false)
   useEffect(() => {
-    let url = ''
-    let here = true
+    const [img, art] = [image.current!, image.current!.parentElement!]
+    let near = false
     const eye = new IntersectionObserver(async (seen) => {
-      if (!seen.some((s) => s.isIntersecting)) return
-      eye.disconnect()
-      const picture = await readPicture(file).catch(() => null)
-      if (picture && here) image.current!.src = url = URL.createObjectURL(picture)
-    }, { rootMargin: '50%' })
-    eye.observe(image.current!.parentElement!)
+      near = seen.at(-1)!.isIntersecting
+      if (!near) {
+        drop()
+        return setShown(false)
+      }
+      const picture = await readPicture(file, () => near).catch(() => null)
+      if (picture && near && !img.src) img.src = URL.createObjectURL(picture)
+    }, { scrollMargin: '100%' })
+    const drop = () => {
+      URL.revokeObjectURL(img.src)
+      img.removeAttribute('src')
+    }
+    eye.observe(art)
     return () => {
-      here = false
+      near = false
       eye.disconnect()
-      URL.revokeObjectURL(url)
+      drop()
     }
   }, [file.id, file.changed])
   return <img ref={image} alt="" draggable={false} data-shown={shown} onLoad={(e) => {

@@ -70,22 +70,21 @@ export const folder: { read?: (id: string) => Promise<File | null> } = {}
 
 /** One of a file in the folder also says from when it is, as that file can change. */
 type Picture = Blob | { picture: Blob; changed: number }
-/** At most two at a time, as a photo takes a lot of memory. */
-const lanes = [Promise.resolve(), Promise.resolve()]
-let turns = 0
-export async function readPicture({ id, name, changed }: StoredFile): Promise<Blob | null> {
+/** One at a time, as a photo takes some 50 MB until its picture is made. */
+let making: Promise<unknown> = Promise.resolve()
+/** When it still has to be made, `wanted` is asked once it is its turn. */
+export async function readPicture({ id, name, changed }: StoredFile, wanted: () => boolean): Promise<Blob | null> {
   const kept = await run<Picture | undefined>('readonly', (_, pictures) => pictures.get(id))
   const old = kept instanceof Blob ? kept : kept?.picture ?? null
   if (kept && (kept instanceof Blob ? !changed : kept.changed === changed)) return old
-  const lane = turns++ % lanes.length
-  const made = lanes[lane].then(async () => {
-    const file = await folder.read?.(id)
+  const made = making.then(async () => {
+    const file = wanted() && (await folder.read?.(id))
     if (!file) return old
     const picture = await pictureOf(file, name)
     await run('readwrite', (_, pictures) => pictures.put({ picture, changed: file.lastModified }, id))
     return picture
   })
-  lanes[lane] = made.then(() => {}, () => {})
+  making = made.catch(() => {})
   return made
 }
 export async function dropPictures(but: Item[]) {
@@ -116,8 +115,8 @@ export async function download(file: StoredFile) {
   return true
 }
 
-/** Twice the size of a tile, for sharp screens. */
-const [WIDE, HIGH] = [400, 300]
+/** Larger than a tile, for sharp screens. Memory grows with it. */
+const [WIDE, HIGH] = [320, 240]
 async function pictureOf(file: File, name: string) {
   const url = URL.createObjectURL(file.slice(0, file.size, typeOf(name)))
   const image = new Image()
