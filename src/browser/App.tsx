@@ -1,8 +1,10 @@
 import { useEffect, useInsertionEffect, useRef, useState, type FormEvent } from 'react'
+import { BLANK, DATA, itemsOf, stateText } from '../core/folder.ts'
+import { goBack } from '../core/files.ts'
 import { byNeed, pace } from '../core/goals.ts'
 import {
   PANELS, originAt,
-  addDays, addTask, dateOf, dayKey, deleteTask, monthGrid, tasksFor, toggleTask,
+  addDays, addTask, dateOf, dayKey, deleteTask, monthGrid, parseState, tasksFor, toggleTask,
   type State,
 } from '../core/panel.ts'
 import { CalendarPage } from './CalendarPage.tsx'
@@ -19,15 +21,30 @@ import { PAGES, go, usePage } from './pages.tsx'
 import { Scene } from './Scene.tsx'
 import { Settings } from './Settings.tsx'
 import { Side } from './Side.tsx'
+import { Ask, StorageNotice } from './StorageParts.tsx'
+import { changed, hostFiles, keepInFolder, lookAgain, storage } from './sync.ts'
 import { AllTasks } from './Tasks.tsx'
 import { Tools } from './Tools.tsx'
 import { Tree } from './Tree.tsx'
-import { KEY, load, save } from './storage.ts'
+import { KEY, load, loadSaved, save } from './storage.ts'
 
 type Update = (change: (state: State) => State) => void
 /** Makes a change and offers to undo it. */
 type Change = (what: string, change: (state: State) => State) => void
 type View = { state: State; update: Update; day: string; today: string; pick: (day: string) => void }
+
+type Undo = { what: string; before: State }
+/** Deleted files are still in the trash of the folder after a reload, so bringing them back is still on offer. */
+const UNDO = 'control-panel-undo'
+function lastUndo(): Undo | null {
+  try {
+    const { what, before, after } = JSON.parse(sessionStorage.getItem(UNDO)!)
+    return after === localStorage.getItem(KEY) ? { what: String(what), before: parseState(JSON.stringify(before)) } : null
+  } catch {
+    return null // there is none
+  }
+}
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
 const percent = (hours: number, minutes: number) => `${((hours * 60 + minutes) / 1440) * 100}%`
 
@@ -49,7 +66,7 @@ export function App() {
   const [state, setState] = useState(first.state)
   const [problem, setProblem] = useState(first.problem)
   const [picked, setPicked] = useState<string | null>(null)
-  const [undo, setUndo] = useState<{ what: string; before: State } | null>(null)
+  const [undo, setUndo] = useState(lastUndo)
   const [time, setTime] = useState('')
   const [dockOpen, setDockOpen] = useState(false)
   const adding = useRef(false)
@@ -65,15 +82,19 @@ export function App() {
   const store = (next: State) => {
     latest.current = next
     setState(next)
-    setProblem(save(next) ? '' : 'Your last change could not be saved. Browser storage may be full or blocked.')
+    const saved = save(next)
+    if (!saved) setProblem('Your last change could not be saved. Browser storage may be full or blocked.')
+    changed(saved)
   }
   // Any later change drops the undo, so undoing can never throw that change away.
   const update: Update = (change) => {
+    setProblem('')
     store(change(latest.current))
     setUndo(null)
   }
   const change: Change = (what, change) => {
     const before = latest.current
+    setProblem('')
     store(change(before))
     setUndo({ what, before })
   }
@@ -83,6 +104,43 @@ export function App() {
     setUndo((undo) => undo && { ...undo, before: change(undo.before) })
   }
   useEmptyTrash(state.trash, undo?.before.files, arrive)
+  useEffect(() => {
+    try {
+      if (undo && storage().name && itemsOf(undo.before).length > itemsOf(state).length) sessionStorage.setItem(UNDO, JSON.stringify({ ...undo, after: localStorage.getItem(KEY) }))
+      else sessionStorage.removeItem(UNDO)
+    } catch {} // storage is full or blocked
+  }, [undo, state])
+
+  // Everything goes to a folder on the computer too, once one is chosen.
+  useEffect(() => {
+    /** Leaves a problem on screen, as nobody here did this. */
+    const adopt: Update = (change) => {
+      store(change(latest.current))
+      setUndo(null)
+    }
+    hostFiles({ update: adopt, arrive, tell: setProblem })
+    return keepInFolder({
+      path: [DATA],
+      blank: BLANK,
+      read: () => stateText(loadSaved()),
+      check: (text) => stateText(parseState(text)),
+      take: (text, was) => {
+        if (stateText(loadSaved()) !== was) return false
+        adopt(({ files, folders, trash }) => ({ ...parseState(text), files, folders, trash }))
+        return true
+      },
+      about: (text) => {
+        const { goals, tasks, habits } = parseState(text)
+        return [plural(goals.length, 'goal'), plural(tasks.length, 'task'), plural(habits.length, 'habit')].join(', ')
+      },
+    })
+  }, [])
+  useEffect(() => {
+    const onFocus = () => lookAgain(location.pathname === '/files')
+    if (page.path === '/files') onFocus()
+    addEventListener('focus', onFocus)
+    return () => removeEventListener('focus', onFocus)
+  }, [page.path])
 
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
@@ -136,6 +194,9 @@ export function App() {
     }
     root.style.colorScheme = scheme
     root.dataset.lamp = state.lamp
+    try {
+      localStorage.setItem('control-panel-look', JSON.stringify([state.theme, state.lamp])) // for the tools that open in a tab of their own
+    } catch {} // storage is blocked
     root.dataset.spacing = state.spacing
     // The page is pushed away from wherever the tree starts.
     const from = originAt(state.origin)
@@ -169,6 +230,7 @@ export function App() {
       <Moves />
       <Scene />
       {problem && <p className="problem" role="alert">{problem}</p>}
+      <StorageNotice />
 
       <div className="page">
        {/* The tree moves by itself, and would not stay fixed to the screen inside something that glides. */}
@@ -180,7 +242,7 @@ export function App() {
         {page.name === 'Habits' && <Habits habits={state.habits} today={today} change={change} />}
         {page.view && <CalendarPage view={page.view} state={state} now={now} change={change} openDay={(d) => { view.pick(d); go('/today') }} />}
         {page.name === 'Files' && <Files state={state} today={today} change={change} update={update} arrive={arrive} tell={setProblem} />}
-        {page.name === 'Tools' && <Tools tools={state.tools} change={change} />}
+        {page.name === 'Tools' && <Tools state={state} change={change} />}
         {page.name === 'LMS' && <Lms />}
         {page.name === 'Tree' && <Tree leaves={state.leaves} growth={state.growth} origin={state.origin} />}
         {page.name === 'Settings' && <Settings state={state} update={update} />}
@@ -237,7 +299,8 @@ export function App() {
             <span>{undo.what}</span>
             <button
               onClick={() => {
-                store(undo.before)
+                setProblem('')
+                store(goBack(latest.current, undo.before))
                 setUndo(null)
               }}
             >
@@ -248,6 +311,7 @@ export function App() {
         )}
       </div>
 
+      <Ask />
       <Side page={around.page} behind={around.behind} />
       <Dock
         {...around}

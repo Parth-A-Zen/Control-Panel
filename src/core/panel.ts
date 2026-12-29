@@ -2,7 +2,7 @@ import { isEvent, type Event } from './calendar.ts'
 import { isFile, isListed, settleItems, type Folder, type StoredFile } from './files.ts'
 import type { Goal } from './goals.ts'
 import { isHabit, type Habit } from './habits.ts'
-import { isTool, type Tool } from './tools.ts'
+import { isTool, settlePins, type Tool } from './tools.ts'
 
 export const PANELS = {
   tasks: 'Tasks',
@@ -41,9 +41,11 @@ export type State = {
   habits: Habit[]
   files: StoredFile[]
   folders: Folder[]
-  /** Files that were deleted while their contents may still be there. */
+  /** Files and folders that were deleted while they may still be there. */
   trash: string[]
   tools: Tool[]
+  /** The ids of the tools kept on top, in order. */
+  pinned: string[]
   note: string
   panels: Panel[]
   theme: (typeof THEMES)[number]
@@ -72,6 +74,7 @@ export const initialState: State = {
   folders: [],
   trash: [],
   tools: [],
+  pinned: [],
   note: '',
   panels: [
     { id: 'tasks', on: true, wide: true },
@@ -322,7 +325,7 @@ function settle(tasks: Task[], books: Book[]): Task[] {
 /** Reads saved data. Throws if it is damaged, so the caller can keep the original. */
 export function parseState(raw: string): State {
   const saved = JSON.parse(raw)
-  const s = saved && { leaves: initialState.leaves, growth: initialState.growth, origin: initialState.origin, books: initialState.books, openBook: '', events: initialState.events, habits: initialState.habits, files: initialState.files, folders: initialState.folders, trash: initialState.trash, tools: initialState.tools, ...saved } // added later
+  const s = saved && { leaves: initialState.leaves, growth: initialState.growth, origin: initialState.origin, books: initialState.books, openBook: '', events: initialState.events, habits: initialState.habits, files: initialState.files, folders: initialState.folders, trash: initialState.trash, tools: initialState.tools, pinned: initialState.pinned, ...saved } // added later
   const goals = s?.goals ?? [] // added after the first version
   if (s?.theme === 'auto') s.theme = 'night' // an option in the first version
   const isDay = (v: unknown) => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && dayKey(dateOf(v)) === v
@@ -366,6 +369,7 @@ export function parseState(raw: string): State {
     s.trash.every((id: unknown) => typeof id === 'string') &&
     Array.isArray(s.tools) &&
     s.tools.every(isTool) &&
+    Array.isArray(s.pinned) &&
     typeof s.note === 'string' &&
     Array.isArray(s.panels) &&
     THEMES.includes(s.theme) &&
@@ -380,7 +384,7 @@ export function parseState(raw: string): State {
   const known = (s.panels as Panel[]).filter((p, i, all) => p && Object.hasOwn(PANELS, p.id) && all.findIndex((q) => q?.id === p.id) === i)
   const added = initialState.panels.filter((p) => !known.some((k) => k.id === p.id))
   const openBook = s.books.some((b: Book) => b.id === s.openBook) ? s.openBook : ''
-  const listed = new Set(s.files.map((f: StoredFile) => f.id))
+  const listed = new Set([...s.files, ...s.folders].map((f: { id: string }) => f.id))
   const trash = s.trash.filter((id: string) => !listed.has(id)) // what is listed is never removed
-  return { ...s, goals, tasks: settle(s.tasks, s.books), openBook, trash, ...settleItems(s.files, s.folders), panels: [...known, ...added] }
+  return { ...s, goals, tasks: settle(s.tasks, s.books), openBook, trash, pinned: settlePins(s.pinned, s.tools), ...settleItems(s.files, s.folders), panels: [...known, ...added] }
 }

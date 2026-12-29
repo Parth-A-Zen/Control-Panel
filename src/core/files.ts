@@ -3,8 +3,8 @@ import type { State } from './panel.ts'
 /** `folder` is the one it is in, or '' for the top. Only the list knows about folders, so moving never touches contents. */
 type Entry = { id: string; name: string; folder: string; day: string }
 export type Folder = Entry & { size?: undefined }
-/** `type` is one from the list below, or '' for a file that can only be downloaded. `day` is when it was added (YYYY-MM-DD). The contents are kept apart. */
-export type StoredFile = Entry & { type: string; size: number }
+/** `type` is one from the list below, or '' for a file that can only be downloaded. `day` is when it was added, or last changed on the disk (YYYY-MM-DD), and `changed` the exact moment of that. The contents are kept apart. */
+export type StoredFile = Entry & { type: string; size: number; changed?: number }
 export type Item = Folder | StoredFile
 export type Kind = 'image' | 'pdf' | 'text' | 'sound' | 'video' | 'other'
 
@@ -72,8 +72,16 @@ export function filesIn({ files, folders }: Pick<State, 'files' | 'folders'>, id
   return files.filter((f) => ids.has(f.id) || inside.has(f.folder))
 }
 
+/** A name that Windows allows too. */
+export function safeName(name: string): string {
+  const safe = name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').trim().replace(/[. ]+$/, '')
+  const dot = safe.lastIndexOf('.')
+  const short = safe.length > 200 ? safe.slice(0, 180) + (dot > 0 ? safe.slice(dot).slice(0, 20) : '') : safe
+  return /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(short) ? `_${short}` : short || 'Untitled'
+}
+
 /** The name, or the next one free in its folder: "Trip (2).jpg". */
-function freeName(taken: Set<string>, name: string): string {
+export function freeName(taken: Set<string>, name: string): string {
   const dot = name.lastIndexOf('.')
   const [start, ending] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, '']
   let free = name
@@ -93,7 +101,7 @@ export function addItems(state: State, items: Item[]): State {
   for (const item of items) {
     const folder = known.has(item.folder) ? item.folder : ''
     if (!taken.has(folder)) taken.set(folder, namesIn(state, folder))
-    const added = { ...item, folder, name: freeName(taken.get(folder)!, item.name) }
+    const added = { ...item, folder, name: freeName(taken.get(folder)!, safeName(item.name)) }
     if (isFolder(added)) {
       folders.push(added)
       known.add(added.id)
@@ -110,7 +118,7 @@ function edit(state: State, ids: Set<string>, how: <T extends Item>(item: T) => 
 
 export function renameItem(state: State, id: string, name: string): State {
   const item = [...state.folders, ...state.files].find((i) => i.id === id)
-  const next = name.trim()
+  const next = name.trim() && safeName(name)
   if (!item || !next || next === item.name) return state
   const free = freeName(namesIn(state, item.folder, new Set([id])), next)
   return edit(state, new Set([id]), (i) => ({ ...i, name: free }))
@@ -126,11 +134,18 @@ export function moveItems(state: State, ids: Set<string>, folder: string): State
   return edit(state, moving, (i) => ({ ...i, folder, name: freeName(taken, i.name) }))
 }
 
-/** Deletes files, and folders with everything in them. Only what goes through here is in the trash, and only the contents of what is in the trash are ever removed. */
+/** Deletes files, and folders with everything in them. Only what goes through here is in the trash, and nothing is ever removed that is not in there. */
 export function deleteItems(state: State, ids: Set<string>): State {
   const gone = new Set(filesIn(state, ids).map((f) => f.id))
   const inside = branch(state.folders, ids)
-  return { ...state, files: state.files.filter((f) => !gone.has(f.id)), folders: state.folders.filter((f) => !inside.has(f.id)), trash: [...state.trash, ...gone] }
+  return { ...state, files: state.files.filter((f) => !gone.has(f.id)), folders: state.folders.filter((f) => !inside.has(f.id)), trash: [...state.trash, ...gone, ...inside] }
+}
+
+/** Goes back to an earlier state. What was added since counts as deleted. */
+export function goBack(now: State, before: State): State {
+  const were = new Set([...before.folders, ...before.files].map((i) => i.id))
+  const added = [...now.folders, ...now.files].filter((i) => !were.has(i.id)).map((i) => i.id)
+  return added.length ? { ...before, trash: [...before.trash, ...added] } : before
 }
 
 /** Files from before there were folders are at the top. What is in a missing folder, or in a circle, comes to the top. */

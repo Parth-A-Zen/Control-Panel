@@ -2,10 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { kindOf, type Kind, type StoredFile } from '../core/files.ts'
 import { read } from './fileStore.ts'
 import { Icon } from './pages.tsx'
+import { storage } from './sync.ts'
 
 export const SAVE = 'M12 4v11M7 10.500l5 5 5-5M5 20h14'
 export const CLOSE = 'M6 6l12 12M18 6L6 18'
-export const gone = (name: string) => `“${name}” is gone from this browser’s storage.`
+export const gone = (name: string) => {
+  const { at, name: folder } = storage()
+  return ['none', 'off'].includes(at) ? `“${name}” is gone from this browser’s storage.` : at === 'on' ? `“${name}” cannot be found in “${folder}”.` : `Reconnect “${folder}” to open “${name}”.`
+}
 
 const FADE = 250
 

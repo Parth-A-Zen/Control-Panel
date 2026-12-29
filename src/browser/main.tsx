@@ -9,7 +9,8 @@ import './style.css'
 
 // Mockups at /mock and /nav, left out of production builds.
 const path = import.meta.env.DEV ? location.pathname.replace(/\/$/, '') : ''
-const Page = import.meta.env.DEV && path === '/mock' ? (await import('./mock/Mock.tsx')).Mock
+const Page = location.pathname.replace(/\/$/, '') === '/tools/whiteboard' ? (await import('./Whiteboard.tsx')).Whiteboard
+  : import.meta.env.DEV && path === '/mock' ? (await import('./mock/Mock.tsx')).Mock
   : import.meta.env.DEV && path === '/nav' ? (await import('./mock/Nav.tsx')).Nav
   : App
 

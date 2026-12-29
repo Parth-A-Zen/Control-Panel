@@ -5,10 +5,11 @@ import {
 } from '../core/files.ts'
 import type { State } from '../core/panel.ts'
 import { FOLDER, FileRow, countText, sizeText } from './FileRow.tsx'
-import { download, holdTrash, keep } from './fileStore.ts'
+import { download, holdTrash } from './fileStore.ts'
 import { Moves } from './moves.ts'
 import { Icon, PageLink, calm, go } from './pages.tsx'
 import { CLOSE, Preview, SAVE, gone } from './Preview.tsx'
+import { addFiles, reason, storage, useStorage } from './sync.ts'
 import { DOWN, MORE, PLUS, follow } from './TaskParts.tsx'
 import { BIN, PEN } from './TileMenu.tsx'
 import './files.css'
@@ -59,7 +60,9 @@ try {
   if (['list', 'tiles'].includes(saved?.view) && SORTS.includes(saved.sort?.by)) look = { view: saved.view, sort: { by: saved.sort.by, down: saved.sort.down === true } }
 } catch {} // storage is blocked, or it is damaged
 
-async function reason(error: unknown) {
+/** Why a file could not be stored. */
+async function whyNot(error: unknown) {
+  if (storage().at === 'on') return reason(error)
   const name = (error as Error | null)?.name ?? ''
   if (name === 'QuotaExceededError') {
     const { quota = 0, usage = 0 } = await navigator.storage.estimate().catch(() => ({ quota: 0, usage: 0 }))
@@ -71,6 +74,7 @@ async function reason(error: unknown) {
 
 export function Files({ state, today, change, update, arrive, tell }: Props) {
   const { files, folders } = state
+  const { at: folderAt, name: folderName } = useStorage()
   const hash = location.hash.slice(1)
   const folder = folders.some((f) => f.id === hash) ? hash : ''
   const path = useMemo(() => pathOf(folders, folder), [folders, folder])
@@ -195,29 +199,23 @@ export function Files({ state, today, change, update, arrive, tell }: Props) {
     if (!made.length && !all.length) return
     update((s) => addItems(s, made)) // also drops the undo, so that the room of a file just deleted can be used
     setComing((c) => [...c, ...all.map((a) => a.entry)])
-    const failed = new Map<string, string[]>()
-    let done: StoredFile[] = []
-    let shown = 0
-    const flush = () => {
-      const [ready, ids] = [done, new Set(done.map((d) => d.id))]
-      done = []
-      shown = performance.now()
-      if (!ready.length) return
-      arrive((s) => addItems(s, ready))
+    const arrived = (ready: StoredFile[]) => {
+      const ids = new Set(ready.map((f) => f.id))
       setComing((c) => c.filter((x) => !ids.has(x.id)))
     }
-    for (const { file, entry } of all) {
-      try {
-        await keep(entry.id, file)
-        done.push(entry)
-      } catch (error) {
-        const why = await reason(error)
-        failed.set(why, [...(failed.get(why) ?? []), file.name])
-        setComing((c) => c.filter((x) => x.id !== entry.id))
-      }
-      if (performance.now() - shown > 300) flush() // not one by one, as each time draws the list again
+    const errors: [string, unknown][] = []
+    await addFiles(all, (ready) => {
+      arrive((s) => addItems(s, ready))
+      arrived(ready)
+    }, (entry, error) => {
+      errors.push([entry.name, error])
+      arrived([entry])
+    })
+    const failed = new Map<string, string[]>()
+    for (const [name, error] of errors) {
+      const why = await whyNot(error)
+      failed.set(why, [...(failed.get(why) ?? []), name])
     }
-    flush()
     if (failed.size) tell([...failed].map(([why, [first, ...more]]) => `“${first}”${more.length ? ` and ${more.length} more` : ''} not added. ${why}`).join(' '))
   }
 
@@ -505,7 +503,7 @@ export function Files({ state, today, change, update, arrive, tell }: Props) {
             </span>
           )}
           {cut.size > 0 && <button className="files-paste" data-glide disabled={!pastes} onClick={() => move(cut, folder)}><Icon path={PASTE} />Move {cut.size} here</button>}
-          <small>Files stay in this browser. Clearing its data deletes them.</small>
+          <small>{['none', 'off'].includes(folderAt) ? 'Files stay in this browser. Clearing its data deletes them.' : `In “${folderName}”`}</small>
         </div>
       </div>
 

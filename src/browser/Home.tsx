@@ -4,6 +4,7 @@ import { tasksFor, toggleTask, type State } from '../core/panel.ts'
 import { clockAt, toggled } from './format.ts'
 import { Icon, PageLink } from './pages.tsx'
 import { Path } from './Path.tsx'
+import { Invite } from './StorageParts.tsx'
 
 type Props = { state: State; today: string; change: (what: string, change: (state: State) => State) => void; onAddTask: () => void; week: ReactNode }
 
@@ -20,6 +21,7 @@ export function Home({ state, today, change, onAddTask, week }: Props) {
   return (
     <main className="home">
       <h1 className="sr-only">Home</h1>
+      <Invite />
 
       {goals.length ? (
         <section className="paths first" aria-label="Goals">

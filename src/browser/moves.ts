@@ -6,13 +6,13 @@ import { Component } from 'react'
  * and after it, such as a day: it slides to the side the next one comes from. In style.css, --from says how far.
  * `data-name` is for one that can turn up elsewhere as a new element: it carries on from where the last one with that name was.
  */
-const PIECES = '.page main:not(.skills) > *, .paths > *, .plate, .plate > *, .band, .band > *, .tasks li, .tiles li, .panels li, .choice > *, .path li, .path-gap, .path-ghost, .hours i, .week button > *, .toast, .problem, .dock, .dock-time > *, .week > *, .note, .skill-card, [data-glide], [data-order], [data-name], .calendar, .row, .row > .grip, .row-end, .books > *, .panel, .lms-foot > *, .turn, .day > small, .chip, .timeline-head, .timeline-body, .day-panel > *, .day-panel li, .entry > *, .entry-time > *, .card'
+const PIECES = '.page main:not(.skills) > *, .paths > *, .plate, .plate > *, .band, .band > *, .tasks li, .tiles li, .panels li, .choice > *, .path li, .path-gap, .path-ghost, .hours i, .week button > *, .toast, .problem, .dock, .dock-time > *, .week > *, .note, .skill-card, [data-glide], [data-order], [data-name], .calendar, .row, .row > .grip, .row-end, .books > *, .panel, .lms-foot > *, .turn, .day > small, .chip, .timeline-head, .timeline-body, .day-panel > *, .day-panel li, .entry > *, .entry-time > *, .card, .ask, .tool > .tile-more'
 /** Nothing in these is a piece, which saves looking. */
 const WHOLE = 'svg, .chip, .block, [data-whole]'
 /** These have a background of their own in ::before, which can change size without stretching what is on it. */
-const BOXES = '.plate, .band, .dock, .week > *, .note, .book, .card, .calendar, .day-panel, .timeline-head'
+const BOXES = '.plate, .band, .dock, .week > *, .note, .book, .card, .calendar, .day-panel, .timeline-head, .storage-card, .ask'
 /** Small pictures, which can be stretched a little. */
-const PICTURES = '.choice > *'
+const PICTURES = '.choice > *, .tool'
 /** What has nothing around it to push, so that its real size can follow. */
 const SIZES = '.block'
 /** These fill what is left over, so that an edge has to follow what makes them smaller. */
@@ -109,6 +109,7 @@ function glide(was: Map<HTMLElement, Seen>) {
     return !up || (!!old && near(old, innerHeight))
   }
   const named = new Map([...spots.keys()].flatMap((el) => (el.dataset.name && outermost(el) ? [[el.dataset.name, el] as const] : [])))
+  const heirs = new Set<Element>()
   for (const [el, old] of [...was]) {
     const heir = !el.isConnected && !leaving.has(el) && named.get(el.dataset.name!)
     if (!heir) continue
@@ -121,10 +122,16 @@ function glide(was: Map<HTMLElement, Seen>) {
       part.remove()
     }
     was.set(heir, old)
+    heirs.add(heir)
     if (!el.matches('.ghost')) was.delete(el) // what was held fades out where it was let go
     // What is on it goes along, wherever that was before.
     const { x, y } = shift(old, spots.get(heir)!)
-    for (const [part, spot] of spots) if (part !== heir && heir.contains(part) && !part.matches(PARTS)) was.set(part, { ...old, left: spot.left + x, top: spot.top + y, width: spot.width, height: spot.height, moving: false })
+    const [buttons, twins] = [heir, el].map((one) => [...one.querySelectorAll<HTMLElement>('.tile-more')])
+    for (const [part, spot] of spots) {
+      if (part === heir || !heir.contains(part) || part.matches(PARTS)) continue
+      const twin = was.get(twins[buttons.indexOf(part)]) // its buttons fade from how they were, or they would be gone at once
+      was.set(part, { ...old, left: spot.left + x, top: spot.top + y, width: spot.width, height: spot.height, opacity: twin?.opacity ?? '1', moving: !!twin })
+    }
   }
   const come = [...spots].filter(([el, spot]) => !was.has(el) && near(spot, innerHeight) && outermost(el)).map(([el]) => el)
   const gone = [...was].filter(([el, old]) => !leaving.has(el) && !el.parentNode && old.parent.isConnected && near(old, innerHeight) && !held(old.parent))
@@ -148,7 +155,10 @@ function glide(was: Map<HTMLElement, Seen>) {
   }
 
   // Everything is read before anything is changed, and what is leaving goes back in last, or the browser would have to work the page out again and again.
-  const starts = come.map((el) => [el, slide(el, getComputedStyle(el).getPropertyValue('--from'), gone.map(([o]) => o), el.parentElement!, 1)] as const)
+  const starts = come.map((el) => {
+    const style = getComputedStyle(el)
+    return [el, slide(el, style.getPropertyValue('--from'), gone.map(([o]) => o), el.parentElement!, 1), style.translate !== 'none'] as const
+  })
   const ends = gone.map(([el, old]) => [el, old, slide(el, old.from, come, old.parent, -1)] as const)
   const stay = [...spots].flatMap(([el, is]) => {
     const old = was.get(el)
@@ -163,6 +173,7 @@ function glide(was: Map<HTMLElement, Seen>) {
 
   for (const { el, is, old, x, y, moves, composite } of stay) {
     if (moves && el.matches(SIZES)) play(el, [{ zIndex: 1 }, { zIndex: 1 }]) // over the other days on its way
+    if (moves && heirs.has(el) && el.matches(PICTURES)) play(el, [{ zIndex: 1 }, { zIndex: 1 }]) // over what it passes
     const plate = moves && el.dataset.name && el.closest<HTMLElement>('.plate')
     const home = plate && (was.get(plate) ?? spots.get(plate))
     // Coming from another plate, it goes over the ones on its way, and is not cut off by its own list.
@@ -179,7 +190,10 @@ function glide(was: Map<HTMLElement, Seen>) {
     if (el.matches(FILLS) && Math.abs(h) > 0.5) play(el, [{ marginBottom: `${h}px`, offset: 0 }])
     if (el.matches(SIZES) && (Math.abs(w) > 0.5 || Math.abs(h) > 0.5)) play(el, [{ width: `${old.width}px`, height: `${old.height}px`, offset: 0 }])
   }
-  for (const [el, place] of starts) play(el, [{ ...place, opacity: 0, offset: 0 }])
+  for (const [el, place, own] of starts) {
+    play(el, [{ ...(!own && place), opacity: 0, offset: 0 }])
+    if (own && place) play(el, [{ ...place, offset: 0 }], { composite: 'add' }) // from its own place, which may be half its width to the left
+  }
   for (const [el, old] of gone) {
     el.inert = true
     // Or it would take the choice from the group that replaces it, and be found in place of the real one.

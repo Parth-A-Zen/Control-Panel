@@ -46,7 +46,7 @@ test('things move with everything in them, but never into themselves', () => {
 test('deleting a folder takes everything in it, and only that goes in the trash', () => {
   const s = deleteItems(full, new Set(['B', 'a']))
   assert.equal(where(s), 'A D Ab')
-  assert.deepEqual(s.trash, ['old', 'a', 'c'])
+  assert.deepEqual(s.trash, ['old', 'a', 'c', 'B', 'C'])
   // Undo goes back to the state before, which has to have everything still.
   assert.equal(where(full), 'A AB BC D a Ab Cc')
   assert.deepEqual(full.trash, ['old'])

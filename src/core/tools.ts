@@ -3,6 +3,10 @@ import type { State } from './panel.ts'
 /** A shortcut to a website. */
 export type Tool = { id: string; name: string; url: string }
 
+/** The tools that are part of this app. Each has a page of its own, at /tools/ and its id. */
+export const OWN = [{ id: 'whiteboard', name: 'Whiteboard' }] as const
+export type OwnTool = (typeof OWN)[number]
+
 /** The full address of a website, or null for anything that is not one. The https:// may be left out. */
 export function addressOf(text: string): string | null {
   const typed = text.trim()
@@ -14,6 +18,18 @@ export function addressOf(text: string): string | null {
 }
 const isAddress = (url: unknown) => typeof url === 'string' && /^https?:\/\//i.test(url) && URL.canParse(url)
 
+/** The three levels of the page. A pinned tool is only in the first. */
+export function levelsOf({ tools, pinned }: Pick<State, 'tools' | 'pinned'>) {
+  const all = [...OWN, ...tools]
+  const loose = <T extends { id: string }>(some: readonly T[]) => some.filter((t) => !pinned.includes(t.id))
+  return { pinned: pinned.flatMap((id) => all.find((t) => t.id === id) ?? []), internal: loose(OWN), external: loose(tools) }
+}
+
+/** Pins a tool after the others, or lets it go back to its own level. */
+export function pinTool(state: State, id: string): State {
+  return { ...state, pinned: state.pinned.includes(id) ? state.pinned.filter((p) => p !== id) : [...state.pinned, id] }
+}
+
 /** Adds a shortcut, or changes the one with this id. */
 export function saveTool(state: State, { id, name, url }: Tool): State {
   const address = addressOf(url)
@@ -22,10 +38,20 @@ export function saveTool(state: State, { id, name, url }: Tool): State {
   return { ...state, tools: state.tools.some((t) => t.id === id) ? state.tools.map((t) => (t.id === id ? tool : t)) : [...state.tools, tool] }
 }
 
-export function moveTool(state: State, id: string, step: -1 | 1): State {
-  const from = state.tools.findIndex((t) => t.id === id)
-  const to = from + step
-  return from < 0 || to < 0 || to >= state.tools.length ? state : { ...state, tools: state.tools.toSpliced(from, 1).toSpliced(to, 0, state.tools[from]) }
+export function deleteTool(state: State, id: string): State {
+  return { ...state, tools: state.tools.filter((t) => t.id !== id), pinned: state.pinned.filter((p) => p !== id) }
 }
 
+/** One step among the tools of its own level. */
+export function moveTool(state: State, id: string, step: -1 | 1): State {
+  if (state.pinned.includes(id)) return { ...state, pinned: swap(state.pinned, id, state.pinned[state.pinned.indexOf(id) + step]) }
+  const { external } = levelsOf(state)
+  const from = external.findIndex((t) => t.id === id)
+  return from < 0 ? state : { ...state, tools: swap(state.tools, external[from], external[from + step]) }
+}
+/** Lets two change places. Without a second one, all stay where they are. */
+const swap = <T>(all: T[], one: T, other: T | undefined) => (other === undefined ? all : all.map((t) => (t === one ? other : t === other ? one : t)))
+
 export const isTool = (t: Tool | null) => !!t && typeof t.id === 'string' && typeof t.name === 'string' && isAddress(t.url)
+/** The pinned tools that still exist, each once. */
+export const settlePins = (pinned: string[], tools: Tool[]) => [...new Set(pinned)].filter((id) => [...OWN, ...tools].some((t) => t.id === id))

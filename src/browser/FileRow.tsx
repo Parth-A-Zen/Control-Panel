@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState, type RefObject } from 'react'
-import { isFolder, kindName, kindOf, type Item, type Kind } from '../core/files.ts'
+import { isFolder, kindName, kindOf, type Item, type Kind, type StoredFile } from '../core/files.ts'
 import { readPicture } from './fileStore.ts'
 import { format, sameYear } from './format.ts'
 import { Icon } from './pages.tsx'
@@ -49,7 +49,7 @@ export const FileRow = memo(function FileRow({ item, today, count, on, at, cut, 
     <div id={`item-${id}`} role="option" aria-selected={on} className="file" title={name} data-glide data-id={id} data-into={folder ? id : undefined} data-at={at} data-cut={cut} data-coming={coming}>
       <span className="file-art" data-kind={kind}>
         {folder ? <b /> : <i><Icon path={SHAPES[kind as Kind]} /></i>}
-        {kind === 'image' && !coming && <Picture id={id} />}
+        {kind === 'image' && !coming && <Picture file={item as StoredFile} />}
       </span>
       {editing ? <Rename item={item} done={(next) => rename.current(item, next)} /> : <span className="file-name" data-edited={edited.current || undefined}>{name}</span>}
       <span className="file-day">{format(item.day, { day: 'numeric', month: 'short', ...(!sameYear(item.day, today) && { year: 'numeric' }) })}</span>
@@ -91,7 +91,7 @@ function Rename({ item, done }: { item: Item; done: (name: string) => void }) {
 }
 
 /** The small picture of an image, fetched when it comes near the screen. */
-function Picture({ id }: { id: string }) {
+function Picture({ file }: { file: StoredFile }) {
   const image = useRef<HTMLImageElement>(null)
   const [shown, setShown] = useState(false)
   useEffect(() => {
@@ -100,7 +100,7 @@ function Picture({ id }: { id: string }) {
     const eye = new IntersectionObserver(async (seen) => {
       if (!seen.some((s) => s.isIntersecting)) return
       eye.disconnect()
-      const picture = await readPicture(id).catch(() => null)
+      const picture = await readPicture(file).catch(() => null)
       if (picture && here) image.current!.src = url = URL.createObjectURL(picture)
     }, { rootMargin: '50%' })
     eye.observe(image.current!.parentElement!)
@@ -109,7 +109,7 @@ function Picture({ id }: { id: string }) {
       eye.disconnect()
       URL.revokeObjectURL(url)
     }
-  }, [id])
+  }, [file.id, file.changed])
   return <img ref={image} alt="" draggable={false} data-shown={shown} onLoad={(e) => {
     URL.revokeObjectURL(e.currentTarget.src) // it stays on screen without
     setShown(true)
