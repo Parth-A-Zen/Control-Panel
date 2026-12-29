@@ -30,11 +30,137 @@ export function loadSaved(): State {
   return state
 }
 
-export function save(state: State): boolean {
+/**
+ * Changes of this tab, which are on screen at once and saved a moment later, each on top of what the other tabs have saved.
+ * A tab hears of what another one saved only some time later, and reading storage again does not help: until then it gives the old data.
+ * So saving goes in turns, and whoever has the turn first waits until it has heard of the last save.
+ */
+export type Change = (state: State) => State
+type On = {
+  /** Another tab saved something. `state` has that, and also what is still to be saved here. */
+  heard: (state: State) => void
+  saved: (ok: boolean) => void
+}
+const TURN = 'control-panel-turn'
+/** The number of the last save. It is saved right after the data, so whoever sees it has the data too. */
+const COUNT = 'control-panel-count'
+/** Each tab holds a lock named after its last save, as all tabs see the same locks at the same time. */
+const SAVE = 'control-panel-save '
+
+let on: On = { heard: () => {}, saved: () => {} }
+let state = initialState
+/** The saved text that `state` was made from. */
+let text: string | null = null
+/** What is in `state` and not saved yet. */
+let waiting: Change[] = []
+let turn: Promise<void> | null = null
+let letGo = () => {}
+/** A save that never came, as storage was cleared since. */
+let missed = 0
+
+const count = () => Number(localStorage.getItem(COUNT)) || 0
+
+/** Call this once, before the rest. */
+export function start() {
+  const first = load()
+  state = first.state
   try {
-    localStorage.setItem(KEY, JSON.stringify(state))
-    return true
-  } catch {
-    return false
+    text = localStorage.getItem(KEY)
+  } catch {} // storage is blocked
+  return first
+}
+
+export function follow(events: On) {
+  on = events
+  const onStorage = (e: StorageEvent) => void (e.key === KEY && hear())
+  const onLeave = () => void (waiting.length && write()) // there is no time to wait for a turn
+  addEventListener('storage', onStorage)
+  addEventListener('pagehide', onLeave)
+  hear()
+  return () => {
+    removeEventListener('storage', onStorage)
+    removeEventListener('pagehide', onLeave)
   }
 }
+
+/** Takes over what another tab saved. If it is gone or damaged, what is here is the best there is. */
+function hear() {
+  let raw: string | null = null
+  try {
+    raw = localStorage.getItem(KEY)
+  } catch {} // storage is blocked
+  if (raw === null || raw === text) return
+  const found = load()
+  if (found.problem) return
+  text = raw
+  state = waiting.reduce((s, change) => change(s), found.state)
+  on.heard(state)
+}
+
+/** Without a pause, so that nothing comes in between. Gives back the number of this save, or 0. */
+function write(last = 0): number {
+  turn = null // what changes from here on needs another one
+  hear()
+  if (!waiting.length) return 0
+  let number = 0
+  try {
+    const next = JSON.stringify(state)
+    localStorage.setItem(KEY, next)
+    text = next
+    waiting = []
+    number = Math.max(last, count()) + 1
+    localStorage.setItem(COUNT, String(number))
+  } catch {
+    number = 0 // full or blocked. What waits is tried again with the next change
+  }
+  on.saved(!waiting.length)
+  return number
+}
+
+/** Until this tab has heard of that save. */
+const heardOf = (number: number) => new Promise<void>((ok) => {
+  const look = () => {
+    if (count() < number && missed < number) return
+    removeEventListener('storage', look)
+    clearTimeout(timer)
+    ok()
+  }
+  const timer = setTimeout(() => {
+    missed = number
+    look()
+  }, 1000)
+  addEventListener('storage', look)
+  look()
+})
+
+async function takeTurn() {
+  try {
+    await navigator.locks.request(TURN, { signal: AbortSignal.timeout(2000) }, async () => {
+      const { held } = await navigator.locks.query()
+      const last = Math.max(0, ...held!.map((l) => (l.name!.startsWith(SAVE) ? Number(l.name!.slice(SAVE.length)) : 0)))
+      await heardOf(last)
+      const number = write(last)
+      if (number) await new Promise<void>((ok) => void navigator.locks.request(SAVE + number, () => new Promise<void>((done) => {
+        letGo()
+        letGo = done
+        ok()
+      })))
+    })
+  } catch {
+    write() // another tab hangs, or storage is blocked. Better than not saving at all
+  }
+}
+
+/** Once all changes made here are saved, or could not be, and this tab knows all that others have saved. */
+export const saved = () => (turn ??= takeTurn())
+/** False if something here could not be saved. */
+export const allSaved = () => !waiting.length
+
+/** Makes a change. What it gives back is to be shown at once. It is made again if another tab saves first, so it may depend only on the state it gets. */
+export function make(change: Change): State {
+  state = change(state)
+  waiting.push(change)
+  void saved()
+  return state
+}
+export const latest = () => state

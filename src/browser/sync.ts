@@ -2,13 +2,13 @@ import { useSyncExternalStore } from 'react'
 import { freeName, isFolder, safeName, type Item, type StoredFile } from '../core/files.ts'
 import {
   BACKUPS, FILES, TRASH,
-  applyStep, backupName, branchIn, compare, isTrash, itemsOf, listsOf, oldBackups, placeOf, plan, sameItems, stamp, whose,
+  applyStep, backupName, branchIn, compare, isTrash, itemsOf, listsOf, mergeItems, oldBackups, placeOf, plan, sameItems, stamp, whose,
   type Found, type Step, type Trashed,
 } from '../core/folder.ts'
 import { dayKey, type State } from '../core/panel.ts'
 import { canUseFolders, openDisk, pickDisk, sameContents, type Disk } from './disk.ts'
 import { dropKept, dropPictures, folder, keep, keptIds, readKept, readNote, writeNote } from './fileStore.ts'
-import { FOLDER_KEY, KEY, load, loadSaved } from './storage.ts'
+import { FOLDER_KEY, KEY, load, loadSaved, saved } from './storage.ts'
 
 /**
  * Keeps the folder on the computer the same as this browser. The browser is always written first, and the folder follows.
@@ -26,7 +26,7 @@ export type Doc = {
   /** Gives back the text as `read` would. Throws if it is damaged. */
   check: (text: string) => string
   /** Takes over what is in the folder. False if the data here is not `was` any more. */
-  take: (text: string, was: string) => boolean
+  take: (text: string, was: string) => boolean | Promise<boolean>
   /** A few words about what is in it, for when a choice has to be made. */
   about: (text: string) => string
 }
@@ -51,9 +51,9 @@ export type View = {
 
 /** What the app itself brings along. Without it, only the other data is kept. */
 type Host = {
-  /** A change that ends the undo on offer, and one that leaves it. */
-  update: (change: (state: State) => State) => void
-  arrive: (change: (state: State) => State) => void
+  /** A change that ends the undo on offer, and one that leaves it. Both are done once it is saved. */
+  update: (change: (state: State) => State) => Promise<void>
+  arrive: (change: (state: State) => State) => Promise<void>
   tell: (problem: string) => void
 }
 
@@ -122,13 +122,13 @@ async function readLink(): Promise<Link | null> {
   const fresh = { ...link, known: {}, items: [], trashed: {} }
   await remember(fresh)
   localStorage.setItem(FOLDER_KEY, JSON.stringify({ id: link.id, name: openDisk(link.where).name }))
-  saveFirst()
+  await saveFirst()
   return fresh
 }
 
 /** A new browser has nothing saved until the first change. */
-const saveFirst = () => {
-  if (localStorage.getItem(KEY) === null) host?.arrive((s) => s)
+const saveFirst = async () => {
+  if (localStorage.getItem(KEY) === null) await host?.arrive((s) => s)
 }
 
 const nameOf = (e: unknown) => (e as Error | null)?.name ?? ''
@@ -198,7 +198,7 @@ async function settleDoc(to: Disk, link: Link, doc: Doc, answer?: Answer, onlyLo
       await backUpDaily(to, name, raw || mine)
       if (doc.path.length > 1) await to.makeFolder(doc.path.slice(0, -1))
       if ((await (await to.write(doc.path, new Blob([mine]))).text()) !== mine) throw new Error('It was not written whole')
-    } else if (use === 'theirs' && !doc.take(theirs!, mine)) continue
+    } else if (use === 'theirs' && !(await doc.take(theirs!, mine))) continue
     link.known[path] = use === 'theirs' ? theirs! : mine
     return null
   }
@@ -317,31 +317,31 @@ async function carryOut(to: Disk, link: Link, wanted: Item[], contentsOf: (id: s
 const mineNow = () => itemsOf(loadSaved())
 
 /** Puts something on the list. If only sizes and dates are new, an undo on offer still works. */
-function setList(items: Item[]) {
-  const lists = listsOf(items)
-  const next = itemsOf(lists)
+async function setList(items: Item[]) {
+  const next = itemsOf(listsOf(items))
   const mine = mineNow()
   if (sameItems(mine, next)) return
   const places = (all: Item[]) => all.map((i) => `${i.id} ${i.folder} ${i.name}`).sort().join('\n')
-  if (places(mine) === places(next)) refresh(next)
-  else host!.update((s) => ({ ...s, ...lists }))
+  if (places(mine) === places(next)) await refresh(next)
+  else await host!.update((s) => ({ ...s, ...listsOf(mergeItems(itemsOf(s), mine, next)) }))
 }
-function refresh(items: Item[]) {
+async function refresh(items: Item[]) {
   const now = new Map(items.map((i) => [i.id, i]))
   const fresh = <T extends Item>(i: T): T => {
     const n = now.get(i.id) as StoredFile | undefined
     return !n || isFolder(i) || (n.changed === (i as StoredFile).changed && n.size === i.size) ? i : { ...i, size: n.size, changed: n.changed, day: n.day }
   }
-  if (mineNow().some((i) => fresh(i) !== i)) host!.arrive((s) => ({ ...s, files: s.files.map(fresh) }))
+  if (mineNow().some((i) => fresh(i) !== i)) await host!.arrive((s) => ({ ...s, files: s.files.map(fresh) }))
 }
 
 let tidied = false
 async function settleFiles(link: Link, look: boolean) {
   if (!disk || !host) return
+  await saved()
   let sure: string[] = []
   if (look) {
     const around = await lookAround(disk, link, mineNow)
-    setList(around.wanted)
+    await setList(around.wanted)
     sure = around.sure
     if (!tidied) await dropPictures([...link.items, ...mineNow(), ...Object.values(link.trashed).flatMap((t) => t.items)]).catch(() => {})
     tidied = true
@@ -351,23 +351,23 @@ async function settleFiles(link: Link, look: boolean) {
     const [mine, deleted] = [mineNow(), new Set(loadSaved().trash)]
     const listed = new Set(mine.map((i) => i.id))
     const missing = link.items.filter((i) => !listed.has(i.id) && !deleted.has(i.id))
-    if (missing.length) setList([...mine, ...missing])
+    if (missing.length) await setList([...mine, ...missing])
     const wanted = mineNow().filter((i) => !refused.has(i.id))
     if (!plan(link.items, wanted, link.trashed).length) break
     try {
       const { written, lost } = await carryOut(disk, link, wanted, readKept)
       await remember(link)
       await dropKept(written)
-      refresh(link.items)
-      forget(lost)
+      await refresh(link.items)
+      await forget(lost)
     } catch (e) {
       await remember(link)
       // Back to what is true. A name that was taken in the meantime is no reason to give up.
       const { wanted, waiting } = await lookAround(disk, link, mineNow)
-      if (nameOf(e) === TAKEN && tries < 2) setList(wanted)
+      if (nameOf(e) === TAKEN && tries < 2) await setList(wanted)
       else {
         const there = new Set(link.items.map((i) => i.id))
-        setList([...link.items, ...wanted.filter((i) => waiting.has(i.id)).map((i) => (there.has(i.folder) ? i : { ...i, folder: '' }))])
+        await setList([...link.items, ...wanted.filter((i) => waiting.has(i.id)).map((i) => (there.has(i.folder) ? i : { ...i, folder: '' }))])
         host.tell((e as { said?: string }).said ?? reason(e))
       }
     }
@@ -375,10 +375,10 @@ async function settleFiles(link: Link, look: boolean) {
   await remember(link)
   await dropKept(sure)
 }
-function forget(lost: Item[]) {
+async function forget(lost: Item[]) {
   if (!lost.length) return
   const ids = new Set(lost.map((i) => i.id))
-  host!.update((s) => ({ ...s, files: s.files.filter((f) => !ids.has(f.id)) }))
+  await host!.update((s) => ({ ...s, files: s.files.filter((f) => !ids.has(f.id)) }))
   host!.tell(`“${lost[0].name}”${lost.length > 1 ? ` and ${lost.length - 1} more` : ''} could not be found, and is off the list.`)
 }
 
@@ -401,9 +401,11 @@ function settled(): void {
 
 /** Brings the folder and this browser together. `look` also finds what was changed in the folder itself. */
 async function run(look = false, answer?: Answer): Promise<void> {
-  if (!disk || !sound) return
+  if (!disk) return
   const { name } = disk
   try {
+    await saved()
+    if (!sound) return
     const conflict = await inLock(async () => {
       const link = await readLink()
       if (!link) throw new DOMException('', 'NotFoundError')
@@ -433,7 +435,7 @@ async function measure() {
 }
 
 let timer = 0
-function soon(wait = 400) {
+function soon(wait = document.visibilityState === 'hidden' ? 0 : 400) {
   if (view.at === 'locked' || view.at === 'asking') return void measure()
   if (disk) timer ||= window.setTimeout(() => {
     timer = 0
@@ -443,7 +445,7 @@ function soon(wait = 400) {
 /** Call this after every change. `saved` is whether this browser could save it. */
 export function changed(saved = true) {
   sound = saved
-  soon()
+  if (saved) soon() // a run tries to save again, so otherwise this would never end
 }
 addEventListener('visibilitychange', () => {
   if (!timer || document.visibilityState === 'visible') return
@@ -551,7 +553,8 @@ export async function chooseFolder() {
 /** The folder counts as chosen only at the very end, once everything is in it. */
 async function moveInto(next: Disk, old: Disk | null, had: boolean, answer?: Answer): Promise<Conflict | null> {
   const link: Link = { id: crypto.randomUUID(), where: next.where, known: {}, items: [], trashed: {} }
-  saveFirst()
+  await saveFirst()
+  await saved()
   for (const doc of docs.values()) {
     const conflict = await settleDoc(next, link, doc, answer, true)
     if (conflict) return conflict
@@ -581,20 +584,22 @@ async function moveInto(next: Disk, old: Disk | null, had: boolean, answer?: Ans
   }
   // First the list, then the folder: the other way around, stopping in between would look as if everything had been deleted.
   const handled = new Set([...mine, ...link.items].map((i) => i.id))
-  const rest = [...wanted.filter((i) => refused.has(i.id)), ...mineNow().filter((i) => !handled.has(i.id))]
-  host!.update((s) => ({ ...s, ...listsOf([...link.items, ...rest]) }))
+  const now = mineNow()
+  const rest = [...wanted.filter((i) => refused.has(i.id)), ...now.filter((i) => !handled.has(i.id))]
+  await host!.update((s) => ({ ...s, ...listsOf(mergeItems(itemsOf(s), now, [...link.items, ...rest])) }))
   await remember(link)
   localStorage.setItem(FOLDER_KEY, JSON.stringify({ id: link.id, name: next.name }))
   disk = next
   show({ name: next.name })
   await dropKept([...written, ...sure])
-  forget(lost)
+  await forget(lost)
   return null
 }
 
 /** Stores files, some at a time. They are on the list only once they are safe. */
-export async function addFiles(all: { file: File; entry: StoredFile }[], ready: (files: StoredFile[]) => void, fail: (file: StoredFile, why: unknown) => void) {
+export async function addFiles(all: { file: File; entry: StoredFile }[], ready: (files: StoredFile[]) => Promise<void>, fail: (file: StoredFile, why: unknown) => void) {
   const rest = [...all]
+  await saved()
   const some = async (atOnce: number, one: (next: (typeof all)[number]) => Promise<StoredFile>) => {
     const done: StoredFile[] = []
     const end = performance.now() + 300 // not one by one, as each time draws the list again
@@ -608,7 +613,7 @@ export async function addFiles(all: { file: File; entry: StoredFile }[], ready: 
         }
       }
     }))
-    if (done.length) ready(done)
+    if (done.length) await ready(done) // before the folder is free, or another tab would find them there first
   }
   while (rest.length) {
     if (view.at !== 'on' || !sound) {
@@ -664,7 +669,7 @@ export async function trashSize() {
   return { count, size }
 }
 export const emptyTrash = () => inLock(async () => {
-  host?.update((s) => s) // nothing can be brought back now
+  await host?.update((s) => s) // nothing can be brought back now
   const link = (await readLink())!
   await settleFiles(link, false) // what was brought back just before has to be out of it first
   for (const { name } of await disk!.list([TRASH])) if (isTrash(name)) await disk!.remove([TRASH, name])

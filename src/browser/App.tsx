@@ -26,7 +26,7 @@ import { changed, hostFiles, keepInFolder, lookAgain, storage } from './sync.ts'
 import { AllTasks } from './Tasks.tsx'
 import { Tools } from './Tools.tsx'
 import { Tree } from './Tree.tsx'
-import { KEY, load, loadSaved, save } from './storage.ts'
+import { KEY, follow, latest, loadSaved, make, saved, start } from './storage.ts'
 
 type Update = (change: (state: State) => State) => void
 /** Makes a change and offers to undo it. */
@@ -62,7 +62,7 @@ function useNow() {
 
 export function App() {
   const page = usePage()
-  const [first] = useState(load)
+  const [first] = useState(start)
   const [state, setState] = useState(first.state)
   const [problem, setProblem] = useState(first.problem)
   const [picked, setPicked] = useState<string | null>(null)
@@ -77,57 +77,73 @@ export function App() {
   const today = dayKey(now)
   const day = picked ?? today
 
-  /** Also right for what finishes later, such as storing a file, when the state it started from is out of date. */
-  const latest = useRef(state)
-  const store = (next: State) => {
-    latest.current = next
-    setState(next)
-    const saved = save(next)
-    if (!saved) setProblem('Your last change could not be saved. Browser storage may be full or blocked.')
-    changed(saved)
+  /** On screen at once. Gives back when it is saved. */
+  const store = (change: (state: State) => State) => {
+    setState(make(change))
+    return saved()
   }
   // Any later change drops the undo, so undoing can never throw that change away.
   const update: Update = (change) => {
     setProblem('')
-    store(change(latest.current))
+    store(change)
     setUndo(null)
   }
   const change: Change = (what, change) => {
-    const before = latest.current
+    const before = latest()
     setProblem('')
-    store(change(before))
+    store(change)
     setUndo({ what, before })
   }
   /** For what comes by itself, such as a file that is now stored. The undo on offer stays, and keeps it too. */
-  const arrive: Update = (change) => {
-    store(change(latest.current))
+  const arrive = (change: (state: State) => State) => {
+    const done = store(change)
     setUndo((undo) => undo && { ...undo, before: change(undo.before) })
+    return done
   }
   useEmptyTrash(state.trash, undo?.before.files, arrive)
   useEffect(() => {
     try {
-      if (undo && storage().name && itemsOf(undo.before).length > itemsOf(state).length) sessionStorage.setItem(UNDO, JSON.stringify({ ...undo, after: localStorage.getItem(KEY) }))
+      if (undo && storage().name && itemsOf(undo.before).length > itemsOf(state).length) sessionStorage.setItem(UNDO, JSON.stringify({ ...undo, after: JSON.stringify(state) }))
       else sessionStorage.removeItem(UNDO)
     } catch {} // storage is full or blocked
   }, [undo, state])
 
+  useEffect(() => follow({
+    // An undo would take back what the other tab did too.
+    heard: (state) => {
+      setState(state)
+      setUndo(null)
+    },
+    saved: (ok) => {
+      if (!ok) setProblem('Your last change could not be saved. Browser storage may be full or blocked.')
+      changed(ok)
+    },
+  }), [])
+
   // Everything goes to a folder on the computer too, once one is chosen.
   useEffect(() => {
     /** Leaves a problem on screen, as nobody here did this. */
-    const adopt: Update = (change) => {
-      store(change(latest.current))
+    const adopt = (change: (state: State) => State) => {
+      const done = store(change)
       setUndo(null)
+      return done
     }
     hostFiles({ update: adopt, arrive, tell: setProblem })
     return keepInFolder({
       path: [DATA],
       blank: BLANK,
-      read: () => stateText(loadSaved()),
+      read: async () => {
+        await saved()
+        return stateText(loadSaved())
+      },
       check: (text) => stateText(parseState(text)),
-      take: (text, was) => {
-        if (stateText(loadSaved()) !== was) return false
-        adopt(({ files, folders, trash }) => ({ ...parseState(text), files, folders, trash }))
-        return true
+      take: async (text, was) => {
+        let taken = false
+        await adopt((s) => {
+          taken = stateText(parseState(JSON.stringify(s))) === was // `was` has been read from storage too
+          return taken ? { ...parseState(text), files: s.files, folders: s.folders, trash: s.trash } : s
+        })
+        return taken
       },
       about: (text) => {
         const { goals, tasks, habits } = parseState(text)
@@ -141,16 +157,6 @@ export function App() {
     addEventListener('focus', onFocus)
     return () => removeEventListener('focus', onFocus)
   }, [page.path])
-
-  useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key !== KEY) return
-      setState((latest.current = load().state))
-      setUndo(null)
-    }
-    addEventListener('storage', onStorage)
-    return () => removeEventListener('storage', onStorage)
-  }, [])
 
   const quickAdd = () => {
     setPicked(null)
@@ -238,7 +244,7 @@ export function App() {
         {page.name === 'Home' && <Home state={state} today={today} change={change} onAddTask={quickAdd} week={<Week {...view} pick={(d) => { view.pick(d); go('/today') }} />} />}
         {page.name === 'Goals' && <Goals goals={state.goals} today={today} change={change} update={(edit) => update((s) => ({ ...s, goals: edit(s.goals) }))} />}
 
-        {page.name === 'Tasks' && <AllTasks state={state} today={today} update={update} change={change} look={(edit) => store(edit(latest.current))} pick={(d) => { view.pick(d); go('/today') }} titleInput={titleInput} />}
+        {page.name === 'Tasks' && <AllTasks state={state} today={today} update={update} change={change} look={store} pick={(d) => { view.pick(d); go('/today') }} titleInput={titleInput} />}
         {page.name === 'Habits' && <Habits habits={state.habits} today={today} change={change} />}
         {page.view && <CalendarPage view={page.view} state={state} now={now} change={change} openDay={(d) => { view.pick(d); go('/today') }} />}
         {page.name === 'Files' && <Files state={state} today={today} change={change} update={update} arrive={arrive} tell={setProblem} />}
@@ -300,8 +306,12 @@ export function App() {
             <button
               onClick={() => {
                 setProblem('')
-                store(goBack(latest.current, undo.before))
                 setUndo(null)
+                store((s) => {
+                  if (s === state) return goBack(s, undo.before) // or this button was drawn before the other tab was heard of
+                  setProblem('Another tab saved something at the same moment, so nothing was undone.')
+                  return s
+                })
               }}
             >
               Undo

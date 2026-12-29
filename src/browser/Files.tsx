@@ -22,7 +22,7 @@ type Props = {
   change: (what: string, change: Edit) => void
   update: (change: Edit) => void
   /** For what finishes by itself. Still works after leaving this page. */
-  arrive: (change: Edit) => void
+  arrive: (change: Edit) => Promise<void>
   /** Shows a problem at the top of the page. */
   tell: (problem: string) => void
 }
@@ -205,8 +205,9 @@ export function Files({ state, today, change, update, arrive, tell }: Props) {
     }
     const errors: [string, unknown][] = []
     await addFiles(all, (ready) => {
-      arrive((s) => addItems(s, ready))
+      const done = arrive((s) => addItems(s, ready))
       arrived(ready)
+      return done
     }, (entry, error) => {
       errors.push([entry.name, error])
       arrived([entry])

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { addItems, deleteItems, goBack, renameItem, safeName, type Item, type StoredFile } from './files.ts'
-import { BLANK, applyStep, backupName, compare, isTrash, oldBackups, placeOf, plan, sameItems, stamp, stateText, whose, type Found, type Trashed } from './folder.ts'
+import { BLANK, applyStep, backupName, compare, isTrash, mergeItems, oldBackups, placeOf, plan, sameItems, stamp, stateText, whose, type Found, type Trashed } from './folder.ts'
 import { initialState, parseState, type State } from './panel.ts'
 
 const day = '2026-12-29'
@@ -189,4 +189,17 @@ test('any list can become any other', () => {
     const again = see(r.wanted, r.wanted, r.wanted)
     assert.equal(act(again.disk, again.wanted), '')
   }
+})
+
+test('a new list from the folder leaves alone what was changed since it was made', () => {
+  const was = [file('stays'), file('gone'), file('moved'), file('deleted'), file('renamed')]
+  const next = [file('stays', '', 'stays.txt', 9), file('moved', '', 'by the folder.txt'), file('deleted'), file('renamed'), file('found'), file('both')]
+  const now = [was[0], was[1], was[2], file('renamed', '', 'by me.txt'), file('added'), file('both', '', 'mine.txt')]
+  assert.deepEqual(mergeItems(now, was, next).map((i) => `${i.id} ${i.name} ${i.size}`), ['stays stays.txt 9', 'moved by the folder.txt 5', 'renamed by me.txt 5', 'found found.txt 5', 'both mine.txt 5', 'added added.txt 5'])
+  assert.deepEqual(mergeItems(was, was, next), next)
+})
+
+test('what another tab found in the folder already is not added twice', () => {
+  const state: State = { ...initialState, files: [file('a')] }
+  assert.deepEqual(addItems(state, [file('a'), file('b')]).files.map((f) => f.name), ['a.txt', 'b.txt'])
 })

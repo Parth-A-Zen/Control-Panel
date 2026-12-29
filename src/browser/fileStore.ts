@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { kindOf, typeOf, type Item, type StoredFile } from '../core/files.ts'
 import type { State } from '../core/panel.ts'
-import { load } from './storage.ts'
+import { allSaved, load, saved } from './storage.ts'
 
 /** The contents of files, and a small picture of each image. Apart from the rest, which has room for only about 5 MB. */
 const STORES = ['contents', 'pictures', 'notes'] as const
@@ -155,16 +155,17 @@ export const holdTrash = () => new Promise<void>((ok) => {
 })
 
 /** Removes the contents of deleted files, once no undo can bring them back. */
-export function useEmptyTrash(trash: string[], undoable: StoredFile[] | undefined, arrive: (change: (state: State) => State) => void) {
+export function useEmptyTrash(trash: string[], undoable: StoredFile[] | undefined, arrive: (change: (state: State) => State) => unknown) {
   const held = useMemo(() => {
     const waiting = new Set(trash)
     return !waiting.size || !!undoable?.some((f) => waiting.has(f.id))
   }, [trash, undoable])
   useEffect(() => {
     if (held) return
-    // If another tab holds it, that one does this later, or the next visit does.
-    release().then(() => navigator.locks.request(LOCK, { ifAvailable: true }, async (lock) => {
-      const gone = lock ? [...load().state.trash] : [] // what is saved counts, as this tab may be behind
+    // If another tab holds it, that one does this later, or the next visit does. An undo has to be saved before anyone may empty it.
+    saved().then(() => allSaved() ? release() : Promise.reject()).then(() => navigator.locks.request(LOCK, { ifAvailable: true }, async (lock) => {
+      if (lock) await saved()
+      const gone = lock && allSaved() ? [...load().state.trash] : [] // what is saved counts, as this tab may be behind
       // What is in the folder on the computer has to be known as deleted until it is out of there.
       const still = new Set((await readNote<{ items: Item[] }>('link'))?.items.map((i) => i.id))
       for (let i = gone.length; i--; ) if (still.has(gone[i])) gone.splice(i, 1)

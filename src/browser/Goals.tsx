@@ -91,9 +91,9 @@ function GoalCard({ goal, today, update, remove }: { goal: Goal; today: string; 
             max="9999-12-31"
             // Saved on leaving the field, because a half-typed year is already a valid date.
             onBlur={(e) => {
-              const next = setTarget(goal, e.target.value)
-              if (next === goal) e.target.value = goal.target
-              else update(() => next)
+              const { value } = e.target
+              if (setTarget(goal, value) === goal) e.target.value = goal.target
+              else update((g) => setTarget(g, value))
             }}
           />
         </label>

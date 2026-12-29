@@ -97,8 +97,10 @@ export function addItems(state: State, items: Item[]): State {
   const folders = [...state.folders]
   const files: StoredFile[] = []
   const known = new Set(folders.map((f) => f.id))
+  const here = new Set([...known, ...state.files.map((f) => f.id)]) // another tab may have found them in the folder already
   const taken = new Map<string, Set<string>>()
   for (const item of items) {
+    if (here.has(item.id)) continue
     const folder = known.has(item.folder) ? item.folder : ''
     if (!taken.has(folder)) taken.set(folder, namesIn(state, folder))
     const added = { ...item, folder, name: freeName(taken.get(folder)!, safeName(item.name)) }

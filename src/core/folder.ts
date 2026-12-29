@@ -42,6 +42,19 @@ const PARTS = ['id', 'name', 'folder', 'day', 'size', 'type', 'changed'] as cons
 const alike = (a: Partial<StoredFile>, b: Partial<StoredFile>) => PARTS.every((p) => a[p] === b[p])
 export const sameItems = (a: Item[], b: Item[]) => a.length === b.length && a.every((item, i) => item === b[i] || alike(item as StoredFile, b[i] as StoredFile))
 
+/** Turns `was` into `next` on a list where more may have been changed since. That is kept. */
+export function mergeItems(now: Item[], was: Item[], next: Item[]): Item[] {
+  const [is, before, after] = [byId(now), byId(was), byId(next)]
+  const same = (a: Item, b: Item) => alike(a as StoredFile, b as StoredFile)
+  return [
+    ...next.flatMap((i) => {
+      const [mine, old] = [is.get(i.id), before.get(i.id)]
+      return !mine ? (old ? [] : i) : old && same(mine, old) ? i : mine
+    }),
+    ...now.filter((i) => !after.has(i.id) && !(before.has(i.id) && same(i, before.get(i.id)!))),
+  ]
+}
+
 /** Something seen on the disk. A folder has no size, and comes before what is in it. */
 export type Found = { path: string[]; size?: number; changed?: number }
 

@@ -68,8 +68,7 @@ export function AllTasks({ state, today, update, change, look, pick, titleInput 
 
   /** Leaves everything alone, the undo too, when nothing would change. */
   const apply = (edit: Edit) => {
-    const next = edit(state)
-    if (next !== state) update(() => next)
+    if (edit(state) !== state) update(edit)
   }
   const shown = draft ? placeTask(state, { ...draft, title: '', day: '', time: '' }, draft.before) : state
   const rows = book ? outline(shown.tasks, book.id, opened) : []
@@ -94,14 +93,14 @@ export function AllTasks({ state, today, update, change, look, pick, titleInput 
   }
 
   /** The state with what was typed in it, if that says anything new. */
-  const typed = (id: string, text: string) => {
-    if (draft?.id === id) return addTask(state, { ...draft, title: text, day: '', time: '' }, draft.before)
+  const typed = (s: State, id: string, text: string) => {
+    if (draft?.id === id) return addTask(s, { ...draft, title: text, day: '', time: '' }, draft.before)
     const title = text.trim()
-    return title && title !== state.tasks.find((t) => t.id === id)?.title ? editTask(state, id, { title }) : state
+    return title && title !== s.tasks.find((t) => t.id === id)?.title ? editTask(s, id, { title }) : s
   }
   const title: TitleProps = {
     save: (id, text) => {
-      apply(() => typed(id, text))
+      apply((s) => typed(s, id, text))
       stop()
     },
     cancel: (id) => {
@@ -112,8 +111,8 @@ export function AllTasks({ state, today, update, change, look, pick, titleInput 
     },
     next: (id, text) => {
       if (draft && !text.trim()) return title.cancel(id)
-      const saved = typed(id, text)
-      apply(() => saved)
+      const saved = typed(state, id, text)
+      apply((s) => typed(s, id, text))
       if (!book) {
         focusNext.current = id
         return stop()
