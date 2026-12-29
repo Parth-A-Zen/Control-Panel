@@ -44,14 +44,15 @@ export function deleteTool(state: State, id: string): State {
 
 /** One step among the tools of its own level. */
 export function moveTool(state: State, id: string, step: -1 | 1): State {
-  if (state.pinned.includes(id)) return { ...state, pinned: swap(state.pinned, id, state.pinned[state.pinned.indexOf(id) + step]) }
-  const { external } = levelsOf(state)
+  const { pinned, external } = levelsOf(state)
+  const at = pinned.findIndex((t) => t.id === id)
+  if (at >= 0) return { ...state, pinned: swap(state.pinned, id, pinned[at + step]?.id) }
   const from = external.findIndex((t) => t.id === id)
   return from < 0 ? state : { ...state, tools: swap(state.tools, external[from], external[from + step]) }
 }
 /** Lets two change places. Without a second one, all stay where they are. */
-const swap = <T>(all: T[], one: T, other: T | undefined) => (other === undefined ? all : all.map((t) => (t === one ? other : t === other ? one : t)))
+export const swap = <T>(all: T[], one: T, other: T | undefined) => (other === undefined ? all : all.map((t) => (t === one ? other : t === other ? one : t)))
 
 export const isTool = (t: Tool | null) => !!t && typeof t.id === 'string' && typeof t.name === 'string' && isAddress(t.url)
-/** The pinned tools that still exist, each once. */
-export const settlePins = (pinned: string[], tools: Tool[]) => [...new Set(pinned)].filter((id) => [...OWN, ...tools].some((t) => t.id === id))
+/** Each once. One that is unknown stays, as it can be a tool of another version. Deleting a shortcut takes its pin along. */
+export const settlePins = (pinned: unknown[]) => [...new Set(pinned)].filter((id) => typeof id === 'string')

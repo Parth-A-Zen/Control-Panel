@@ -4,7 +4,7 @@ import { goBack } from '../core/files.ts'
 import { byNeed, pace } from '../core/goals.ts'
 import {
   PANELS, originAt,
-  addDays, addTask, dateOf, dayKey, deleteTask, monthGrid, parseState, tasksFor, toggleTask,
+  addDays, addTask, dateOf, dayKey, deleteTask, knownPanels, monthGrid, parseState, tasksFor, toggleTask,
   type State,
 } from '../core/panel.ts'
 import { CalendarPage } from './CalendarPage.tsx'
@@ -216,7 +216,7 @@ export function App() {
     time: clock(now),
     next: next ? `${clockAt(next.time)} ${next.title}` : '',
   }
-  const shown = state.panels.filter((p) => p.on)
+  const shown = knownPanels(state.panels).filter((p) => p.on)
 
   const content = {
     tasks: <Tasks {...view} time={time} setTime={setTime} titleInput={titleInput} change={change} />,

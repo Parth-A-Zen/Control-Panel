@@ -2,7 +2,7 @@ import { isEvent, type Event } from './calendar.ts'
 import { isFile, isListed, settleItems, type Folder, type StoredFile } from './files.ts'
 import type { Goal } from './goals.ts'
 import { isHabit, type Habit } from './habits.ts'
-import { isTool, settlePins, type Tool } from './tools.ts'
+import { isTool, settlePins, swap, type Tool } from './tools.ts'
 
 export const PANELS = {
   tasks: 'Tasks',
@@ -21,7 +21,10 @@ export const ORIGINS = ['top-left', 'top', 'top-right', 'left', 'right', 'bottom
 export const AREAS = ['now', 'plan', 'hand', 'let'] as const
 
 export type PanelId = keyof typeof PANELS
-export type Panel = { id: PanelId; on: boolean; wide: boolean }
+/** The id can be one that only another version knows. Those are kept, and shown nowhere. */
+export type Panel = { id: string; on: boolean; wide: boolean }
+/** The panels that can be shown. */
+export const knownPanels = (panels: Panel[]) => panels.filter((p): p is Panel & { id: PanelId } => Object.hasOwn(PANELS, p.id))
 /** Always chosen, never worked out. '' is not placed yet. */
 export type Area = (typeof AREAS)[number] | ''
 /**
@@ -44,7 +47,7 @@ export type State = {
   /** Files and folders that were deleted while they may still be there. */
   trash: string[]
   tools: Tool[]
-  /** The ids of the tools kept on top, in order. */
+  /** The ids of the tools kept on top, in order. As with panels, some can be unknown here. */
   pinned: string[]
   note: string
   panels: Panel[]
@@ -291,13 +294,12 @@ export function moveBook(state: State, id: string, step: -1 | 1): State {
   return { ...state, books }
 }
 
+/** One step among the panels that can be shown. */
 export function movePanel(state: State, id: PanelId, step: -1 | 1): State {
-  const from = state.panels.findIndex((p) => p.id === id)
-  const to = from + step
-  if (to < 0 || to >= state.panels.length) return state
-  const panels = [...state.panels]
-  ;[panels[from], panels[to]] = [panels[to], panels[from]]
-  return { ...state, panels }
+  const known = knownPanels(state.panels)
+  const from = known.findIndex((p) => p.id === id)
+  const other = known[from + step]
+  return from < 0 || !other ? state : { ...state, panels: swap(state.panels, known[from], other) }
 }
 
 /** Tasks from before there were books go into the first one. Any that are inside something missing, in another book, or in a circle come to the top level. */
@@ -380,11 +382,11 @@ export function parseState(raw: string): State {
     ORIGINS.includes(s.origin)
   if (!valid) throw new Error('Saved data is damaged')
 
-  // Panels come and go between versions: drop unknown ones, append new ones.
-  const known = (s.panels as Panel[]).filter((p, i, all) => p && Object.hasOwn(PANELS, p.id) && all.findIndex((q) => q?.id === p.id) === i)
-  const added = initialState.panels.filter((p) => !known.some((k) => k.id === p.id))
+  // Panels come and go between versions: keep unknown ones for the version that knows them, append new ones.
+  const kept = (s.panels as Panel[]).filter((p, i, all) => typeof p?.id === 'string' && all.findIndex((q) => q?.id === p.id) === i)
+  const added = initialState.panels.filter((p) => !kept.some((k) => k.id === p.id))
   const openBook = s.books.some((b: Book) => b.id === s.openBook) ? s.openBook : ''
   const listed = new Set([...s.files, ...s.folders].map((f: { id: string }) => f.id))
   const trash = s.trash.filter((id: string) => !listed.has(id)) // what is listed is never removed
-  return { ...s, goals, tasks: settle(s.tasks, s.books), openBook, trash, pinned: settlePins(s.pinned, s.tools), ...settleItems(s.files, s.folders), panels: [...known, ...added] }
+  return { ...s, goals, tasks: settle(s.tasks, s.books), openBook, trash, pinned: settlePins(s.pinned), ...settleItems(s.files, s.folders), panels: [...kept, ...added] }
 }

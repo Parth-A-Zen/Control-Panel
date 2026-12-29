@@ -46,8 +46,24 @@ test('a pinned tool is only on the first level, and goes back to its own place',
   assert.deepEqual(deleteTool(pinned, 'y').pinned, ['whiteboard'])
 })
 
-test('pins are saved and read back, and unknown or repeated ones are ignored', () => {
-  const s = { ...full, pinned: ['y', 'whiteboard'] }
+test('pins are saved and read back, repeated ones once, and unknown ones are kept but not shown', () => {
+  const s = { ...full, pinned: ['later', 'y', 'whiteboard'] }
   assert.deepEqual(parseState(JSON.stringify(s)), s)
-  assert.deepEqual(parseState(JSON.stringify({ ...s, pinned: ['gone', 'y', null, 'y', 'whiteboard'] })), s)
+  assert.deepEqual(parseState(JSON.stringify({ ...s, pinned: ['later', 'y', null, 'y', 7, 'whiteboard', 'later'] })), s)
+  assert.deepEqual(levelsOf(s).pinned.map((t) => t.id), ['y', 'whiteboard'])
+})
+
+test('moving, pinning and deleting leave the unknown pins where they are', () => {
+  const s = { ...full, pinned: ['later', 'y', 'other', 'whiteboard', 'last'] }
+  const pins = (s: State) => s.pinned.join()
+  assert.equal(pins(moveTool(s, 'y', 1)), 'later,whiteboard,other,y,last')
+  assert.deepEqual(moveTool(moveTool(s, 'y', 1), 'y', -1), s)
+  assert.deepEqual(moveTool(s, 'y', -1), s)
+  assert.deepEqual(moveTool(s, 'whiteboard', 1), s)
+  assert.equal(moveTool(s, 'later', 1), s)
+  assert.equal(pins(pinTool(s, 'y')), 'later,other,whiteboard,last')
+  assert.equal(pins(pinTool(s, 'x')), 'later,y,other,whiteboard,last,x')
+  const less = deleteTool(s, 'y')
+  assert.equal(pins(less), 'later,other,whiteboard,last')
+  assert.deepEqual(parseState(JSON.stringify(less)), less) // and its pin does not come back
 })

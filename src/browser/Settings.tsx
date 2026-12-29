@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { GROWTHS, LAMPS, LEAVES, ORIGINS, PANELS, SPACINGS, THEMES, movePanel, originAt, type Panel, type State } from '../core/panel.ts'
+import { GROWTHS, LAMPS, LEAVES, ORIGINS, PANELS, SPACINGS, THEMES, knownPanels, movePanel, originAt, type Panel, type State } from '../core/panel.ts'
 import { Icon, PAGES, PageLink } from './pages.tsx'
 import { StorageSettings } from './StorageSettings.tsx'
 import './settings.css'
@@ -81,6 +81,7 @@ function General({ state, update }: Props) {
 }
 
 function Today({ state, update }: Props) {
+  const panels = knownPanels(state.panels)
   const change = (id: Panel['id'], part: Partial<Panel>) =>
     update((s) => ({ ...s, panels: s.panels.map((p) => (p.id === id ? { ...p, ...part } : p)) }))
 
@@ -88,7 +89,7 @@ function Today({ state, update }: Props) {
     <fieldset>
       <legend>Panels on Today</legend>
       <ul className="panels">
-        {state.panels.map((p, i) => (
+        {panels.map((p, i) => (
           <li key={p.id}>
             <label>
               <input type="checkbox" checked={p.on} onChange={() => change(p.id, { on: !p.on })} />
@@ -96,7 +97,7 @@ function Today({ state, update }: Props) {
             </label>
             <button className="quiet" aria-pressed={p.wide} aria-label={`${PANELS[p.id]}, wide`} onClick={() => change(p.id, { wide: !p.wide })}>Wide</button>
             <button className="quiet" disabled={i === 0} aria-label={`Move ${PANELS[p.id]} up`} onClick={() => update((s) => movePanel(s, p.id, -1))}>↑</button>
-            <button className="quiet" disabled={i === state.panels.length - 1} aria-label={`Move ${PANELS[p.id]} down`} onClick={() => update((s) => movePanel(s, p.id, 1))}>↓</button>
+            <button className="quiet" disabled={i === panels.length - 1} aria-label={`Move ${PANELS[p.id]} down`} onClick={() => update((s) => movePanel(s, p.id, 1))}>↓</button>
           </li>
         ))}
       </ul>
