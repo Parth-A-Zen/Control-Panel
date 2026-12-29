@@ -3,7 +3,8 @@ import { test } from 'node:test'
 import { addDays } from '../../core/dates.ts'
 import { initialState, parseState } from '../../core/state.ts'
 import { addTask } from '../tasks/rules.ts'
-import { addEvent, changeEvent, isEvent, itemsOn, layOut, snap, startAt, toMinutes, toTime, type Event } from './rules.ts'
+import { timeIn, addEvent, changeEvent, isEvent, itemsOn, layOut, snap, startAt, toMinutes, toTime, type Event } from './rules.ts'
+import { periodOf } from '../analytics/rules.ts'
 
 const event = (edit: Partial<Event> = {}): Event => ({ id: 'e', title: 'e', day: '2026-12-31', start: '09:00', end: '10:30', ...edit })
 
@@ -76,4 +77,13 @@ test('data saved before events existed loads with nothing lost', () => {
   const s = { ...addTask(initialState, { id: 't', title: 't', day: '2026-12-31', time: '09:00' }), note: 'words', goals: [{ id: 'g', title: 'g', start: '2026-12-01', target: '2027-01-31', milestones: [] }] }
   const { events, ...old } = s
   assert.deepEqual(parseState(JSON.stringify(old)), { ...s, events: [] })
+})
+
+test('hours in the calendar by column and title', () => {
+  const e = (title: string, day: string, start: string, end: string) => ({ id: title + day, title, day, start, end })
+  const all = [e('Work', '2026-03-29', '01:00', '04:00'), e(' work', '2026-03-23', '09:00', '10:30'), e('Run', '2026-03-24', '23:00', '24:00'), e('Trip', '2026-03-25', '', ''), e('Work', '2026-03-30', '09:00', '10:00')]
+  const { hours, titles, allDay } = timeIn(all, periodOf('2026-03-25', 'week', '2026-04-10'))
+  assert.deepEqual(hours, [1.5, 1, 0, 0, 0, 0, 3]) // the night the clocks go forward counts as it is written
+  assert.deepEqual(titles, [{ title: 'Work', hours: 4.5 }, { title: 'Run', hours: 1 }])
+  assert.equal(allDay, 1)
 })

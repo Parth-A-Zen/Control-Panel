@@ -1,0 +1,147 @@
+/* May load before or after style.css, so anything that changes a shared style here starts with .analytics. */
+.analytics {
+  --moving: 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* More is brighter at night and deeper by day, always away from the plate. */
+  --full: light-dark(color-mix(in srgb, var(--lamp) 65%, var(--ink)), var(--lamp));
+  --none: light-dark(color-mix(in srgb, var(--low) 45%, var(--plate)), var(--low));
+  --stripes: repeating-linear-gradient(135deg, var(--late) 0 0.25rem, color-mix(in srgb, var(--late) 35%, var(--plate)) 0.25rem 0.4375rem);
+  max-width: 68rem; margin: 0 auto; padding: var(--top) var(--gap) 6rem; display: flex; flex-wrap: wrap; gap: calc(var(--gap) * 1.4);
+}
+/* These two are dark enough with less ink, and the date on a square has to stay readable. */
+:is([data-lamp='coral'], [data-lamp='violet']) .analytics { --full: light-dark(color-mix(in srgb, var(--lamp) 78%, var(--ink)), var(--lamp)); }
+.analytics > * { flex: 1 1 100%; min-width: 0; }
+.analytics > header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; min-height: 4.5rem; }
+.analytics h1 { flex: 1 1 auto; font-size: 2.5rem; line-height: 1.1; }
+.analytics .start { margin-top: clamp(3rem, 12vh, 7rem); }
+/* As the page gets longer and shorter, the scrollbar stays, or everything would jump sideways. */
+:root:has(.page > :not([inert]) > .analytics) { overflow-y: scroll; }
+.analytics .plate { min-height: 0; gap: 1.5rem; }
+.analytics [aria-disabled='true'] { opacity: 0.35; cursor: default; }
+/* A plate slides under the length that is chosen. */
+.lengths { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(3, 1fr); padding: 0.25rem; border-radius: 1.375rem; background: var(--plate); }
+.lengths::before { content: ''; position: absolute; z-index: -1; inset: 0.25rem auto 0.25rem 0.25rem; width: calc((100% - 0.5rem) / 3); border-radius: 1.125rem; background: var(--metal); translate: calc(var(--at) * 100%); transition: translate 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.analytics .lengths button { min-height: 2.5rem; padding: 0 1.125rem; border-radius: 1.125rem; background: none; box-shadow: none; color: var(--muted); font-weight: 500; }
+.analytics .lengths button:hover { color: var(--ink); }
+.analytics .lengths [aria-pressed='true'], .analytics .lengths [aria-pressed='true']:hover { color: var(--lit-ink); }
+.period { display: grid; grid-template-columns: auto 12rem auto; align-items: center; text-align: center; font-size: 1.125rem; font-weight: 500; }
+.period p > span { display: inline-block; }
+.analytics .period .quiet { display: grid; place-items: center; width: 2.75rem; min-height: 2.75rem; padding: 0; border-radius: 1rem; }
+
+.figures { display: flex; flex-wrap: wrap; gap: 1rem 2.5rem; margin: 0; }
+.figures dt { color: var(--muted); }
+.figures dd { display: flex; align-items: baseline; gap: 0 0.625rem; margin: 0; }
+.figures b { font-size: 1.375rem; line-height: 1.25; }
+.figures small { display: flex; align-items: center; gap: 0.25rem; color: var(--muted); font-size: 0.875rem; }
+.figures .icon { width: 0.875rem; height: 0.875rem; }
+.overview > .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: 1.5rem; }
+.overview > .figures dd { display: grid; }
+.overview > .figures b { color: var(--title); font-size: 2.75rem; line-height: 1.15; }
+
+/* The days, and what was finished on one of them. */
+.activity { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: calc(var(--pad) * 1.25); padding-top: 0.5rem; }
+.activity-days { align-self: start; }
+.activity-days[data-by='year'] { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.25rem 1.5rem; }
+.squares { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.375rem; align-content: start; }
+[data-by='year'] > .squares { gap: 0.1875rem; }
+.squares small { color: var(--muted); font-size: 0.875rem; text-align: center; }
+[data-by='year'] small { grid-column: 1 / -1; text-align: left; }
+.analytics .squares button { min-width: 0; min-height: 2.75rem; padding: 0; border-radius: 0.875rem; box-shadow: none; color: var(--ink); font-size: 0.9375rem; font-weight: 500; }
+.analytics [data-by='week'] button { min-height: 7rem; border-radius: 1.25rem; font-size: 1.25rem; }
+.analytics [data-by='year'] button { transition: background-color 0.3s, scale 0.3s; min-height: 0; aspect-ratio: 1; border-radius: 28%; }
+.analytics .squares button:active { transform: none; }
+.analytics .squares button:hover:enabled { outline: 2px solid var(--muted); outline-offset: 1px; }
+.analytics .squares button[aria-pressed='true'] { outline: 3px solid var(--gold); outline-offset: 1px; }
+.analytics .squares button:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; }
+.analytics [data-level] { background: color-mix(in srgb, var(--full) var(--share), var(--none)); }
+[data-level='0'] { --share: 0%; }
+[data-level='1'] { --share: 25%; }
+[data-level='2'] { --share: 45%; }
+[data-level='3'] { --share: 75%; }
+[data-level='4'] { --share: 92%; }
+.analytics .squares :is([data-level='3'], [data-level='4']) { color: var(--lit-ink); }
+/* Days to come. */
+.analytics .squares button:disabled { opacity: 1; background: none; color: var(--muted); }
+.analytics [data-by='year'] button:disabled { scale: 0.3; background: var(--none); }
+.analytics .squares .blank:disabled { scale: 0; }
+.activity-side { display: flex; flex-direction: column; justify-content: space-between; gap: 1rem; }
+.activity-day small { color: var(--muted); font-size: 0.875rem; }
+.activity-day h3 { margin: 0; color: var(--title); font: 400 1.25rem/1.3 'Marcellus', 'Georgia', serif; }
+.activity-day p { color: var(--muted); }
+.activity-day ul { margin-top: 0.75rem; }
+.activity-day li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.75; }
+.activity-key { display: flex; align-items: center; gap: 0.25rem; color: var(--muted); font-size: 0.875rem; }
+.activity-key i { width: 0.875rem; height: 0.875rem; border-radius: 28%; }
+.activity-key i:first-of-type { margin-left: 0.25rem; }
+.activity-key i:last-of-type { margin-right: 0.25rem; }
+
+/* Two sections share a row, unless one has a chart over time or two charts. One that is left alone takes the whole row. */
+.analytics > .insight { flex: 1 1 calc(50% - var(--gap)); }
+.analytics > .insight:has(.columns, .chart + .chart) { flex-basis: 100%; }
+.insight-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem 2.5rem; }
+.insight h2 a { display: flex; align-items: center; gap: 0.25rem; margin: -0.375rem -0.75rem; padding: 0.375rem 0.5rem 0.375rem 0.75rem; border-radius: 1rem; color: inherit; text-decoration: none; }
+.insight h2 a:hover { background: var(--well); }
+.insight h2 .icon { color: var(--muted); }
+.insight-head .figures > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.625rem; }
+.charts { display: flex; flex-wrap: wrap; gap: 2rem calc(var(--pad) * 1.5); }
+.chart { flex: 1 1 20rem; min-width: 0; margin: 0; }
+.chart:has(.columns) { display: grid; grid-template-columns: auto 1fr; align-content: start; }
+.chart figcaption { margin-bottom: 0.5rem; color: var(--muted); }
+.insight .charts .quiet { margin: 0.5rem 0 0 -0.625rem; }
+.chart-key { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 1.25rem; margin-bottom: 0.5rem; padding-left: 1rem; color: var(--muted); font-size: 0.875rem; }
+.chart-key span { display: flex; align-items: center; gap: 0.5rem; }
+.chart-key i { width: 0.875rem; height: 0.875rem; border-radius: 0.25rem; background: var(--full); }
+
+/* Amounts over time. What a column stands for takes the place of the number at the top of the scale. */
+.columns { grid-column: 1 / -1; position: relative; padding-top: 1.75rem; }
+.columns-top { position: absolute; top: 0; left: 0; color: var(--muted); font-size: 0.875rem; transition: opacity 0.15s; }
+.columns-top > span { display: inline-block; }
+.columns ol { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); background: linear-gradient(var(--line), var(--line)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--line), var(--line)) 0 calc(100% - 1.75rem) / 100% 1px no-repeat; }
+.columns li { display: flex; flex-direction: column-reverse; align-items: center; height: 11.75rem; padding-bottom: 1.75rem; border-radius: 0.5rem; outline-offset: 0; }
+.columns[data-beside='true'] li { flex-direction: row; align-items: flex-end; justify-content: center; gap: 2px; }
+.columns li:is(:hover, :focus) { background: linear-gradient(color-mix(in srgb, var(--well) 60%, transparent) 0 0) 0 0 / 100% calc(100% - 1.75rem) no-repeat; }
+.columns i { flex: none; width: min(1.5rem, 70%); height: calc(var(--part) * 100%); border-radius: 0.25rem 0.25rem 0 0; background: var(--full); transition: height var(--moving); }
+.columns[data-beside='true'] i { width: min(0.875rem, 42%); }
+.columns [data-some='true'] { min-height: 3px; }
+:is(.columns, .chart-key) [data-second='true'] { background: var(--muted); }
+.analytics .chart [data-low='true'] { background: var(--stripes); }
+/* A gap between the two, in the colour of the plate. */
+.columns:not([data-beside='true']) [data-second='true'][data-some='true'] { box-shadow: 0 2px 0 var(--plate); }
+.columns small { position: absolute; bottom: 0; color: var(--muted); font-size: 0.875rem; white-space: nowrap; }
+.columns-say { position: absolute; top: 0; left: 0; right: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 0.9375rem; opacity: 0; pointer-events: none; transition: opacity 0.15s; }
+.columns-say b { color: var(--ink); }
+/* The mouse goes before the keyboard, so that only one is ever read. */
+.columns li:hover .columns-say, .columns ol:not(:has(li:hover)) li:focus .columns-say { opacity: 1; }
+.columns:has(li:is(:hover, :focus)) .columns-top { opacity: 0; }
+
+/* Things next to each other. */
+.rows-of { display: grid; gap: 0.75rem; }
+.rows-of li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0.25rem 1rem; }
+.rows-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rows-name small { margin-left: 0.625rem; color: var(--muted); font-size: 0.875rem; }
+.rows-line { grid-column: 1 / -1; display: flex; height: 0.5rem; border-radius: 0.25rem; background: var(--none); }
+.rows-line i { width: calc(max(var(--part), var(--part) * -1) * 100%); border-radius: 0.25rem; background: var(--full); transition: width var(--moving), translate var(--moving); }
+.rows-line [data-some='true'] { min-width: 0.25rem; }
+/* From the middle, which has a mark of its own. */
+[data-both='true'] .rows-line { position: relative; }
+[data-both='true'] .rows-line::after { content: ''; position: absolute; inset: -0.1875rem calc(50% - 1px); border-radius: 1px; background: var(--muted); }
+[data-both='true'] .rows-line i { width: calc(max(var(--part), var(--part) * -1) * 50%); margin-left: calc(50% + min(var(--part), 0) * 50%); transition: width var(--moving), margin-left var(--moving); }
+
+@media (max-width: 60rem) {
+  .activity { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+  .activity-side { min-height: 8rem; }
+  .analytics > .insight { flex-basis: 100%; }
+}
+@media (max-width: 40rem) {
+  .analytics > header { gap: 0.75rem; }
+  .lengths, .period { flex: 1 1 100%; }
+  .period { grid-template-columns: auto 1fr auto; }
+  .overview > .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 1rem; }
+  .overview > .figures b { font-size: 2.125rem; }
+  .activity-days[data-by='year'] { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+  .squares { gap: 0.25rem; }
+  .analytics [data-by='week'] button { min-height: 4rem; border-radius: 1rem; }
+  .chart { flex-basis: 100%; }
+  .chart:has(.columns) { display: block; }
+  .chart-key { justify-content: flex-start; padding-left: 0; }
+}
+@media (forced-colors: active) { .columns i, .rows-line i, [data-level] { forced-color-adjust: none; } }

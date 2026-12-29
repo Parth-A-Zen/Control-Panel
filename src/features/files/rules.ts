@@ -176,3 +176,8 @@ export function settleItems(files: StoredFile[], folders: Folder[]): Pick<State,
 const isText = (v: unknown) => typeof v === 'string'
 export const isListed = (f: Item | null) => !!f && isText(f.id) && f.id !== '' && isText(f.name) && isText(f.day) && /^\d{4}-\d\d-\d\d$/.test(f.day)
 export const isFile = (f: StoredFile | null) => isListed(f) && isText(f!.type) && Number.isFinite(f!.size)
+
+/** How many files there are of each kind, and how large they are together, largest first. */
+export function byKind(files: StoredFile[]): { kind: Kind; count: number; size: number }[] {
+  return [...Map.groupBy(files, (f) => kindOf(f.type))].map(([kind, all]) => ({ kind, count: all.length, size: all.reduce((sum, f) => sum + f.size, 0) })).sort((a, b) => b.size - a.size)
+}

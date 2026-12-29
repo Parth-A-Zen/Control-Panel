@@ -1,4 +1,5 @@
 import { dayNumber } from '../../core/dates.ts'
+import type { Period } from '../analytics/rules.ts'
 
 /** Days are local (YYYY-MM-DD). Weekdays are numbers as in Date.getDay(), with 0 for Sunday. */
 export type Habit = {
@@ -59,6 +60,16 @@ export function marksOf(habit: Habit, today: string): Mark[] {
   return marks
 }
 
+/** Working out two years of 30 habits takes 14 ms, and most changes touch only one of them. */
+const known = new WeakMap<Habit, { today: string; marks: Mark[] }>()
+export function marksNow(habit: Habit, today: string) {
+  const last = known.get(habit)
+  if (last?.today === today) return last.marks
+  const marks = marksOf(habit, today)
+  known.set(habit, { today, marks })
+  return marks
+}
+
 /** Kept days in a row. Days of rest do not break it, and neither does today before it is over. */
 export function runOf(marks: Mark[]): number {
   const end = marks.indexOf('missed')
@@ -93,4 +104,22 @@ export function isHabit(h: Habit | null): boolean {
     h.plans.every((p) => p && Array.isArray(p.days) && p.days.length > 0 && p.days.every((d, i) => Number.isInteger(d) && d >= 0 && d < 7 && p.days.indexOf(d) === i)) &&
     rising(h.plans.map((p) => p.from))
   )
+}
+
+/**
+ * How often a habit was kept in a period, and the longest run it reached on a day in there, which can have begun before.
+ * As in `runOf`, days of rest do not count unless they were kept, and neither does today while it is open.
+ */
+export function keptIn(marks: Mark[], period: Period, today: string): { kept: number; missed: number; longest: number } {
+  const [first, last] = [dayNumber(today) - dayNumber(period.from), dayNumber(today) - dayNumber(period.until)]
+  let [kept, missed, longest, run] = [0, 0, 0, 0]
+  for (let ago = marks.length - 1; ago >= last; ago--) {
+    const mark = marks[ago]
+    if (mark === 'kept') run++
+    else if (mark === 'missed') run = 0
+    if (ago > first) continue
+    if (mark === 'kept') [kept, longest] = [kept + 1, Math.max(longest, run)]
+    else if (mark === 'missed') missed++
+  }
+  return { kept, missed, longest }
 }

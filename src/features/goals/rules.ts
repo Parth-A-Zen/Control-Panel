@@ -1,4 +1,5 @@
 import { dayNumber, isDay, isDone } from '../../core/dates.ts'
+import { within, type Period } from '../analytics/rules.ts'
 
 /** Dates are local days (YYYY-MM-DD). `done` is the day it was finished, or null. */
 export type Milestone = { id: string; title: string; done: string | null }
@@ -70,3 +71,6 @@ export function paceText({ state, gap }: Pace): string {
   const milestones = `${gap} ${gap === 1 ? 'milestone' : 'milestones'}`
   return { unplanned: 'No milestones yet', behind: `${milestones} behind`, on: 'On pace', ahead: `${milestones} ahead`, reached: 'Reached' }[state]
 }
+
+/** How many milestones of a goal were reached in a period. */
+export const reachedIn = (goal: Goal, period: Period) => goal.milestones.filter((m) => m.done && within(period, m.done)).length

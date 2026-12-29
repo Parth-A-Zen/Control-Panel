@@ -5,7 +5,7 @@ import { format, longDate } from '../../ui/format.ts'
 import { Icon } from '../../ui/icons.tsx'
 import { Moves } from '../../ui/moves.ts'
 import {
-  addHabit, changeHabit, daysOf, linksOf, marksOf, moveHabit, runOf, shareOf, toggleDay, toggleWeekday,
+  addHabit, changeHabit, daysOf, linksOf, marksNow, moveHabit, runOf, shareOf, toggleDay, toggleWeekday,
   type Habit, type Mark,
 } from './rules.ts'
 import './habits.css'
@@ -20,16 +20,6 @@ const SEVEN = [6, 5, 4, 3, 2, 1, 0]
 const WEEKS = 26
 /** Weeks too many for a phone. */
 const EARLY = 10
-
-/** Working out two years of 30 habits takes 14 ms, and most changes touch only one of them. */
-const known = new WeakMap<Habit, { today: string; marks: Mark[] }>()
-function marksNow(habit: Habit, today: string) {
-  const last = known.get(habit)
-  if (last?.today === today) return last.marks
-  const marks = marksOf(habit, today)
-  known.set(habit, { today, marks })
-  return marks
-}
 
 export function Habits({ habits, today, change: changeState }: { habits: Habit[]; today: string; change: (what: string, change: (state: State) => State) => void }) {
   /** The habit being edited. */

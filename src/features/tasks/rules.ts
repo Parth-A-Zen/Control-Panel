@@ -1,5 +1,6 @@
 import { isDay, isDone } from '../../core/dates.ts'
 import type { State } from '../../core/state.ts'
+import { spread, type Period } from '../analytics/rules.ts'
 
 /** The areas of the matrix: urgent and important, only important, only urgent, neither. */
 export const AREAS = ['now', 'plan', 'hand', 'let'] as const
@@ -236,3 +237,9 @@ export function toggled(task: Task, tasks: Task[]): string {
   return withInside('Finished', task.title, tasks.filter((t) => branch.has(t.id) && !t.done).length - 1)
 }
 export const deleted = (task: Task, tasks: Task[]) => withInside('Deleted', task.title, branchOf(tasks, task.id).size - 1)
+
+/** Tasks finished in each column of a period, and how many of those were finished after their day. One without a date is never late. */
+export function finishedIn(tasks: Task[], period: Period): { all: number[]; late: number[] } {
+  const done = tasks.filter((t) => t.done)
+  return { all: spread(period, done.map((t) => [t.done!, 1])), late: spread(period, done.filter((t) => t.day && t.done! > t.day).map((t) => [t.done!, 1])) }
+}

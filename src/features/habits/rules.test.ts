@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { addDays } from '../../core/dates.ts'
 import { initialState, parseState } from '../../core/state.ts'
-import { addHabit, daysOf, isHabit, linksOf, marksOf, moveHabit, runOf, shareOf, toggleDay, toggleWeekday, type Habit } from './rules.ts'
+import { keptIn, addHabit, daysOf, isHabit, linksOf, marksOf, moveHabit, runOf, shareOf, toggleDay, toggleWeekday, type Habit } from './rules.ts'
+import { periodOf } from '../analytics/rules.ts'
 
 const EVERY = [0, 1, 2, 3, 4, 5, 6]
 const WORK = [1, 2, 3, 4, 5]
@@ -104,4 +105,14 @@ test('data saved before habits existed loads with nothing lost; damaged habits a
     assert.throws(() => parseState(JSON.stringify({ ...old, habits: [bad] })))
   }
   assert.throws(() => parseState(JSON.stringify({ ...old, habits: null })))
+})
+
+test('how often a habit was kept in a period, and its longest run', () => {
+  const kept = (h: Habit, day: string, by: 'week' | 'month', today: string) => keptIn(marksOf(h, today), periodOf(day, by, today), today)
+  const h = habit('2026-12-01', [...span('2026-12-20', 10), '2026-12-31', '2027-01-01'])
+  assert.deepEqual(kept(h, '2026-12-29', 'week', '2027-01-20'), { kept: 4, missed: 3, longest: 10 }, 'a run comes in from before')
+  assert.deepEqual(kept(h, '2026-12-01', 'month', '2027-01-20'), { kept: 11, missed: 20, longest: 10 })
+  assert.deepEqual(kept(h, '2027-01-01', 'month', '2027-01-02'), { kept: 1, missed: 0, longest: 2 }, 'today still waits')
+  assert.deepEqual(kept(h, '2026-11-01', 'month', '2027-01-02'), { kept: 0, missed: 0, longest: 0 }, 'before it began')
+  assert.deepEqual(kept(habit('2026-12-01', ['2026-12-25', '2026-12-28'], WORK), '2026-12-28', 'week', '2026-12-29'), { kept: 1, missed: 0, longest: 2 }, 'rest does not end a run')
 })

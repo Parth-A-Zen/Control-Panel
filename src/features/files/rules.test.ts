@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { initialState, parseState, type State } from '../../core/state.ts'
-import { addItems, deleteItems, filesIn, kindOf, moveItems, pathOf, renameItem, sortItems, typeOf } from './rules.ts'
+import { byKind, addItems, deleteItems, filesIn, kindOf, moveItems, pathOf, renameItem, sortItems, typeOf } from './rules.ts'
 
 const day = '2026-12-29'
 const file = (id: string, folder = '', size = 5) => ({ id, name: `${id}.png`, type: 'image/png', size, day, folder })
@@ -85,4 +85,9 @@ test('a missing or looping folder brings its contents to the top', () => {
   load([folder('A', 'C'), folder('B', 'A'), folder('C', 'B')])
   load([folder('D', 'A'), folder('A', 'B'), folder('B', 'A')])
   load([{ ...folder('A'), folder: 7 }])
+})
+
+test('files by kind, the largest kind first', () => {
+  const f = (name: string, type: string, size: number) => ({ id: name, name, folder: '', day: '2026-12-29', type, size })
+  assert.deepEqual(byKind([f('a', 'application/pdf', 5), f('b', 'image/png', 4), f('c', 'image/jpeg', 3), f('d', '', 0)]), [{ kind: 'image', count: 2, size: 7 }, { kind: 'pdf', count: 1, size: 5 }, { kind: 'other', count: 1, size: 0 }])
 })

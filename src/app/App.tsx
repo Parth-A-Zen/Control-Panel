@@ -1,6 +1,7 @@
 import { useEffect, useInsertionEffect, useRef, useState } from 'react'
 import { dayKey } from '../core/dates.ts'
 import { BLANK, aboutState, parseState, stateText, takeOver, type State } from '../core/state.ts'
+import { Analytics } from '../features/analytics/Analytics.tsx'
 import { CalendarPage } from '../features/calendar/CalendarPage.tsx'
 import { Files } from '../features/files/Files.tsx'
 import { goBack } from '../features/files/rules.ts'
@@ -175,7 +176,7 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).matches('input:not([type=checkbox], [type=radio]), textarea')) return
-      const target = PAGES['1234567890'.indexOf(e.key)]
+      const target = PAGES.filter((p) => !p.keyless)['1234567890'.indexOf(e.key)]
       if (target) {
         ;(document.activeElement as HTMLElement | null)?.blur() // or a link clicked earlier would hold the side panel open
         go(target.path)
@@ -241,6 +242,7 @@ export function App() {
         {page.view && <CalendarPage view={page.view} state={state} now={now} change={change} openDay={(d) => { view.pick(d); go('/today') }} />}
         {page.name === 'Files' && <Files state={state} today={today} change={change} update={update} arrive={arrive} tell={setProblem} />}
         {page.name === 'Tools' && <Tools state={state} change={change} />}
+        {page.name === 'Analytics' && <Analytics state={state} today={today} />}
         {page.name === 'LMS' && <Lms />}
         {page.name === 'Tree' && <Tree leaves={state.leaves} growth={state.growth} origin={state.origin} />}
         {page.name === 'Today' && <Today {...view} now={now} time={time} setTime={setTime} titleInput={titleInput} change={change} />}

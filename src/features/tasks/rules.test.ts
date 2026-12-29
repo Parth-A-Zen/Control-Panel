@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { initialState, parseState, type State } from '../../core/state.ts'
 import {
-  addBook, addTask, branchOf, deleteBook, deleteTask, editTask, groupTasks, matrixOf, moveBook, moveTask, outline, renameBook, setArea, stepTask, tasksFor, toggleTask,
+  addBook, addTask, branchOf, deleteBook, deleteTask, editTask, finishedIn, groupTasks, matrixOf, moveBook, moveTask, outline, renameBook, setArea, stepTask, tasksFor, toggleTask,
 } from './rules.ts'
+import { periodOf } from '../analytics/rules.ts'
 
 const add = (id: string, day: string, time = '', state = initialState) => addTask(state, { id, title: ` ${id} `, day, time })
 
@@ -172,4 +173,10 @@ test('an area stays with a task that moves, and an unknown one becomes unsorted'
     const loaded = parseState(JSON.stringify({ ...s, tasks: s.tasks.map((t) => ({ ...t, area })) }))
     assert.deepEqual(loaded.tasks, nested().tasks)
   }
+})
+
+test('tasks finished in a period, and those after their day', () => {
+  const done = (day: string, done: string | null) => ({ id: day + done, title: 't', day, time: '', done, book: 'first', parent: null, folded: false, area: '' as const })
+  const all = [done('2026-12-28', '2026-12-28'), done('2026-12-27', '2026-12-29'), done('', '2026-12-29'), done('2027-01-09', '2027-01-03'), done('2026-12-01', null), done('2026-12-01', '2026-12-27'), done('', '2027-01-04')]
+  assert.deepEqual(finishedIn(all, periodOf('2027-01-01', 'week', '2027-02-01')), { all: [1, 2, 0, 0, 0, 0, 1], late: [0, 1, 0, 0, 0, 0, 0] })
 })

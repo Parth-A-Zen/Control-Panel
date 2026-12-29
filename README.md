@@ -1,6 +1,6 @@
 # Control Panel
 
-A personal management system. So far, in the browser: Home (direction and next step), Goals, Today, Tasks, Habits, Calendar (month, week and day), Files (real files in a folder on your computer), Tools (a whiteboard, notes and shortcuts to websites), LMS (courses, sample content for now) and the Tree.
+A personal management system. So far, in the browser: Home (direction and next step), Goals, Today, Tasks, Habits, Calendar (month, week and day), Files (real files in a folder on your computer), Tools (a whiteboard, notes and shortcuts to websites), Analytics (how it all goes, by week, month or year), LMS (courses, sample content for now) and the Tree.
 
 ```
 npm install
@@ -19,6 +19,8 @@ npm run build    # type check and production build
 - `features.ts`: the list of features that save something. `feature.ts` says what each can bring along
 
 To change something, start in its folder in `features/`. A new page also needs a line in `ui/nav.tsx` and in `app/App.tsx`, and if it saves something, a `feature.ts` in its folder and a line in `features.ts`. The saved data follows from that list.
+
+To add a section to Analytics, put an `insight.tsx` in the feature's folder, with its sums in `rules.ts`, and one line in `features/analytics/insights.ts`. The charts to draw with are in `features/analytics/shared.tsx`.
 
 ## Where data is kept
 

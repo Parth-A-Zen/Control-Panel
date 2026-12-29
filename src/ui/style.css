@@ -366,6 +366,7 @@ input[type='checkbox']:checked { background: var(--lamp); border-color: var(--la
   .side-foot .icon { width: 2.25rem; height: 2.25rem; stroke-width: 1.5; }
   .side a:hover { background: var(--band-idle); }
   .side { box-shadow: 0.375rem 0 0 var(--band-low); }
+  @media (max-height: 38rem) { .side nav:has(> :nth-child(10)) > a { min-height: 2.5rem; } }
   /* The mouse cannot be felt while pages change, so wait before believing that it left. */
   [data-change] .side { transition-delay: 1s; }
   .side [aria-current] { background: var(--metal) !important; color: var(--lit-ink); }
@@ -375,6 +376,7 @@ input[type='checkbox']:checked { background: var(--lamp); border-color: var(--la
 @media (max-width: 60rem) {
   .dock[data-open='true'] #dock-more { height: 6.125rem; }
   .dock nav { display: grid; grid-template-columns: repeat(6, 1fr); }
+  .dock nav:has(> :nth-child(13)) { grid-template-columns: repeat(7, 1fr); }
   .dock nav > * { width: auto; }
   .dock nav > [data-alert]::after { left: calc(50% + 0.375rem); }
 }

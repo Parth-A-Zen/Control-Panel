@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { addGoal, byNeed, pace, setTarget, toggleMilestone, type Goal } from './rules.ts'
+import { reachedIn, addGoal, byNeed, pace, setTarget, toggleMilestone, type Goal } from './rules.ts'
+import { periodOf } from '../analytics/rules.ts'
 
 const goal = (done: number, total: number, over: Partial<Goal> = {}): Goal => ({
   id: 'g', title: 'g', start: '2026-01-01', target: '2026-01-11',
@@ -42,4 +43,9 @@ test('milestones can be ticked and unticked', () => {
   const once = toggleMilestone(goal(0, 2), '1', '2026-01-03')
   assert.deepEqual(once.milestones.map((m) => m.done), [null, '2026-01-03'])
   assert.equal(toggleMilestone(once, '1', '2026-01-04').milestones[1].done, null)
+})
+
+test('milestones reached in a period', () => {
+  const milestones = ['2026-11-30', '2026-12-01', '2026-12-31', '2027-01-01', null].map((done, i) => ({ id: String(i), title: 'm', done }))
+  assert.equal(reachedIn({ id: 'g', title: 'g', start: '2026-01-01', target: '2027-06-01', milestones }, periodOf('2026-12-10', 'month', '2027-02-01')), 2)
 })

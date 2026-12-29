@@ -1,5 +1,6 @@
 import { dateOf, dayKey } from '../../core/dates.ts'
 import type { State } from '../../core/state.ts'
+import { spread, within, type Period } from '../analytics/rules.ts'
 import { tasksFor } from '../tasks/rules.ts'
 
 /** Within one local day (YYYY-MM-DD). Times are HH:MM, and `end` can be 24:00 for midnight. Both are '' when it lasts all day. */
@@ -83,4 +84,12 @@ export function layOut<T extends { start: string; end: string }>(items: T[], lea
     for (const other of group) other.of = ends.length
   }
   return placed
+}
+
+/** Hours in the calendar for each column of a period, and for each title, most first. What lasts all day has no hours, and is only counted. */
+export function timeIn(events: Event[], period: Period): { hours: number[]; titles: { title: string; hours: number }[]; allDay: number } {
+  const inside = events.filter((e) => within(period, e.day))
+  const timed = inside.filter((e) => e.start).map((e) => ({ ...e, hours: (toMinutes(e.end) - toMinutes(e.start)) / 60 }))
+  const titles = [...Map.groupBy(timed, (e) => e.title.trim().toLowerCase()).values()].map((same) => ({ title: same[0].title.trim(), hours: same.reduce((sum, e) => sum + e.hours, 0) }))
+  return { hours: spread(period, timed.map((e) => [e.day, e.hours])), titles: titles.sort((a, b) => b.hours - a.hours), allDay: inside.length - timed.length }
 }
