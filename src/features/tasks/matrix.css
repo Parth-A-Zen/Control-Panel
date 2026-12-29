@@ -1,6 +1,7 @@
 /* Loaded after tasks.css, whose rows it reuses. */
 .all-tasks[data-view='matrix'] { max-width: 84rem; }
 .all-tasks[data-view='matrix'] .add { width: 100%; max-width: calc(48rem - 2 * var(--gap)); } /* as wide as in the lists */
+@media (max-width: 40rem) { .all-tasks .add { flex-wrap: nowrap; } .all-tasks .add button { flex-shrink: 0; } }
 
 /* All and Matrix are ways of looking, and stand a little apart from the books. */
 .all-tasks .books > .to-matrix { display: flex; align-items: center; gap: 0.625rem; margin-right: 0.75rem; }

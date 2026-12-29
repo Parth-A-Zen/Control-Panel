@@ -22,9 +22,9 @@ const FILLS = '.day-panel ul'
 /** An area of the matrix with all its tasks shown. */
 const LONG = '.rows[data-long="true"]'
 /** This cuts off only what does not fit. When all of it does, nothing on its way is cut off. */
-const FITS = '.book-list'
+const FITS = '.book-list, .new-fields'
 /** These cut off what is in them, also what is on its way out. */
-const SCROLLERS = `.timeline, .day-panel ul, .files-pane, .book-list, ${LONG}`
+const SCROLLERS = `.timeline, .day-panel ul, .files-pane, .book-list, .new-fields, ${LONG}`
 /** What does not go along when the thing it is on turns up elsewhere. */
 const PARTS = '.panel, .sort-now'
 const MOVE = { duration: 500, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }

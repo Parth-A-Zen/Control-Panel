@@ -1,14 +1,19 @@
-import { useRef, useState, type FormEvent, type RefObject } from 'react'
-import { addDays } from '../../core/dates.ts'
+import { useRef, useState } from 'react'
+import { addDays, dayKey } from '../../core/dates.ts'
 import type { State } from '../../core/state.ts'
 import { Panel } from '../../ui/Panel.tsx'
-import { format } from '../../ui/format.ts'
+import { clock, format } from '../../ui/format.ts'
 import { Icon } from '../../ui/icons.tsx'
-import type { Task } from './rules.ts'
+import { Moves } from '../../ui/moves.ts'
+import { askForNotices, noNotices } from './notify.ts'
+import { REMINDERS, areaOf, isImportant, isUrgent, remindAt, type Area, type Remind, type Task } from './rules.ts'
 
 /** What the lists and the matrix are both made of. */
 export const DAY = 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'
 export const GRIP = 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01'
+export const STAR = 'M12 4l2.500 5.100 5.500.8-4 3.900 1 5.600-5-2.700-5 2.700 1-5.600-4-3.900 5.500-.8z'
+export const BOLT = 'M13.500 3L5.500 13.500H11L10 21l8.500-11H13z'
+export const BELL = 'M6 16.500V11a6 6 0 0112 0v5.500l1.500 1.500h-15zM10.500 21h3'
 
 export const bookName = (state: State, task: Task) => state.books.find((b) => b.id === task.book)!.name
 
@@ -17,43 +22,6 @@ export function dayText(day: string, today: string) {
   if (day === addDays(today, 1)) return 'Tomorrow'
   const far = day > addDays(today, 300) || day < addDays(today, -300)
   return format(day, { weekday: 'short', day: 'numeric', month: 'short', ...(far && { year: 'numeric' }) })
-}
-
-/** The field at the top. In All, `today` is given and a task has to have a day, or it would not be seen there. */
-export function AddTask({ today, titleInput, add, leave }: {
-  today: string | null
-  titleInput: RefObject<HTMLInputElement | null>
-  add: (task: Pick<Task, 'title' | 'day' | 'time'>) => void
-  leave: () => void
-}) {
-  const [title, setTitle] = useState('')
-  const [chosen, setChosen] = useState<string | null>(null) // null follows today, also past midnight
-  const [time, setTime] = useState('')
-  const day = chosen ?? today ?? ''
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    if (!title.trim()) return
-    add({ title, day, time })
-    setTitle('')
-    setChosen(null)
-    setTime('')
-    titleInput.current?.focus()
-  }
-
-  return (
-    <form className="add" data-name={`add ${!!today}`} onSubmit={submit} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && leave()}>
-      <input ref={titleInput} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} required placeholder="What needs doing?" aria-label="New task" />
-      {today && (
-        <>
-          {/* min also refuses a half-typed year, which could not be read back once saved. */}
-          <input type="date" value={day} onChange={(e) => setChosen(e.target.value)} min={today} max="9999-12-31" required aria-label="Day" />
-          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Time, optional" />
-        </>
-      )}
-      <button>Add task</button>
-    </form>
-  )
 }
 
 export type TitleProps = {
@@ -94,27 +62,88 @@ export function TitleField({ id, title, save, cancel, next, nest }: TitleProps &
 }
 const oneLine = (text: string) => text.replace(/\s+/g, ' ')
 
-export function DayPanel({ task, today, close, save, pick }: { task: Task; today: string; close: () => void; save: (day: string, time: string) => void; pick: (day: string) => void }) {
-  const day = useRef<HTMLInputElement>(null)
-  const time = useRef<HTMLInputElement>(null)
+/** One of a few, or of many. The browser draws the list, in our colours where it can. */
+export function Choice<T extends string | number>({ icon, label, value, options, set }: { icon: string; label: string; value: T; options: (readonly [T, string])[]; set: (value: T) => void }) {
+  return (
+    <label className="choose">
+      <Icon path={icon} />
+      <select
+        aria-label={label}
+        value={value}
+        onChange={(e) => set(options.find(([o]) => String(o) === e.target.value)![0])}
+        // A letter or a number looks for an option, and Escape closes the list first.
+        onKeyDown={(e) => (e.key !== 'Escape' || e.target instanceof HTMLOptionElement) && e.stopPropagation()}
+      >
+        {options.map(([o, name]) => <option key={o} value={o}>{name}</option>)}
+      </select>
+    </label>
+  )
+}
+
+/** Two switches, for the area of a task. */
+export function Switches({ area, set }: { area: Area; set: (area: Area) => void }) {
+  const [important, urgent] = [isImportant(area), isUrgent(area)]
+  return (
+    <div className="switches">
+      <button type="button" role="switch" aria-checked={important} onClick={() => set(areaOf(!important, urgent))}><Icon path={STAR} />Important</button>
+      <button type="button" role="switch" aria-checked={urgent} onClick={() => set(areaOf(important, !urgent))}><Icon path={BOLT} />Urgent</button>
+    </div>
+  )
+}
+
+export const REMIND_NAMES: Record<Remind, string> = { 0: 'At the time', 10: '10 minutes before', 60: '1 hour before', 1440: '1 day before' }
+
+type When = Pick<Task, 'day' | 'time' | 'remind'>
+/** Choosing one without a day means today. */
+export function ReminderField({ when, today, set }: { when: When; today: string; set: (when: When) => void }) {
+  const [, look] = useState(0)
+  const { day, remind } = when
+  const at = new Date(remindAt(when))
+  return (
+    <>
+      <Choice
+        icon={BELL}
+        label="Reminder"
+        value={remind ?? ''}
+        options={[['', 'No reminder'], ...REMINDERS.map((r) => [r, REMIND_NAMES[r]] as const)]}
+        set={(r) => {
+          if (r !== '') askForNotices(() => look((n) => n + 1))
+          set({ ...when, day: day || (r === '' ? '' : today), remind: r === '' ? undefined : r })
+        }}
+      />
+      {remind !== undefined && day && (
+        <p className="remind-note" data-glide>
+          {+at > Date.now() ? `${dayText(dayKey(at), today)}, ${clock(at)}, if the app is open.` : 'Already past, so it shows at once.'}{noNotices() && ' Notifications are off.'}
+        </p>
+      )}
+    </>
+  )
+}
+
+export function DayPanel({ task, today, close, save, pick }: { task: Task; today: string; close: () => void; save: (when: When) => void; pick: (day: string) => void }) {
+  const [when, setWhen] = useState<When>({ day: task.day, time: task.time, remind: task.remind })
+  const fields = useRef<HTMLDivElement>(null)
   const done = (to?: string) => {
-    if (to === undefined && !(day.current!.validity.valid && time.current!.validity.valid)) return close()
+    if (to === undefined && [...fields.current!.querySelectorAll('input')].some((i) => !i.validity.valid)) return close()
     // A time on its own means today.
-    save(to ?? (day.current!.value || (time.current!.value && today)), time.current!.value)
+    const day = to ?? (when.day || (when.time && today))
+    if (day !== task.day || when.time !== task.time || when.remind !== task.remind) save({ ...when, day })
     close()
   }
   const tomorrow = addDays(today, 1)
   return (
     <Panel label={`Day for ${task.title}`} close={close} leave={done}>
-      <button aria-pressed={task.day === today} onClick={() => done(today)}>Today</button>
-      <button aria-pressed={task.day === tomorrow} onClick={() => done(tomorrow)}>Tomorrow</button>
-      <button aria-pressed={!task.day} onClick={() => done('')}>No date</button>
-      <div className="panel-fields" onKeyDown={(e) => e.key === 'Enter' && done()}>
+      <Moves when={when.remind} />
+      <button aria-pressed={when.day === today} onClick={() => done(today)}>Today</button>
+      <button aria-pressed={when.day === tomorrow} onClick={() => done(tomorrow)}>Tomorrow</button>
+      <button aria-pressed={!when.day} onClick={() => done('')}>No date</button>
+      <div ref={fields} className="panel-fields" onKeyDown={(e) => e.key === 'Enter' && done()}>
         {/* min refuses a half-typed year, which could not be read back once saved. */}
-        <input ref={day} type="date" defaultValue={task.day} min="2000-01-01" max="9999-12-31" aria-label="Day" />
-        <input ref={time} type="time" defaultValue={task.time} aria-label="Time, optional" />
+        <input type="date" value={when.day} onChange={(e) => setWhen({ ...when, day: e.target.value })} min="2000-01-01" max="9999-12-31" aria-label="Day" />
+        <input type="time" value={when.time} onChange={(e) => setWhen({ ...when, time: e.target.value })} aria-label="Time, optional" />
       </div>
-      {task.day && <button onClick={() => pick(task.day)}><Icon path={DAY} />See this day</button>}
+      <ReminderField when={when} today={today} set={setWhen} />
+      {task.day && <button data-glide onClick={() => pick(task.day)}><Icon path={DAY} />See this day</button>}
     </Panel>
   )
 }

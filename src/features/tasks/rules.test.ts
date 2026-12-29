@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { initialState, parseState, type State } from '../../core/state.ts'
 import {
-  addBook, addTask, branchOf, deleteBook, deleteTask, editTask, finishedIn, groupTasks, matrixOf, moveBook, moveTask, outline, renameBook, setArea, stepTask, tasksFor, toggleTask,
+  LATER, addBook, addTask, areaOf, branchOf, deleteBook, deleteTask, dueTasks, editTask, finishedIn, groupTasks, matrixOf, moveBook, moveTask, isImportant, isUrgent, outline, remindAt, renameBook, setArea, stepTask, tasksFor, toggleTask,
 } from './rules.ts'
 import { periodOf } from '../analytics/rules.ts'
 
@@ -179,4 +179,62 @@ test('tasks finished in a period, and those after their day', () => {
   const done = (day: string, done: string | null) => ({ id: day + done, title: 't', day, time: '', done, book: 'first', parent: null, folded: false, area: '' as const })
   const all = [done('2026-12-28', '2026-12-28'), done('2026-12-27', '2026-12-29'), done('', '2026-12-29'), done('2027-01-09', '2027-01-03'), done('2026-12-01', null), done('2026-12-01', '2026-12-27'), done('', '2027-01-04')]
   assert.deepEqual(finishedIn(all, periodOf('2027-01-01', 'week', '2027-02-01')), { all: [1, 2, 0, 0, 0, 0, 1], late: [0, 1, 0, 0, 0, 0, 0] })
+})
+
+test('importance and urgency make up the area', () => {
+  assert.deepEqual([areaOf(true, true), areaOf(true, false), areaOf(false, true), areaOf(false, false)], ['now', 'plan', 'hand', ''])
+  for (const area of ['now', 'plan', 'hand', ''] as const) assert.equal(areaOf(isImportant(area), isUrgent(area)), area)
+  assert.deepEqual([isImportant('let'), isUrgent('let')], [false, false])
+})
+
+/** One task on 2026-12-28. */
+const reminded = (remind: 0 | 10 | 60 | 1440, time = '14:00', day = '2026-12-28') => addTask(initialState, { id: 'a', title: 'a', day, time, remind })
+const at = (text: string) => +new Date(text)
+
+test('a reminder comes its minutes before the task, which counts from 9:00 without a time', () => {
+  const when = (...a: Parameters<typeof reminded>) => remindAt(reminded(...a).tasks[0])
+  assert.equal(when(0), at('2026-12-28T14:00'))
+  assert.equal(when(10), at('2026-12-28T13:50'))
+  assert.equal(when(60, '00:30'), at('2026-12-27T23:30'))
+  assert.equal(when(1440), at('2026-12-27T14:00'))
+  assert.equal(when(0, ''), at('2026-12-28T09:00'))
+  // Wherever this runs, a day before is at the same time on the clock, also when that changes.
+  for (let i = 0; i < 366; i++) {
+    const day = new Date(2027, 0, 1 + i, 12)
+    const text = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
+    assert.equal(when(1440, '14:00', text), +new Date(2027, 0, i, 14))
+  }
+})
+
+test('due from its moment on, until it is put off, dismissed, finished or deleted', () => {
+  const s = reminded(10)
+  const due = (state: State, now: number) => dueTasks(state.tasks, now).map((t) => t.id).join('')
+  const now = at('2026-12-28T13:50')
+  assert.deepEqual([due(s, now - 1), due(s, now), due(s, at('2027-03-01T00:00'))], ['', 'a', 'a'])
+  const later = editTask(s, 'a', { again: now + LATER })
+  assert.deepEqual([due(later, now), due(later, now + LATER - 1), due(later, now + LATER)], ['', '', 'a'])
+  assert.deepEqual(parseState(JSON.stringify(later)), later)
+  assert.equal(due(editTask(s, 'a', { again: now + 100 * LATER }), now), 'a', 'the clock was set back')
+  assert.equal(due(editTask(s, 'a', { remind: undefined }), now), '')
+  assert.equal(due(toggleTask(s, 'a', '2026-12-28'), now), '')
+  assert.equal(due(deleteTask(s, 'a'), now), '')
+  const two = addTask(s, { id: 'b', title: 'b', day: '2026-12-27', time: '', remind: 0 })
+  assert.equal(due(two, now), 'ba')
+})
+
+test('a reminder goes along to another day, and goes with the day', () => {
+  const later = editTask(reminded(10), 'a', { again: 5 })
+  const moved = editTask(later, 'a', { day: '2026-12-30' }).tasks[0]
+  assert.deepEqual([moved.remind, 'again' in moved], [10, false])
+  assert.equal(editTask(later, 'a', { title: 'b' }).tasks[0].again, 5)
+  for (const t of [editTask(later, 'a', { day: '' }).tasks[0], toggleTask(later, 'a', '2026-12-28').tasks[0], editTask(later, 'a', { remind: undefined }).tasks[0]]) assert.ok(!('remind' in t) && !('again' in t))
+})
+
+test('a wrong reminder is dropped, and a task without one is saved as before', () => {
+  const s = reminded(10)
+  const load = (edit: object) => parseState(JSON.stringify({ ...s, tasks: [{ ...s.tasks[0], ...edit }] })).tasks[0]
+  for (const remind of [5, -10, '10', null, true, {}]) assert.ok(!('remind' in load({ remind, again: 5 })) && !('again' in load({ remind, again: 5 })))
+  assert.ok(!('remind' in load({ day: '', time: '' })))
+  assert.deepEqual([load({ again: 'x' }).remind, 'again' in load({ again: 'x' })], [10, false])
+  assert.deepEqual(Object.keys(addTask(initialState, { id: 'a', title: 'a', day: '', time: '', remind: undefined }).tasks[0]), ['book', 'parent', 'folded', 'done', 'area', 'id', 'title', 'day', 'time'])
 })

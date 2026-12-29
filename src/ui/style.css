@@ -86,7 +86,8 @@ button:disabled { opacity: 0.35; cursor: default; }
 :focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
 .problem + .band { margin-top: var(--gap); }
 .empty { color: var(--muted); max-width: 45ch; }
-[data-fading] body :not(label:has([name='Theme'], [name='Glow'])) { transition: none; }
+/* Not with :has(), which made the browser work out the style of the whole page again at every letter typed. */
+[data-fading] body :not(label[data-choice='Theme'], label[data-choice='Glow']) { transition: none; }
 
 /* Things come, go and move by moves.ts. --from is how far off something starts, and a word cannot move unless it is a block. */
 @property --from { syntax: '*'; inherits: false; }

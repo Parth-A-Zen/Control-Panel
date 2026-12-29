@@ -153,7 +153,7 @@ function Choice<T extends string>({ name, options, value, onPick, compass, child
       <legend>{name}</legend>
       <div className="choice" data-compass={compass}>
         {options.map((o) => (
-          <label key={o}>
+          <label key={o} data-choice={name}>
             <input type="radio" name={name} checked={o === value} onChange={() => onPick(o)} />
             <span aria-hidden="true">{children(o)}</span>
             {o[0].toUpperCase() + o.slice(1).replace('-', ' ')}

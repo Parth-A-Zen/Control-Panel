@@ -12,6 +12,7 @@ import { Habits } from '../features/habits/Habits.tsx'
 import { Home } from '../features/home/Home.tsx'
 import { Lms } from '../features/lms/Lms.tsx'
 import { Settings } from '../features/settings/Settings.tsx'
+import { Reminders } from '../features/tasks/Reminders.tsx'
 import { AllTasks } from '../features/tasks/Tasks.tsx'
 import { tasksFor } from '../features/tasks/rules.ts'
 import { Today } from '../features/today/Today.tsx'
@@ -68,7 +69,9 @@ export function App() {
   const [time, setTime] = useState('')
   const [dockOpen, setDockOpen] = useState(false)
   const adding = useRef(false)
+  /** The field on Today, if that is on screen. */
   const titleInput = useRef<HTMLInputElement>(null)
+  const newTask = useRef<() => void>(null)
   const arrived = useRef(false)
   const fading = useRef(0)
   const now = useNow()
@@ -164,13 +167,16 @@ export function App() {
   }, [page.path])
 
   const quickAdd = () => {
-    setPicked(null)
-    if (['/today', '/tasks'].includes(location.pathname)) return titleInput.current?.focus()
+    if (location.pathname === '/today' && titleInput.current) {
+      setPicked(null)
+      return titleInput.current.focus()
+    }
+    if (location.pathname === '/tasks') return newTask.current?.()
     adding.current = true
-    go('/today')
+    go('/tasks')
   }
   useEffect(() => {
-    if (adding.current) titleInput.current?.focus()
+    if (adding.current) newTask.current?.()
     adding.current = false
   }, [page])
 
@@ -239,7 +245,7 @@ export function App() {
         {page.name === 'Home' && <Home widgets={WIDGETS} app={{ state, day, today, change, update, openDay: (d) => { view.pick(d); go('/today') }, addTask: quickAdd }} />}
         {page.name === 'Goals' && <Goals goals={state.goals} today={today} change={change} update={(edit) => update((s) => ({ ...s, goals: edit(s.goals) }))} />}
 
-        {page.name === 'Tasks' && <AllTasks state={state} today={today} update={update} change={change} look={store} pick={(d) => { view.pick(d); go('/today') }} titleInput={titleInput} />}
+        {page.name === 'Tasks' && <AllTasks state={state} today={today} update={update} change={change} look={store} pick={(d) => { view.pick(d); go('/today') }} newTask={newTask} />}
         {page.name === 'Habits' && <Habits habits={state.habits} today={today} change={change} />}
         {page.name === 'Finance' && <Finance finance={state.finance} today={today} change={change} />}
         {page.view && <CalendarPage view={page.view} state={state} now={now} change={change} openDay={(d) => { view.pick(d); go('/today') }} />}
@@ -275,6 +281,7 @@ export function App() {
         )}
       </div>
 
+      <Reminders state={state} now={now} today={today} update={update} change={change} />
       <Ask />
       <Side page={around.page} behind={around.behind} />
       <Dock

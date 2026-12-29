@@ -1,12 +1,12 @@
 // Put away for now: nothing shows this or loads its styles. It was at /tasks#matrix.
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from 'react'
 import type { State } from '../../core/state.ts'
 import { Panel } from '../../ui/Panel.tsx'
 import { follow } from '../../ui/followPointer.ts'
 import { clockAt } from '../../ui/format.ts'
 import { Icon, DOWN, MORE, PLUS } from '../../ui/icons.tsx'
 import { Moves } from '../../ui/moves.ts'
-import { AddTask, DAY, DayPanel, GRIP, TitleField, bookName, dayText } from './TaskParts.tsx'
+import { DAY, DayPanel, GRIP, TitleField, bookName, dayText } from './TaskParts.tsx'
 import { AREAS, addTask, branchOf, deleteTask, editTask, matrixOf, moveTask, setArea, toggleTask, deleted, toggled, type Area, type Task } from './rules.ts'
 import './tasks.css'
 import './matrix.css'
@@ -109,10 +109,18 @@ export function Matrix({ state, today, update, change, pick, open, titleInput }:
     return () => removeEventListener('keydown', onKey)
   }, [])
 
-  const add = (title: string, area: Area, day = '', time = '') => {
+  const add = (title: string, area: Area) => {
     const id = crypto.randomUUID()
-    update((s) => addTask(s, { id, title, day, time, area }))
+    update((s) => addTask(s, { id, title, day: '', time: '', area }))
     keep(id)
+  }
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    const input = titleInput.current!
+    if (!input.value.trim()) return
+    add(input.value, '')
+    input.value = ''
+    input.focus()
   }
   /** Takes a task away, and gives the focus to the one that comes up in its place. */
   const away = (task: Task, what: string, edit: Edit) => {
@@ -180,7 +188,7 @@ export function Matrix({ state, today, update, change, pick, open, titleInput }:
             task={t}
             today={today}
             close={() => setPanel(null)}
-            save={(day, time) => (day !== t.day || time !== t.time) && update((s) => editTask(s, t.id, { day, time }))}
+            save={(when) => update((s) => editTask(s, t.id, when))}
             pick={pick}
           />
         )}
@@ -265,7 +273,10 @@ export function Matrix({ state, today, update, change, pick, open, titleInput }:
   return (
     <>
       <Moves when={drag ? 'held' : {}} />
-      <AddTask key="matrix" today={null} titleInput={titleInput} add={({ title, day, time }) => add(title, '', day, time)} leave={() => {}} />
+      <form className="add" onSubmit={submit}>
+        <input ref={titleInput} maxLength={200} required placeholder="What needs doing?" aria-label="New task" />
+        <button>Add task</button>
+      </form>
       <div className="matrix" data-sorting={areas[''].length > 0}>
         {areas[''].length > 0 && area('')}
         <div className="areas">

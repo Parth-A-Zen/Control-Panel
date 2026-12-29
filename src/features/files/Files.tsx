@@ -553,7 +553,7 @@ function Tree({ folders, open, path }: { folders: Folder[]; open: string; path: 
         return (
           <li key={f.id} data-glide>
             <div>
-              {inside.has(f.id) && <button className="quiet" aria-label={`Folders in ${f.name}`} aria-expanded={on} onClick={() => setUnfolded(toggled(unfolded, f.id))}><Icon path={DOWN} /></button>}
+              {inside.has(f.id) && <button className="quiet" data-here={f.id === open} aria-label={`Folders in ${f.name}`} aria-expanded={on} onClick={() => setUnfolded(toggled(unfolded, f.id))}><Icon path={DOWN} /></button>}
               <PageLink href={hrefOf(f.id)} data-into={f.id} title={f.name} aria-current={f.id === open ? 'location' : undefined}><Icon path={FOLDER} /><span>{f.name}</span></PageLink>
             </div>
             {on && inside.has(f.id) && level(f.id)}

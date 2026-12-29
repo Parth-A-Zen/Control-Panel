@@ -5,8 +5,9 @@ import { follow } from '../../ui/followPointer.ts'
 import { clockAt } from '../../ui/format.ts'
 import { Icon, DOWN, MORE, PLUS } from '../../ui/icons.tsx'
 import { Moves, calm } from '../../ui/moves.ts'
-import { AddTask, DAY, DayPanel, GRIP, TitleField, bookName, dayText, type TitleProps } from './TaskParts.tsx'
-import { addBook, addTask, after, branchOf, deleteBook, deleteTask, editTask, groupTasks, moveBook, moveTask, outline, placeTask, renameBook, stepTask, toggleTask, deleted, toggled, type Place, type Row, type Task } from './rules.ts'
+import { NewTask } from './NewTask.tsx'
+import { BELL, BOLT, DAY, DayPanel, GRIP, REMIND_NAMES, STAR, Switches, TitleField, bookName, dayText, type TitleProps } from './TaskParts.tsx'
+import { addBook, addTask, after, branchOf, deleteBook, deleteTask, editTask, groupTasks, isImportant, isUrgent, moveBook, moveTask, outline, placeTask, renameBook, setArea, stepTask, toggleTask, deleted, toggled, type Place, type Row, type Task } from './rules.ts'
 import './tasks.css'
 
 type Edit = (state: State) => State
@@ -19,7 +20,8 @@ type Props = {
   /** Like update, for what is only a way of looking, such as folding. Keeps the undo that is on offer. */
   look: (change: Edit) => void
   pick: (day: string) => void
-  titleInput: RefObject<HTMLInputElement | null>
+  /** Opens the form for a new task. */
+  newTask: RefObject<(() => void) | null>
 }
 type Shown = Extract<Row, { task: Task }>
 type Step = 'up' | 'down' | 'in' | 'out'
@@ -40,7 +42,7 @@ const watchNarrow = (tell: () => void) => {
 }
 
 /** Every task, in books. All gathers the ones with a date; a book shows its tasks inside one another. */
-export function AllTasks({ state, today, update, change, look, pick, titleInput }: Props) {
+export function AllTasks({ state, today, update, change, look, pick, newTask }: Props) {
   const narrow = useSyncExternalStore(watchNarrow, () => NARROW.matches)
   const book = state.books.find((b) => b.id === state.openBook)
   const [editing, setEditing] = useState<string | null>(null)
@@ -59,11 +61,11 @@ export function AllTasks({ state, today, update, change, look, pick, titleInput 
   const held = useRef('')
   /** Tasks typed one after another at the top stay in that order. */
   const lastAdded = useRef<string | null>(null)
-  /** What gets the focus once the page has changed: a task, or '' for the field at the top. */
+  /** What gets the focus once the page has changed: a task, or '' for a new one above the books. */
   const focusNext = useRef<string | null>(null)
   useLayoutEffect(() => {
     if (focusNext.current === null) return
-    const target = focusNext.current ? document.getElementById(`task-${focusNext.current}`) : titleInput.current
+    const target = focusNext.current ? document.getElementById(`task-${focusNext.current}`) : document.getElementById('new-title') ?? document.getElementById('new-task')
     focusNext.current = null
     target?.focus()
   })
@@ -200,6 +202,7 @@ export function AllTasks({ state, today, update, change, look, pick, titleInput 
   const row = ({ task: t, depth, inside, finished }: Shown) => {
     const isDraft = draft?.id === t.id
     const day = t.day && (book || t.day !== today) && dayText(t.day, today)
+    const marks = [isImportant(t.area) && ['Important', STAR], isUrgent(t.area) && ['Urgent', BOLT], t.remind !== undefined && [`Reminder, ${REMIND_NAMES[t.remind].toLowerCase()}`, BELL]].filter((m) => !!m)
     const panelOf = (kind: 'day' | 'more') => ({
       'aria-expanded': panel?.id === t.id && panel.kind === kind,
       onClick: () => setPanel(panel?.id === t.id && panel.kind === kind ? null : { id: t.id, kind }),
@@ -231,6 +234,7 @@ export function AllTasks({ state, today, update, change, look, pick, titleInput 
         )}
         {!isDraft && (
           <span className="row-end">
+            {marks.length > 0 && <span className="row-marks">{marks.map(([name, icon]) => <i key={name} data-glide role="img" aria-label={name} title={name}><Icon path={icon} /></i>)}</span>}
             {inside > 0 && <i className="ring" data-glide role="img" aria-label={`${finished} of ${inside} inside done`} style={{ '--part': finished / inside } as React.CSSProperties} />}
             {!book && state.books.length > 1 && <button className="quiet in-book" aria-label={`Open ${bookName(state, t)}`} onClick={() => open(t.book)}>{bookName(state, t)}</button>}
             {t.time && <span key={t.time} className="when" data-glide>{clockAt(t.time)}</span>}
@@ -244,12 +248,13 @@ export function AllTasks({ state, today, update, change, look, pick, titleInput 
             task={t}
             today={today}
             close={() => setPanel(null)}
-            save={(day, time) => (day !== t.day || time !== t.time) && apply((s) => editTask(s, t.id, { day, time }))}
+            save={(when) => update((s) => editTask(s, t.id, when))}
             pick={pick}
           />
         )}
         {panel?.id === t.id && panel.kind === 'more' && (
           <Panel key="more" label={`More for ${t.title}`} close={() => setPanel(null)}>
+            <Switches area={t.area} set={(area) => update((s) => setArea(s, t.id, area))} />
             {book && (
               <>
                 <button onClick={() => {
@@ -298,24 +303,31 @@ export function AllTasks({ state, today, update, change, look, pick, titleInput 
       {/* While a task is held, all that moves follows the pointer. */}
       <Moves when={drag ? 'held' : {}} />
       <h1>Tasks</h1>
-      <Books state={state} narrow={narrow} open={open} update={update} change={change} focusTop={() => (focusNext.current = '')} over={drag?.drop && 'book' in drag.drop ? drag.drop.book : null} dragging={!!drag} />
+      <div className="task-side plate" data-narrow={narrow}>
+        <div className="side-body">
+          <NewTask
+            ref={newTask}
+            books={state.books}
+            openBook={state.openBook}
+            today={today}
+            narrow={narrow}
+            add={(task) => {
+              const id = crypto.randomUUID()
+              const above = lastAdded.current
+              update((s) => {
+                const beside = s.tasks.filter((t) => t.book === task.book && !t.parent)
+                const last = beside.find((t) => t.id === above)
+                return addTask(s, { ...task, id }, (last ? after(s.tasks, last) : beside[0]?.id) ?? null)
+              })
+              lastAdded.current = id
+              return id
+            }}
+            leave={() => (lastAdded.current = null)}
+          />
+          <Books state={state} narrow={narrow} open={open} update={update} change={change} focusTop={() => (focusNext.current = '')} over={drag?.drop && 'book' in drag.drop ? drag.drop.book : null} dragging={!!drag} />
+        </div>
+      </div>
       <div className="task-list">
-        <AddTask
-          key={book?.id ?? ''}
-          today={book ? null : today}
-          titleInput={titleInput}
-          add={(task) => {
-            const id = crypto.randomUUID()
-            update((s) => {
-              const last = s.tasks.find((t) => t.id === lastAdded.current && t.book === book?.id && !t.parent)
-              const first = s.tasks.find((t) => t.book === book?.id && !t.parent)
-              return addTask(s, { ...task, id, book: book?.id ?? s.books[0].id }, (last ? after(s.tasks, last) : first?.id) ?? null)
-            })
-            lastAdded.current = id
-          }}
-          leave={() => (lastAdded.current = null)}
-        />
-
         {book ? rows.length > 0 && (
           <section className="plate" aria-label={book.name}>
             <ul key={book.id} ref={list} className="rows" data-order={state.books.indexOf(book)}>
@@ -384,7 +396,7 @@ function Books({ state, narrow, open, update, change, focusTop, over, dragging }
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return
           if (e.key === 'Enter') {
-            e.preventDefault() // or it would also press Add task, which gets the focus
+            e.preventDefault() // or it would also press New task, which gets the focus
             save(e.currentTarget.value, true)
           }
           if (e.key === 'Escape') save('', true)
@@ -437,7 +449,7 @@ function Books({ state, narrow, open, update, change, focusTop, over, dragging }
   const left = new Map<string, number>()
   for (const t of state.tasks) if (!t.done) left.set(t.book, (left.get(t.book) ?? 0) + 1)
   return (
-    <nav key={`${narrow}`} className="books plate" data-narrow={narrow} aria-label="Books" data-dragging={dragging}>
+    <nav key={`${narrow}`} className="books" data-glide data-narrow={narrow} aria-label="Books" data-dragging={dragging}>
       <Moves when={dragging ? 'held' : {}} />
       <ul ref={list} className="book-list">
         <li><span className="book" data-on={!state.openBook}><button aria-pressed={!state.openBook} onClick={() => open('')}>All</button></span></li>

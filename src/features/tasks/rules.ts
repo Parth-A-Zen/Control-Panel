@@ -1,4 +1,4 @@
-import { isDay, isDone } from '../../core/dates.ts'
+import { addDays, dateOf, isDay, isDone } from '../../core/dates.ts'
 import type { State } from '../../core/state.ts'
 import { spread, type Period } from '../analytics/rules.ts'
 
@@ -7,11 +7,19 @@ export const AREAS = ['now', 'plan', 'hand', 'let'] as const
 
 /** Always chosen, never worked out. '' is not placed yet. */
 export type Area = (typeof AREAS)[number] | ''
+export const isImportant = (area: Area) => area === 'now' || area === 'plan'
+export const isUrgent = (area: Area) => area === 'now' || area === 'hand'
+export const areaOf = (important: boolean, urgent: boolean): Area => (important ? (urgent ? 'now' : 'plan') : urgent ? 'hand' : '')
+
+/** How many minutes before a task its reminder can be. */
+export const REMINDERS = [0, 10, 60, 1440] as const
+export type Remind = (typeof REMINDERS)[number]
 /**
  * `day` and `done` are local dates (YYYY-MM-DD); `day` is '' for no date. `time` is HH:MM, or '' for any time.
  * `parent` is the task this one is inside, always in the same book. Tasks side by side keep the order of the array.
+ * `remind` is absent without a reminder, and needs a day. `again` is the moment, in ms, a reminder that was put off comes back.
  */
-export type Task = { id: string; title: string; day: string; time: string; done: string | null; book: string; parent: string | null; folded: boolean; area: Area }
+export type Task = { id: string; title: string; day: string; time: string; done: string | null; book: string; parent: string | null; folded: boolean; area: Area; remind?: Remind; again?: number }
 export type Book = { id: string; name: string }
 export type TasksData = {
   tasks: Task[]
@@ -75,7 +83,7 @@ function insert(tasks: Task[], task: Task, before: string | null): Task[] {
 
 /** Adds a task as it is, even without a title. */
 export function placeTask(state: State, task: NewTask, before: string | null = null): State {
-  const whole = { book: state.books[0].id, parent: null, folded: false, done: null, area: '' as const, ...task }
+  const whole = sound({ book: state.books[0].id, parent: null, folded: false, done: null, area: '', ...task })
   return { ...state, tasks: insert(reopen(state.tasks, whole.parent), whole, before) }
 }
 
@@ -88,7 +96,17 @@ export function addTask(state: State, task: NewTask, before: string | null = nul
 export function toggleTask(state: State, id: string, today: string): State {
   if (state.tasks.find((t) => t.id === id)?.done) return { ...state, tasks: reopen(state.tasks, id) }
   const branch = branchOf(state.tasks, id)
-  return { ...state, tasks: state.tasks.map((t) => (branch.has(t.id) && !t.done ? { ...t, done: today } : t)) }
+  return { ...state, tasks: state.tasks.map((t) => (branch.has(t.id) && !t.done ? sound({ ...t, done: today, remind: undefined }) : t)) }
+}
+
+/** Without a reminder that makes no sense, or what is left of one. */
+function sound(task: Task): Task {
+  const { remind, again } = task
+  if (!task.day || !REMINDERS.includes(remind!)) {
+    delete task.remind
+    delete task.again
+  } else if (typeof again !== 'number') delete task.again
+  return task
 }
 
 /** Deletes a task and everything inside it. */
@@ -97,13 +115,15 @@ export function deleteTask(state: State, id: string): State {
   return { ...state, tasks: state.tasks.filter((t) => !branch.has(t.id)) }
 }
 
-export function editTask(state: State, id: string, edit: Partial<Pick<Task, 'title' | 'day' | 'time' | 'folded'>>): State {
+/** A reminder goes along to another day or time, and one that was put off starts over. */
+export function editTask(state: State, id: string, edit: Partial<Pick<Task, 'title' | 'day' | 'time' | 'folded' | 'remind' | 'again'>>): State {
   return {
     ...state,
     tasks: state.tasks.map((t) => {
       if (t.id !== id) return t
       const next = { ...t, ...edit }
-      return { ...next, title: next.title.trim() || t.title, time: next.day && next.time } // a time needs a day
+      if (next.day !== t.day || next.time !== t.time || next.remind !== t.remind) next.again = undefined
+      return sound({ ...next, title: next.title.trim() || t.title, time: next.day && next.time }) // a time needs a day
     }),
   }
 }
@@ -111,6 +131,28 @@ export function editTask(state: State, id: string, edit: Partial<Pick<Task, 'tit
 export function setArea(state: State, id: string, area: Area): State {
   if (!state.tasks.some((t) => t.id === id && t.area !== area)) return state
   return { ...state, tasks: state.tasks.map((t) => (t.id === id ? { ...t, area } : t)) }
+}
+
+const MINUTE = 60000
+export const LATER = 10 * MINUTE
+
+/** The moment a reminder is for. Without a time the task counts from 9:00. A day before is at the same time on the clock, also when that changes for summer. */
+export function remindAt({ day, time, remind = 0 }: Pick<Task, 'day' | 'time' | 'remind'>): number {
+  const at = dateOf(remind === 1440 ? addDays(day, -1) : day)
+  const [hours, minutes] = (time || '09:00').split(':').map(Number)
+  at.setHours(hours, minutes)
+  return +at - (remind === 1440 ? 0 : remind * MINUTE)
+}
+
+export const hasReminder = (t: Task) => t.remind !== undefined && !t.done
+/** When a due reminder came, which also tells it apart from the same one put off. */
+export const cameAt = (t: Task) => t.again ?? remindAt(t)
+
+/** The tasks to remind of now, the longest due first. */
+export function dueTasks(tasks: Task[], now: number): Task[] {
+  // One put off for longer than that was so by a clock that has been set back since.
+  const waits = ({ again = 0 }: Task) => again > now && again < now + LATER + 2 * MINUTE
+  return tasks.filter((t) => hasReminder(t) && remindAt(t) <= now && !waits(t)).sort((a, b) => cameAt(a) - cameAt(b))
 }
 
 /** The open tasks of every book by area. One inside another comes along with that one, and is also there by itself once it has an area. */
@@ -213,18 +255,18 @@ export function settle(tasks: Task[], books: Book[]): Task[] {
   const all = tasks.map((t, i) => {
     const id = seen.has(t.id) ? `${t.id}-${i}` : t.id // two tasks with one id could hold each other
     seen.add(id)
-    return { ...t, id, book: books.some((b) => b.id === t.book) ? t.book : books[0].id, parent: t.parent ?? null, folded: t.folded === true, area: AREAS.includes(t.area as never) ? t.area : '' }
+    return sound({ ...t, id, book: books.some((b) => b.id === t.book) ? t.book : books[0].id, parent: t.parent ?? null, folded: t.folded === true, area: AREAS.includes(t.area as never) ? t.area : '' })
   })
   const byId = new Map(all.map((t) => [t.id, t]))
   for (const t of all) if (byId.get(t.parent!)?.book !== t.book) t.parent = null
-  const sound = new Set<string>()
+  const whole = new Set<string>()
   for (const t of all) {
     const path = new Set<string>()
-    for (let up: Task | undefined = t; up && !sound.has(up.id); up = byId.get(up.parent!)) {
+    for (let up: Task | undefined = t; up && !whole.has(up.id); up = byId.get(up.parent!)) {
       path.add(up.id)
       if (path.has(up.parent!)) up.parent = null
     }
-    for (const id of path) sound.add(id)
+    for (const id of path) whole.add(id)
   }
   return all
 }
