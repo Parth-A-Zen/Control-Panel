@@ -65,7 +65,8 @@ export function TasksPanel({ state, update, day, today, time, setTime, titleInpu
   )
 }
 
-export function CalendarPanel({ state, day, today, pick }: View) {
+/** `oneWeek` is only the week it is now. */
+export function CalendarPanel({ state, day, today, pick, oneWeek }: View & { oneWeek?: boolean }) {
   const [month, setMonth] = useState(day)
   const [last, setLast] = useState(day)
   if (last !== day) {
@@ -76,17 +77,19 @@ export function CalendarPanel({ state, day, today, pick }: View) {
     const d = dateOf(month)
     setMonth(dayKey(new Date(d.getFullYear(), d.getMonth() + step, 1)))
   }
-  const grid = monthGrid(month)
+  const all = monthGrid(oneWeek ? today : month)
+  const monday = Math.floor(all.indexOf(today) / 7) * 7
+  const grid = oneWeek ? all.slice(monday, monday + 7) : all
   const busy = new Set(state.tasks.filter((t) => !t.done).map((t) => t.day))
 
   return (
     <>
       <Moves />
-      <div className="plate-head">
+      {!oneWeek && <div className="plate-head">
         <h2 aria-live="polite"><span key={month.slice(0, 7)} data-order={month.slice(0, 7)}>{format(month, { month: 'long', year: 'numeric' })}</span></h2>
         <button className="quiet" aria-label="Previous month" onClick={() => turn(-1)}>‹</button>
         <button className="quiet" aria-label="Next month" onClick={() => turn(1)}>›</button>
-      </div>
+      </div>}
       <div key={month.slice(0, 7)} className="month" data-order={month.slice(0, 7)}>
         {grid.slice(0, 7).map((d) => (
           <span key={d} aria-hidden="true">{format(d, { weekday: 'narrow' })}</span>
@@ -97,7 +100,7 @@ export function CalendarPanel({ state, day, today, pick }: View) {
             aria-label={longDate(d) + (busy.has(d) ? ', has open tasks' : '')}
             aria-pressed={d === day}
             aria-current={d === today ? 'date' : undefined}
-            data-outside={d.slice(0, 7) !== month.slice(0, 7)}
+            data-outside={!oneWeek && d.slice(0, 7) !== month.slice(0, 7)}
             data-busy={busy.has(d)}
             onClick={() => pick(d)}
           >
@@ -125,12 +128,12 @@ export function NotePanel({ state, update }: View) {
   )
 }
 
-export function WeekPanel({ state, day, today, pick }: View) {
+export function WeekPanel({ state, day, today, pick, days = 7 }: View & { days?: 3 | 7 }) {
   return (
     <>
-      <h2>Next seven days</h2>
-      <div className="week">
-        {Array.from({ length: 7 }, (_, i) => addDays(today, i)).map((d) => {
+      <h2>{`Next ${days === 7 ? 'seven' : 'three'} days`}</h2>
+      <div className="week" data-days={days}>
+        {Array.from({ length: days }, (_, i) => addDays(today, i)).map((d) => {
           const open = tasksFor(state.tasks, d, today).filter((t) => !t.done)
           return (
             <button key={d} aria-pressed={d === day} onClick={() => pick(d)}>

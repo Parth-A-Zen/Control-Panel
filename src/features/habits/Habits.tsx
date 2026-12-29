@@ -13,8 +13,8 @@ import './habits.css'
 /** Makes a change and offers to undo it. */
 type Change = (what: string, change: (habits: Habit[]) => Habit[]) => void
 
-const CHECK = 'M5 12.500l4.500 4.500L19 7.500'
-const FLAME = 'M12 3c.8 3.600 5.500 5.600 5.500 11a5.500 5.500 0 01-11 0c0-2 .9-3.700 2.200-4.800.2 1.500.8 2.400 1.800 2.700C10.200 8.500 10.500 5.400 12 3z'
+export const CHECK = 'M5 12.500l4.500 4.500L19 7.500'
+export const FLAME = 'M12 3c.8 3.600 5.500 5.600 5.500 11a5.500 5.500 0 01-11 0c0-2 .9-3.700 2.200-4.800.2 1.500.8 2.400 1.800 2.700C10.200 8.500 10.500 5.400 12 3z'
 /** Days ago, as they are on screen. */
 const SEVEN = [6, 5, 4, 3, 2, 1, 0]
 const WEEKS = 26

@@ -77,3 +77,10 @@
   .habit-months, .habit-weeks { --weeks: 16; }
   :is(.habit-months, .habit-weeks) [data-early='true'] { display: none; }
 }
+
+/* On Home. */
+.habits-today .habit-week { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.habits-today .habit-week button { display: grid; grid-template-columns: 2rem minmax(0, 1fr); align-items: center; gap: 1rem; min-height: 3rem; padding: 0 0 0 0.375rem; border-radius: 1rem; background: none; box-shadow: none; color: inherit; font-weight: 500; text-align: left; }
+.habits-today .habit-week button::before { display: none; }
+.habits-today button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.habits-today .habit-run { grid-area: auto; }

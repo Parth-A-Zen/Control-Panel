@@ -1,5 +1,6 @@
 import type { Feature, Piece } from '../feature.ts'
 import { FEATURES } from '../features.ts'
+import type { Layout } from '../features/home/rules.ts'
 
 export const THEMES = ['night', 'day'] as const
 export const LAMPS = ['amber', 'coral', 'sky', 'violet'] as const
@@ -35,6 +36,8 @@ type Join<F> = (F extends Feature<infer D> ? (data: D) => void : never) extends 
 export type State = Join<(typeof FEATURES)[number]> & Look & Styles & {
   /** Later pieces that could not be read, as they were saved. */
   damaged?: Record<string, unknown>[]
+  /** How Home is arranged. Not there until something is, and only `layoutOf` may read it, as it can be damaged. */
+  home?: Layout
 }
 
 export const PIECES: Piece<any>[] = [...FEATURES.flatMap((f: Feature<any>) => f.data ?? []), look, styles]

@@ -245,7 +245,7 @@ input[type='checkbox']:checked { background: var(--lamp); border-color: var(--la
 .path .icon { grid-area: 1 / 1; width: 58%; height: 58%; stroke-width: 2.5; rotate: -45deg; }
 .path [aria-pressed='true'] { background: var(--metal); box-shadow: 0.1875rem 0.1875rem 0 var(--metal-low); color: var(--lit-ink); }
 .path [data-next='true'] { background: var(--lamp); color: var(--lit-ink); scale: 1.12; box-shadow: 0.1875rem 0.1875rem 0 var(--lamp-low), 0 0 0 0.4375rem color-mix(in srgb, var(--lamp) 28%, var(--wall)); }
-.plate [data-next='true'] { box-shadow: 0.1875rem 0.1875rem 0 var(--lamp-low), 0 0 0 0.4375rem color-mix(in srgb, var(--lamp) 28%, var(--plate)); }
+.plate:where(:not([data-bare='true'])) [data-next='true'] { box-shadow: 0.1875rem 0.1875rem 0 var(--lamp-low), 0 0 0 0.4375rem color-mix(in srgb, var(--lamp) 28%, var(--plate)); }
 [data-state='reached'] li:last-child button { background: var(--lamp); box-shadow: 0.1875rem 0.1875rem 0 var(--lamp-low); }
 /* --at slides the name from left-aligned at the start of the path to right-aligned at its end. */
 .path-name { position: absolute; top: 2.25rem; translate: calc(var(--at) * -100% + (var(--at) - 0.5) * 3rem); max-width: min(14rem, 60cqw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity 0.15s, translate 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -257,12 +257,6 @@ input[type='checkbox']:checked { background: var(--lamp); border-color: var(--la
 @keyframes pop { 0% { scale: 0.8; } 60% { scale: 1.1; } }
 
 .home { min-height: 100dvh; max-width: 56rem; margin: 0 auto; padding: var(--top) 1.5rem 3rem; display: flex; flex-direction: column; gap: clamp(3rem, 12vh, 7rem); }
-/* The first section nearly fills the screen; what peeks in below says there is more. */
-.first { min-height: calc(80dvh - var(--top)); align-content: center; }
-.home section > h2 { font-size: 1.625rem; margin-bottom: 1.25rem; }
-.home .plate { min-height: 0; }
-.home .plate > h2 { margin: 0; }
-.paths h2 { font-size: 1.625rem; }
 .paths { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
 .home h2 a { color: inherit; text-decoration: underline transparent; text-underline-offset: 0.25rem; }
 .home h2 a:hover { text-decoration-color: currentColor; }

@@ -14,7 +14,7 @@ import { Settings } from '../features/settings/Settings.tsx'
 import { AllTasks } from '../features/tasks/Tasks.tsx'
 import { tasksFor } from '../features/tasks/rules.ts'
 import { Today } from '../features/today/Today.tsx'
-import { WeekPanel, type Change, type Update, type View } from '../features/today/TodayPanels.tsx'
+import type { Change, Update, View } from '../features/today/TodayPanels.tsx'
 import { Tools } from '../features/tools/Tools.tsx'
 import { Tree } from '../features/tree/Tree.tsx'
 import { originAt } from '../features/tree/rules.ts'
@@ -26,6 +26,7 @@ import { changed, hostFiles, keepInFolder, lookAgain, storage } from '../storage
 import { clock, clockAt } from '../ui/format.ts'
 import { Moves } from '../ui/moves.ts'
 import { PAGES, go, usePage } from '../ui/nav.tsx'
+import { WIDGETS } from '../widgets.ts'
 import { Dock } from './Dock.tsx'
 import { Scene } from './Scene.tsx'
 import { Side } from './Side.tsx'
@@ -234,7 +235,7 @@ export function App() {
       <div className="page">
        {/* The tree moves by itself, and would not stay fixed to the screen inside something that glides. */}
        <div key={page.path} data-order={page.name === 'Tree' ? undefined : PAGES.findIndex((p) => p.path === page.path)}>
-        {page.name === 'Home' && <Home state={state} today={today} change={change} onAddTask={quickAdd} week={<WeekPanel {...view} pick={(d) => { view.pick(d); go('/today') }} />} />}
+        {page.name === 'Home' && <Home widgets={WIDGETS} app={{ state, day, today, change, update, openDay: (d) => { view.pick(d); go('/today') }, addTask: quickAdd }} />}
         {page.name === 'Goals' && <Goals goals={state.goals} today={today} change={change} update={(edit) => update((s) => ({ ...s, goals: edit(s.goals) }))} />}
 
         {page.name === 'Tasks' && <AllTasks state={state} today={today} update={update} change={change} look={store} pick={(d) => { view.pick(d); go('/today') }} titleInput={titleInput} />}

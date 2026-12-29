@@ -14,12 +14,12 @@ type Props = {
 
 const letters = new Intl.Segmenter()
 /** The first one, also when it is a flag or another sign made of several. */
-const initial = (name: string) => [...letters.segment(name)][0].segment.toUpperCase()
+export const initial = (name: string) => [...letters.segment(name)][0].segment.toUpperCase()
 
 const PIN = 'M9 4h6M10 4v5l-3.500 4h11L14 9V4M12 13v7'
 
 /** The picture of each tool of the app. Websites have a letter. */
-const PICTURES: Record<OwnTool['id'], ReactNode> = {
+export const PICTURES: Record<OwnTool['id'], ReactNode> = {
   whiteboard: (
     <svg viewBox="0 0 64 64" aria-hidden="true">
       <rect className="art-low" x="7" y="15" width="50" height="38" rx="9" />
