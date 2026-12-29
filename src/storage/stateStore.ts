@@ -34,6 +34,7 @@ export function loadSaved(): State {
  * Changes of this tab, which are on screen at once and saved a moment later, each on top of what the other tabs have saved.
  * A tab hears of what another one saved only some time later, and reading storage again does not help: until then it gives the old data.
  * So saving goes in turns, and whoever has the turn first waits until it has heard of the last save.
+ * Any tab can stand still at any moment, for as long as it likes. So that a time is over never means that saving is safe, only that it is time to ask again.
  */
 export type Change = (state: State) => State
 type On = {
@@ -44,8 +45,14 @@ type On = {
 const TURN = 'control-panel-turn'
 /** The number of the last save. It is saved right after the data, so whoever sees it has the data too. */
 const COUNT = 'control-panel-count'
-/** Each tab holds a lock named after its last save, as all tabs see the same locks at the same time. */
+/** Each tab holds a lock named after its last save, as all tabs see the same locks at the same time. It is there before the save is made. */
 const SAVE = 'control-panel-save '
+/** A save has to be made this soon after the browser said that this tab has the turn. */
+const FRESH = 3000
+/** After this long the turn is taken from a tab that hangs. */
+const LONG = 10000
+/** After this long the browser is asked again what the last save is. */
+const WAIT = 500
 
 let on: On = { heard: () => {}, saved: () => {} }
 let state = initialState
@@ -55,10 +62,16 @@ let text: string | null = null
 let waiting: Change[] = []
 let turn: Promise<void> | null = null
 let letGo = () => {}
-/** A save that never came, as storage was cleared since. */
-let missed = 0
+/** The highest number this tab has seen. It stays when storage is cleared. */
+let seen = 0
+let mine = 0
 
-const count = () => Number(localStorage.getItem(COUNT)) || 0
+const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms))
+function look(e?: StorageEvent) {
+  const now = Number(localStorage.getItem(COUNT)) || 0
+  seen = Math.max(seen, now, (e?.key === COUNT && Number(e.newValue)) || 0)
+  if (now < mine) letGo() // cleared, so nobody should wait for it
+}
 
 /** Call this once, before the rest. `aside` is how many damaged pieces were set aside before this visit. */
 export function start() {
@@ -72,7 +85,10 @@ export function start() {
 
 export function follow(events: On) {
   on = events
-  const onStorage = (e: StorageEvent) => void (e.key === KEY && hear())
+  const onStorage = (e: StorageEvent) => {
+    look(e)
+    if (e.key === KEY) hear()
+  }
   const onLeave = () => void (waiting.length && write()) // there is no time to wait for a turn
   addEventListener('storage', onStorage)
   addEventListener('pagehide', onLeave)
@@ -97,57 +113,95 @@ function hear() {
   on.heard(state)
 }
 
-/** Without a pause, so that nothing comes in between. Gives back the number of this save, or 0. */
-function write(last = 0): number {
-  turn = null // what changes from here on needs another one
+/** Without a pause, so that nothing comes in between. False if it is too late for it. */
+function write(number = seen + 1, before = Infinity): boolean {
   hear()
-  if (!waiting.length) return 0
-  let number = 0
+  const next = waiting.length ? JSON.stringify(state) : ''
+  if (performance.now() > before) return false
+  turn = null // what changes from here on needs another one
+  if (!next) return true
   try {
-    const next = JSON.stringify(state)
     localStorage.setItem(KEY, next)
     text = next
     waiting = []
-    number = Math.max(last, count()) + 1
     localStorage.setItem(COUNT, String(number))
-  } catch {
-    number = 0 // full or blocked. What waits is tried again with the next change
-  }
+    seen = number
+  } catch {} // full or blocked. What waits is tried again with the next change
   on.saved(!waiting.length)
-  return number
+  return true
 }
 
-/** Until this tab has heard of that save. */
-const heardOf = (number: number) => new Promise<void>((ok) => {
-  const look = () => {
-    if (count() < number && missed < number) return
-    removeEventListener('storage', look)
-    clearTimeout(timer)
-    ok()
+/** Whether this tab has heard of that save, after waiting a moment for it. */
+const heardOf = (number: number) => new Promise<boolean>((ok) => {
+  const check = (e?: StorageEvent) => {
+    look(e)
+    if (seen >= number) end()
   }
-  const timer = setTimeout(() => {
-    missed = number
-    look()
-  }, 1000)
-  addEventListener('storage', look)
-  look()
+  const end = () => {
+    removeEventListener('storage', check)
+    clearTimeout(timer)
+    ok(seen >= number)
+  }
+  const timer = setTimeout(end, WAIT)
+  addEventListener('storage', check)
+  check()
 })
 
-async function takeTurn() {
-  try {
-    await navigator.locks.request(TURN, { signal: AbortSignal.timeout(2000) }, async () => {
-      const { held } = await navigator.locks.query()
-      const last = Math.max(0, ...held!.map((l) => (l.name!.startsWith(SAVE) ? Number(l.name!.slice(SAVE.length)) : 0)))
-      await heardOf(last)
-      const number = write(last)
-      if (number) await new Promise<void>((ok) => void navigator.locks.request(SAVE + number, () => new Promise<void>((done) => {
+/** Holds a lock until the function it gives back is called. Shared, as a tab that lost its turn and got it again can ask for the same one twice. */
+const hold = (name: string) => new Promise<() => void>((ok, fail) => void navigator.locks.request(name, { mode: 'shared' }, () => new Promise<void>((done) => ok(done))).catch(fail))
+
+/** What the browser calls this tab. */
+let me: Promise<string> | null = null
+const findMe = () => {
+  const name = crypto.randomUUID()
+  return navigator.locks.request(name, async () => (await navigator.locks.query()).held!.find((l) => l.name === name)!.clientId!)
+}
+
+/** Saves what waits. False if another tab has taken the turn. */
+async function saveInTurn(): Promise<boolean> {
+  const id = await (me ??= findMe())
+  for (let missed = 0; ; ) {
+    const from = performance.now()
+    const held = (await navigator.locks.query()).held!
+    if (!held.some((l) => l.name === TURN && l.clientId === id)) return false
+    const last = Math.max(0, ...held.map((l) => (l.name!.startsWith(SAVE) && l.clientId !== id ? parseInt(l.name!.slice(SAVE.length)) : 0)))
+    if (!(await heardOf(last))) {
+      // It was never made, or storage was cleared before this tab was opened. Each time asked, this tab was awake to hear of it.
+      if (++missed * WAIT >= LONG) seen = Math.max(seen, last)
+      continue
+    }
+    if (!waiting.length) {
+      if (write(0, from + FRESH)) return true
+      continue
+    }
+    const number = Math.max(last, seen) + 1
+    const drop = await hold(`${SAVE}${number} ${id}`) // first, so that nobody can miss it if this tab stands still right after the save
+    if (write(number, from + FRESH)) {
+      if (seen === number) {
         letGo()
-        letGo = done
-        ok()
-      })))
-    })
-  } catch {
-    write() // another tab hangs, or storage is blocked. Better than not saving at all
+        letGo = drop
+        mine = number
+      } else drop()
+      return true
+    }
+    drop()
+  }
+}
+
+async function takeTurn() {
+  for (let done = false; !done; ) {
+    const save = async () => void (done = await saveInTurn())
+    try {
+      await navigator.locks.request(TURN, { signal: AbortSignal.timeout(LONG) }, save).catch((e) => {
+        if (e.name !== 'TimeoutError') throw e
+        // The tab that has it may still be about to save, but not for longer than this.
+        return navigator.locks.request(TURN, { steal: true }, () => pause(FRESH).then(save))
+      })
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') continue // the turn was taken from this tab
+      write() // there are no locks, or no storage
+      return
+    }
   }
 }
 
