@@ -5,6 +5,7 @@ import { Analytics } from '../features/analytics/Analytics.tsx'
 import { CalendarPage } from '../features/calendar/CalendarPage.tsx'
 import { Files } from '../features/files/Files.tsx'
 import { goBack } from '../features/files/rules.ts'
+import { Finance } from '../features/finance/Finance.tsx'
 import { Goals } from '../features/goals/Goals.tsx'
 import { byNeed, pace } from '../features/goals/rules.ts'
 import { Habits } from '../features/habits/Habits.tsx'
@@ -240,6 +241,7 @@ export function App() {
 
         {page.name === 'Tasks' && <AllTasks state={state} today={today} update={update} change={change} look={store} pick={(d) => { view.pick(d); go('/today') }} titleInput={titleInput} />}
         {page.name === 'Habits' && <Habits habits={state.habits} today={today} change={change} />}
+        {page.name === 'Finance' && <Finance finance={state.finance} today={today} change={change} />}
         {page.view && <CalendarPage view={page.view} state={state} now={now} change={change} openDay={(d) => { view.pick(d); go('/today') }} />}
         {page.name === 'Files' && <Files state={state} today={today} change={change} update={update} arrive={arrive} tell={setProblem} />}
         {page.name === 'Tools' && <Tools state={state} change={change} />}
