@@ -2,7 +2,7 @@ import { clockAt } from '../../ui/format.ts'
 import { Icon, PLUS } from '../../ui/icons.tsx'
 import { PageLink } from '../../ui/nav.tsx'
 import type { Widget } from '../home/widget.ts'
-import { tasksFor, toggleTask, toggled, type Task } from './rules.ts'
+import { leftOver, tasksFor, toggleTask, toggled, type Task } from './rules.ts'
 
 export const tasks: Widget = {
   id: 'tasks',
@@ -11,14 +11,17 @@ export const tasks: Widget = {
   sizes: [[4, 2], [2, 2], [2, 3]],
   first: true,
   bare: true,
-  draw: ({ state, today, change, addTask }, { w, h }) => {
+  draw: ({ state, today, change, addTask, openDay }, { w, h }) => {
     const all = tasksFor(state.tasks, today, today)
     const toggle = (t: Task) => change(toggled(t, state.tasks), (s) => toggleTask(s, t.id, today))
     const title = <h2><PageLink href="/today">Today</PageLink></h2>
+    const left = leftOver(state.tasks, today).length
+    // Not a link, as Today may still be on another day.
+    const more = left > 0 && <button key="left" className="quiet left-count" data-glide onClick={() => openDay(today)}><span key={left} data-glide>{left} left over</span></button>
     if (w === 4)
       return (
         <>
-          {title}
+          <div className="tiles-head">{title}{more}</div>
           <ul className="tiles">
             {all.map((t) => (
               <li key={t.id}>
@@ -37,7 +40,7 @@ export const tasks: Widget = {
     const shown = [...all.filter((t) => !t.done), ...all.filter((t) => t.done)].slice(0, h === 2 ? 3 : 6)
     return (
       <>
-        <div className="plate-head">{title}<button className="quiet widget-add" aria-label="Add a task" onClick={addTask}><Icon path={PLUS} /></button></div>
+        <div className="plate-head">{title}{more}<button className="quiet widget-add" aria-label="Add a task" onClick={addTask}><Icon path={PLUS} /></button></div>
         {shown.length ? (
           <ul className="tasks">
             {shown.map((t) => (

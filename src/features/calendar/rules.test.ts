@@ -50,8 +50,9 @@ test('a day shows goals, all-day events, timed things in order, then tasks for a
   s = { ...s, goals: [{ id: 'goal', title: 'g', start: '2026-01-01', target: '2026-12-31', milestones: [] }] }
   for (const [id, day, time] of [['any', '2026-12-31', ''], ['early', '2026-12-31', '08:00'], ['late', '2026-12-20', '14:00'], ['undated', '', '']]) s = { ...s, ...addTask(s, { id, title: id, day, time }) }
   const ids = (day: string, today: string) => itemsOn(s, day, today).map((i) => i.id)
-  assert.deepEqual(ids('2026-12-31', '2026-12-31'), ['goal', 'all', 'early', 'noon', 'late', 'any'])
+  assert.deepEqual(ids('2026-12-31', '2026-12-31'), ['goal', 'all', 'early', 'noon', 'any'])
   assert.deepEqual(ids('2026-12-31', '2026-12-30'), ['goal', 'all', 'early', 'noon', 'any'])
+  assert.deepEqual(ids('2026-12-20', '2026-12-31'), ['late'], 'left over stays on its own day')
   assert.deepEqual(ids(addDays('2026-12-31', 1), '2026-12-30'), ['next'])
   assert.deepEqual(ids('', '2026-12-31'), [])
 })

@@ -99,9 +99,12 @@
 /* A diamond is a task, as in the calendar. Its colour says how pressing the group is. */
 .all-tasks .plate > h2 { display: flex; align-items: center; gap: 0.875rem; }
 .all-tasks .plate > h2::before { content: ''; flex: none; width: 0.75rem; height: 0.75rem; margin: 0.3125rem; rotate: 45deg; border-radius: 28%; background: var(--muted); }
-.all-tasks [data-group='Late'] > h2::before { background: var(--late); }
+.all-tasks [data-group='Left over'] > h2::before { background: var(--late); }
 .all-tasks [data-group='Today'] > h2::before { background: var(--lamp); }
 
+/* Or what opens in it would be behind the next group. It stays above until that has faded. */
+.task-list > .plate { z-index: 0; transition: border-radius 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), z-index 0s 0.15s; }
+.task-list > .plate[data-open='true'] { z-index: 1; transition-delay: 0s; }
 .rows { position: relative; }
 .row { scroll-margin: 2rem; position: relative; display: flex; align-items: center; gap: 0.5rem; min-height: 2.875rem; margin-left: calc(min(var(--depth), var(--deepest)) * var(--step)); outline: none; transition: opacity 0.2s; }
 .row:has(> .panel) { z-index: 1; }
@@ -126,7 +129,7 @@
 .all-tasks .row > :checked + button.task { text-decoration-color: currentColor; color: var(--muted); }
 
 .row-end { flex: none; display: flex; align-items: center; gap: 0.25rem; }
-.row-marks { display: flex; gap: 0.375rem; padding-right: 0.25rem; color: var(--muted); }
+.row-marks { display: flex; align-items: center; gap: 0.375rem; padding-right: 0.25rem; color: var(--muted); }
 .row-marks i, .row-marks .icon { display: block; width: 1.125rem; height: 1.125rem; }
 .all-tasks .ring { flex: none; margin-right: 0.5rem; background: conic-gradient(var(--lamp) calc(var(--part) * 1turn), var(--line) 0); }
 .all-tasks .row-end .quiet { display: grid; place-items: center; font-weight: 500; }
@@ -134,7 +137,30 @@
 .all-tasks .row-end .row-day { display: flex; justify-content: center; align-items: center; white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
 .row-day > span { display: flex; align-items: center; gap: 0.625rem; }
 .row-day[data-late='true'] > span::before { content: ''; width: 0.5rem; height: 0.5rem; rotate: 45deg; border-radius: 28%; background: var(--late); }
-[data-group='Late'] .row-day > span::before { display: none; }
+/* What was cancelled is closed, but not lit like what was finished. */
+.all-tasks .row[data-cancelled] > :checked { background: var(--line); border-color: var(--muted); }
+
+/* A left over task has its choices below it, in line with its title. */
+.row[data-left] { flex-wrap: wrap; row-gap: 0; padding-bottom: 0.625rem; }
+.row[data-left] .row-day { padding: 0 0.625rem; }
+/* In the list, right below what opened it. */
+:is(.row[data-left], .left > li) > .panel { position: relative; top: 0; right: auto; margin: 0.5rem 0 0.5rem var(--under, 2.375rem); }
+.left-acts { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 0.5rem; padding-left: var(--under, 2.375rem); }
+.left-acts > button { min-height: 2.75rem; padding: 0 1rem; border-radius: 1rem; background: var(--well); box-shadow: none; color: inherit; font-weight: 500; }
+.left-acts > button:is(:hover, [aria-expanded='true']) { background: var(--low); }
+.left-acts > .row-more { display: grid; place-items: center; margin-left: auto; padding: 0; background: none; color: var(--muted); }
+@media (min-width: 40.01rem) { .left-acts > .row-more { margin-right: -1.25rem; } }
+/* On Today. */
+.left-title { margin-top: 1rem; }
+.tasks.left > li { --under: 2.125rem; flex-wrap: wrap; row-gap: 0; padding-bottom: 0.625rem; }
+.left > li > label { padding-bottom: 0.25rem; }
+.left > li > .when { padding: 0.625rem 0 0.25rem; }
+.board .panel .choose { padding: 0; }
+/* On Home. */
+.tiles-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem; }
+.left-count { display: flex; align-items: center; gap: 0.625rem; margin-block: -0.5rem; }
+.left-count::before { content: ''; width: 0.5rem; height: 0.5rem; rotate: 45deg; border-radius: 28%; background: var(--late); }
+.left-count > span { display: block; }
 
 /* What goes with a task keeps to columns of its own, so that they line up from row to row. */
 @media (min-width: 40.01rem) {
@@ -168,9 +194,9 @@
 .all-tasks .finished[aria-expanded='false'] > .icon { rotate: -90deg; }
 
 .panel { position: absolute; z-index: 2; top: calc(100% + 0.25rem); right: 0; width: 15rem; display: grid; gap: 0.25rem; padding: 0.625rem; border-radius: 1.5rem; background: var(--band); box-shadow: 0 0.375rem 0 var(--band-low); color: var(--band-ink); scroll-margin: 5.25rem 1rem 1rem; } /* clears the dock */
-.all-tasks .panel button { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; padding: 0 0.875rem; border-radius: 1rem; background: none; box-shadow: none; color: inherit; font-weight: 500; text-align: left; overflow-wrap: anywhere; }
-.all-tasks .panel button:hover { background: var(--band-idle); }
-.all-tasks .panel [aria-pressed='true'] { background: var(--metal); color: var(--lit-ink); }
+:is(.all-tasks, .board) .panel button { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; padding: 0 0.875rem; border-radius: 1rem; background: none; box-shadow: none; color: inherit; font-weight: 500; text-align: left; overflow-wrap: anywhere; }
+:is(.all-tasks, .board) .panel button:hover { background: var(--band-idle); }
+:is(.all-tasks, .board) .panel [aria-pressed='true'] { background: var(--metal); color: var(--lit-ink); }
 .all-tasks .panel [aria-disabled='true'] { opacity: 0.35; cursor: default; }
 .panel :focus-visible { outline-offset: -3px; }
 .all-tasks .panel .switches { gap: 0.25rem; }
@@ -194,7 +220,8 @@
   /* What goes with a task moves under its title, which keeps the full width. */
   .row { flex-wrap: wrap; row-gap: 0; padding-block: 0.125rem; }
   .all-tasks .task { flex-basis: 60%; }
-  .row-end { flex-basis: 100%; padding-left: 2rem; }
+  .row-end { flex-basis: 100%; min-width: 0; padding-left: 2rem; }
+  .row:is([data-left], [data-cancelled]) > .row-end { flex-wrap: wrap; }
   .all-tasks .rows:has(.fold) .row-end { padding-left: 4.25rem; }
   .row-end > .quiet:first-child { margin-left: -0.125rem; }
   .row-end > .row-marks { margin: 0 0.25rem 0 0.5rem; }

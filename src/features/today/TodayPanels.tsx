@@ -1,16 +1,17 @@
-import { useState, type FormEvent, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { addDays, dateOf, dayKey, monthGrid } from '../../core/dates.ts'
 import type { State } from '../../core/state.ts'
 import { clockAt, format, longDate } from '../../ui/format.ts'
 import { Moves } from '../../ui/moves.ts'
-import { addTask, deleteTask, deleted, tasksFor, toggleTask, toggled } from '../tasks/rules.ts'
+import { DayPanel, LeftActs, rescheduled } from '../tasks/TaskParts.tsx'
+import { addTask, cancelTask, cancelled, deleteTask, deleted, editTask, leftOver, tasksFor, toggleTask, toggled } from '../tasks/rules.ts'
 
 export type Update = (change: (state: State) => State) => void
 /** Makes a change and offers to undo it. */
 export type Change = (what: string, change: (state: State) => State) => void
 export type View = { state: State; update: Update; day: string; today: string; pick: (day: string) => void }
 
-export function TasksPanel({ state, update, day, today, time, setTime, titleInput, change }: View & {
+export function TasksPanel({ state, update, day, today, pick, time, setTime, titleInput, change }: View & {
   time: string
   setTime: (time: string) => void
   titleInput: RefObject<HTMLInputElement | null>
@@ -39,7 +40,7 @@ export function TasksPanel({ state, update, day, today, time, setTime, titleInpu
       {tasks.length ? (
         <ul key={day} className="tasks" data-order={day}>
           {tasks.map((t) => (
-            <li key={t.id}>
+            <li key={t.id} data-name={t.id}>
               <label>
                 <input type="checkbox" checked={!!t.done} onChange={() => change(toggled(t, state.tasks), (s) => toggleTask(s, t.id, today))} />
                 <span className="title">{t.title}</span>
@@ -60,6 +61,50 @@ export function TasksPanel({ state, update, day, today, time, setTime, titleInpu
         </ul>
       ) : (
         <p key={`${day} empty`} className="empty" data-order={day}>Nothing here yet. Add a task above, or pick an hour on the day band to give it a time.</p>
+      )}
+      {day === today && <LeftOver state={state} today={today} pick={pick} change={change} />}
+    </>
+  )
+}
+
+/** What was not finished on its day, until someone decides what becomes of it. */
+function LeftOver({ state, today, pick, change }: Pick<View, 'state' | 'today' | 'pick'> & { change: Change }) {
+  const tasks = leftOver(state.tasks, today)
+  /** The one whose day is being chosen. */
+  const [open, setOpen] = useState('')
+  const list = useRef<HTMLUListElement>(null)
+  /** Which row gets the focus once the page has changed. */
+  const focusNext = useRef(-1)
+  useLayoutEffect(() => {
+    if (focusNext.current < 0) return
+    const ticks = document.querySelectorAll<HTMLElement>('.left [type=checkbox]:not([inert] *)')
+    const next = ticks[focusNext.current] ?? [...ticks].at(-1) ?? document.querySelector<HTMLElement>('.tasks [type=checkbox]:not([inert] *)') ?? document.querySelector<HTMLElement>('.add input')
+    focusNext.current = -1
+    next?.focus()
+  })
+  const act = (at: number, what: string, how: (state: State) => State) => {
+    if (list.current!.querySelector(':focus-visible')) focusNext.current = at
+    change(what, how)
+  }
+
+  return (
+    <>
+      <Moves when={open} />
+      {tasks.length > 0 && <h2 key="left" className="left-title">Left over</h2>}
+      {tasks.length > 0 && (
+        <ul key="left list" ref={list} className="tasks left">
+          {tasks.map((t, i) => (
+            <li key={t.id} data-name={t.id}>
+              <label>
+                <input type="checkbox" checked={false} onChange={() => act(i, toggled(t, state.tasks), (s) => toggleTask(s, t.id, today))} />
+                <span className="title">{t.title}</span>
+              </label>
+              <span className="when">{format(t.day, { day: 'numeric', month: 'short' })}{t.time && `, ${clockAt(t.time)}`}</span>
+              <LeftActs task={t} open={open === t.id} reschedule={() => setOpen(open === t.id ? '' : t.id)} cancel={() => act(i, cancelled(t, state.tasks), (s) => cancelTask(s, t.id, today))} />
+              {open === t.id && <DayPanel task={t} today={today} close={() => setOpen('')} pick={pick} save={(when) => act(i, rescheduled(t, when, today), (s) => editTask(s, t.id, when))} />}
+            </li>
+          ))}
+        </ul>
       )}
     </>
   )

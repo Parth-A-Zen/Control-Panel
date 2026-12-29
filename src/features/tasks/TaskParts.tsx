@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { addDays, dayKey } from '../../core/dates.ts'
 import type { State } from '../../core/state.ts'
 import { Panel } from '../../ui/Panel.tsx'
@@ -93,7 +93,7 @@ export function Switches({ area, set }: { area: Area; set: (area: Area) => void 
 
 export const REMIND_NAMES: Record<Remind, string> = { 0: 'At the time', 10: '10 minutes before', 60: '1 hour before', 1440: '1 day before' }
 
-type When = Pick<Task, 'day' | 'time' | 'remind'>
+export type When = Pick<Task, 'day' | 'time' | 'remind'>
 /** Choosing one without a day means today. */
 export function ReminderField({ when, today, set }: { when: When; today: string; set: (when: When) => void }) {
   const [, look] = useState(0)
@@ -120,6 +120,20 @@ export function ReminderField({ when, today, set }: { when: When; today: string;
   )
 }
 
+/** For the undo message. */
+export const rescheduled = (task: Task, { day }: When, today: string) => `Rescheduled “${task.title}”: ${day ? dayText(day, today) : 'No day'}`
+
+/** What can become of a left over task, besides ticking it. */
+export function LeftActs({ task, open, reschedule, cancel, children }: { task: Task; open: boolean; reschedule: () => void; cancel: () => void; children?: ReactNode }) {
+  return (
+    <span className="left-acts">
+      <button aria-label={`Reschedule ${task.title}`} aria-expanded={open} onClick={reschedule}>Reschedule</button>
+      <button aria-label={`Cancel ${task.title}`} onClick={cancel}>Cancel</button>
+      {children}
+    </span>
+  )
+}
+
 export function DayPanel({ task, today, close, save, pick }: { task: Task; today: string; close: () => void; save: (when: When) => void; pick: (day: string) => void }) {
   const [when, setWhen] = useState<When>({ day: task.day, time: task.time, remind: task.remind })
   const fields = useRef<HTMLDivElement>(null)
@@ -136,7 +150,7 @@ export function DayPanel({ task, today, close, save, pick }: { task: Task; today
       <Moves when={when.remind} />
       <button aria-pressed={when.day === today} onClick={() => done(today)}>Today</button>
       <button aria-pressed={when.day === tomorrow} onClick={() => done(tomorrow)}>Tomorrow</button>
-      <button aria-pressed={!when.day} onClick={() => done('')}>No date</button>
+      <button aria-pressed={!when.day} onClick={() => done('')}>No day</button>
       <div ref={fields} className="panel-fields" onKeyDown={(e) => e.key === 'Enter' && done()}>
         {/* min refuses a half-typed year, which could not be read back once saved. */}
         <input type="date" value={when.day} onChange={(e) => setWhen({ ...when, day: e.target.value })} min="2000-01-01" max="9999-12-31" aria-label="Day" />

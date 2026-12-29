@@ -6,7 +6,7 @@ export function Panel({ label, close, leave = close, children }: { label: string
   const box = useRef<HTMLDivElement>(null)
   const leaving = useRef(leave)
   leaving.current = leave
-  const opener = () => box.current?.parentElement?.querySelector<HTMLElement>('.row-end [aria-expanded=true], .book-more, .tile-more')
+  const opener = () => box.current?.parentElement?.querySelector<HTMLElement>(':is(.row-end, .left-acts) > [aria-expanded=true], .book-more, .tile-more')
   useEffect(() => {
     box.current!.querySelector<HTMLElement>('button, input')!.focus({ preventScroll: true })
     box.current!.scrollIntoView({ block: 'nearest', behavior: calm() ? 'instant' : 'smooth' })

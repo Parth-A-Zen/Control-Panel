@@ -224,8 +224,8 @@ export function App() {
 
   const view: View = { state, update, day, today, pick: (d) => setPicked(d === today ? null : d) }
   const nowTime = now.toTimeString().slice(0, 5)
-  const next = tasksFor(state.tasks, today, today).find((t) => !t.done && t.day === today && t.time >= nowTime)
   const todays = tasksFor(state.tasks, today, today)
+  const next = todays.find((t) => !t.done && t.time >= nowTime)
   const around = {
     behind: byNeed(state.goals, today).filter((g) => pace(g, today).state === 'behind').length,
     page: page.path,

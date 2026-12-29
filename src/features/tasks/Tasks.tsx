@@ -6,8 +6,8 @@ import { clockAt } from '../../ui/format.ts'
 import { Icon, DOWN, MORE, PLUS } from '../../ui/icons.tsx'
 import { Moves, calm } from '../../ui/moves.ts'
 import { NewTask } from './NewTask.tsx'
-import { BELL, BOLT, DAY, DayPanel, GRIP, REMIND_NAMES, STAR, Switches, TitleField, bookName, dayText, type TitleProps } from './TaskParts.tsx'
-import { addBook, addTask, after, branchOf, deleteBook, deleteTask, editTask, groupTasks, isImportant, isUrgent, moveBook, moveTask, outline, placeTask, renameBook, setArea, stepTask, toggleTask, deleted, toggled, type Place, type Row, type Task } from './rules.ts'
+import { BELL, BOLT, DAY, DayPanel, GRIP, LeftActs, REMIND_NAMES, STAR, Switches, TitleField, bookName, dayText, rescheduled, type TitleProps } from './TaskParts.tsx'
+import { addBook, addTask, after, branchOf, cancelTask, cancelled, deleteBook, deleteTask, editTask, groupTasks, isFinished, isImportant, isLeftOver, isUrgent, moveBook, moveTask, outline, placeTask, renameBook, setArea, stepTask, toggleTask, deleted, toggled, type Place, type Row, type Task } from './rules.ts'
 import './tasks.css'
 
 type Edit = (state: State) => State
@@ -138,12 +138,21 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
     }),
   }
 
-  const remove = (task: Task) => {
+  /** For when a task and what is inside it leave the list. */
+  const focusBeside = (task: Task) => {
     const all = [...document.querySelectorAll('.task:not([inert] *)')].map((e) => e.id.slice(5))
     const branch = branchOf(state.tasks, task.id)
     const at = all.indexOf(task.id)
-    focusNext.current = all.slice(at).find((id) => !branch.has(id)) ?? all[at - 1] ?? null
+    focusNext.current = all.slice(at).find((id) => !branch.has(id)) ?? all[at - 1] ?? ''
+  }
+  const remove = (task: Task) => {
+    focusBeside(task)
     change(deleted(task, state.tasks), (s) => deleteTask(s, task.id))
+    setPanel(null)
+  }
+  const cancel = (task: Task) => {
+    focusBeside(task)
+    change(cancelled(task, state.tasks), (s) => cancelTask(s, task.id, today))
     setPanel(null)
   }
 
@@ -199,14 +208,17 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
     follow(e, ghost, held, look, () => setDrag(null), drop)
   }
 
-  const row = ({ task: t, depth, inside, finished }: Shown) => {
+  const row = ({ task: t, depth, inside, kept, finished }: Shown) => {
     const isDraft = draft?.id === t.id
+    const late = isLeftOver(t, today)
+    const left = late && !book
     const day = t.day && (book || t.day !== today) && dayText(t.day, today)
     const marks = [isImportant(t.area) && ['Important', STAR], isUrgent(t.area) && ['Urgent', BOLT], t.remind !== undefined && [`Reminder, ${REMIND_NAMES[t.remind].toLowerCase()}`, BELL]].filter((m) => !!m)
     const panelOf = (kind: 'day' | 'more') => ({
       'aria-expanded': panel?.id === t.id && panel.kind === kind,
       onClick: () => setPanel(panel?.id === t.id && panel.kind === kind ? null : { id: t.id, kind }),
     })
+    const more = <button className="quiet row-more" aria-label={`More for ${t.title}`} {...panelOf('more')}><Icon path={MORE} /></button>
     return (
       <li
         key={t.id}
@@ -217,38 +229,49 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
         data-id={t.id}
         data-name={t.id}
         data-depth={t.done || isDraft ? undefined : depth}
+        data-left={left || undefined}
+        data-cancelled={t.cancelled}
         data-moving={drag?.branch.has(t.id)}
         style={{ '--depth': depth } as React.CSSProperties}
       >
         {book && (
           <>
-            {!t.done && !isDraft && <span className="grip" aria-hidden="true" onPointerDown={(e) => startDrag(e, { task: t, depth, inside, finished })}><Icon path={GRIP} /></span>}
+            {!t.done && !isDraft && <span className="grip" aria-hidden="true" onPointerDown={(e) => startDrag(e, { task: t, depth, inside, kept, finished })}><Icon path={GRIP} /></span>}
             {inside ? (
               <button className="quiet fold" aria-expanded={!t.folded} aria-label={`Inside ${t.title}`} onClick={() => look((s) => editTask(s, t.id, { folded: !t.folded }))}><Icon path={DOWN} /></button>
             ) : <span className="fold" />}
           </>
         )}
-        <input type="checkbox" checked={!!t.done} disabled={isDraft} aria-label={t.title || 'New task'} onChange={() => change(toggled(t, state.tasks), (s) => toggleTask(s, t.id, today))} />
+        <input type="checkbox" checked={!!t.done} disabled={isDraft} aria-label={t.title || 'New task'} onChange={(e) => {
+          if (left && e.target.matches(':focus-visible')) focusBeside(t)
+          change(toggled(t, state.tasks), (s) => toggleTask(s, t.id, today))
+        }} />
         {editing === t.id ? <TitleField id={t.id} title={t.title} {...title} /> : (
           <button className="task" id={`task-${t.id}`} data-edited={edited.current === t.id} aria-description="Edit" onClick={() => { stop(); setEditing(t.id) }}>{t.title}</button>
         )}
         {!isDraft && (
           <span className="row-end">
-            {marks.length > 0 && <span className="row-marks">{marks.map(([name, icon]) => <i key={name} data-glide role="img" aria-label={name} title={name}><Icon path={icon} /></i>)}</span>}
-            {inside > 0 && <i className="ring" data-glide role="img" aria-label={`${finished} of ${inside} inside done`} style={{ '--part': finished / inside } as React.CSSProperties} />}
+            {(marks.length > 0 || t.cancelled) && <span className="row-marks">{t.cancelled && <span data-glide>Cancelled</span>}{marks.map(([name, icon]) => <i key={name} data-glide role="img" aria-label={name} title={name}><Icon path={icon} /></i>)}</span>}
+            {kept > 0 && <i className="ring" data-glide role="img" aria-label={`${finished} of ${kept} inside done`} style={{ '--part': finished / kept } as React.CSSProperties} />}
             {!book && state.books.length > 1 && <button className="quiet in-book" aria-label={`Open ${bookName(state, t)}`} onClick={() => open(t.book)}>{bookName(state, t)}</button>}
             {t.time && <span key={t.time} className="when" data-glide>{clockAt(t.time)}</span>}
-            <button className="quiet row-day" data-set={!!day} data-late={!t.done && !!t.day && t.day < today} aria-label={day ? `${day}, change day` : `Day for ${t.title}`} {...panelOf('day')}><span key={day || ''} data-glide>{day || <Icon path={DAY} />}</span></button>
-            <button className="quiet row-more" aria-label={`More for ${t.title}`} {...panelOf('more')}><Icon path={MORE} /></button>
+            {left ? <span className="when row-day">{day}</span> : <button className="quiet row-day" data-set={!!day} data-late={late} aria-label={day ? `${day}, change day` : `Day for ${t.title}`} {...panelOf('day')}><span key={day || ''} data-glide>{day || <Icon path={DAY} />}</span></button>}
+            {!left && more}
           </span>
         )}
+        {left && <LeftActs task={t} open={panel?.id === t.id && panel.kind === 'day'} reschedule={panelOf('day').onClick} cancel={() => cancel(t)}>{more}</LeftActs>}
         {panel?.id === t.id && panel.kind === 'day' && (
           <DayPanel
             key="day"
             task={t}
             today={today}
             close={() => setPanel(null)}
-            save={(when) => update((s) => editTask(s, t.id, when))}
+            save={(when) => {
+              if (!left) return update((s) => editTask(s, t.id, when))
+              if (isLeftOver({ ...t, ...when }, today)) focusNext.current = t.id
+              else focusBeside(t)
+              change(rescheduled(t, when, today), (s) => editTask(s, t.id, when))
+            }}
             pick={pick}
           />
         )}
@@ -274,6 +297,7 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
                 setPanel(null)
               }}><Icon path="M5 12h14M13 6l6 6-6 6" />{b.name}</button>
             ))}
+            {!t.done && <button onClick={() => cancel(t)}><Icon path="M12 4a8 8 0 100 16 8 8 0 000-16zM6.500 6.500l11 11" />Cancel task</button>}
             <button onClick={() => remove(t)}><Icon path="M5 7h14M10 4h4M7 7l1 13h8l1-13" />Delete</button>
           </Panel>
         )}
@@ -294,9 +318,9 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
   const inside = (id: string): Task[] => (within.get(id) ?? []).flatMap((t) => [t, ...inside(t.id)])
   const flat = (tasks: Task[]) => tasks.map((task) => {
     const branch = inside(task.id)
-    return row({ task, depth: 0, inside: branch.length, finished: branch.filter((t) => t.done).length })
+    return row({ task, depth: 0, inside: branch.length, kept: branch.filter((t) => !t.cancelled).length, finished: branch.filter(isFinished).length })
   })
-  const due = ([['Late', groups.late], ['Today', groups.now], ['Coming up', groups.coming]] as const).filter(([, tasks]) => tasks.length)
+  const due = ([['Left over', groups.left], ['Today', groups.now], ['Coming up', groups.coming]] as const).filter(([, tasks]) => tasks.length)
 
   return (
     <main className="all-tasks" data-narrow={narrow}>
@@ -336,7 +360,7 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
             </ul>
           </section>
         ) : due.map(([name, tasks]) => (
-          <section key={name} className="plate" data-group={name} aria-label={name}>
+          <section key={name} className="plate" data-group={name} data-open={tasks.some((t) => t.id === panel?.id)} aria-label={name}>
             <h2>{name}</h2>
             <ul className="rows" data-all>{flat(tasks)}</ul>
           </section>

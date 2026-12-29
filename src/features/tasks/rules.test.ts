@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { initialState, parseState, type State } from '../../core/state.ts'
 import {
-  LATER, addBook, addTask, areaOf, branchOf, deleteBook, deleteTask, dueTasks, editTask, finishedIn, groupTasks, matrixOf, moveBook, moveTask, isImportant, isUrgent, outline, remindAt, renameBook, setArea, stepTask, tasksFor, toggleTask,
+  LATER, addBook, addTask, areaOf, branchOf, cancelTask, cancelled, deleteBook, deleteTask, dueTasks, editTask, finishedIn, groupTasks, matrixOf, moveBook, moveTask, isImportant, isUrgent, leftOver, outline, remindAt, renameBook, setArea, stepTask, tasksFor, toggleTask,
 } from './rules.ts'
 import { periodOf } from '../analytics/rules.ts'
 
@@ -13,15 +13,72 @@ test('titles are trimmed and blank ones ignored', () => {
   assert.equal(addTask(initialState, { id: 'x', title: '  ', day: '2026-12-28', time: '' }), initialState)
 })
 
-test('unfinished tasks carry over to today, and stay visible the day they are finished', () => {
+test('a task not finished on its day stays on that day, and is among today\'s once it is finished today', () => {
   const s = add('old', '2026-12-26')
   const seen = (state: typeof s, day: string, today: string) => tasksFor(state.tasks, day, today).length
-  assert.equal(seen(s, '2026-12-28', '2026-12-28'), 1)
-  assert.equal(seen(s, '2026-12-29', '2026-12-28'), 0)
+  assert.equal(seen(s, '2026-12-28', '2026-12-28'), 0)
+  assert.equal(seen(s, '2026-12-26', '2026-12-28'), 1)
   const done = toggleTask(s, 'old', '2026-12-28')
   assert.equal(seen(done, '2026-12-28', '2026-12-28'), 1)
   assert.equal(seen(done, '2026-12-29', '2026-12-29'), 0)
   assert.equal(toggleTask(done, 'old', '2026-12-28').tasks[0].done, null)
+})
+
+const left = (s: State, today: string) => leftOver(s.tasks, today).map((t) => t.id).join()
+
+test('left over from midnight on, until it is moved, finished or cancelled, and again when reopened', () => {
+  const s = add('b', '2026-12-26', '', add('a', '2026-12-26', '09:00', add('c', '2026-12-25', '', add('none', '', '', add('today', '2026-12-28')))))
+  assert.deepEqual(['2026-12-25', '2026-12-26', '2026-12-28', '2026-12-29'].map((d) => left(s, d)), ['', 'c', 'c,a,b', 'c,a,b,today'])
+  for (const day of ['2026-12-28', '2026-12-30', '']) assert.equal(left(editTask(s, 'a', { day }), '2026-12-28'), 'c,b')
+  assert.equal(editTask(s, 'a', { day: '2026-12-28' }).tasks.find((t) => t.id === 'a')!.time, '09:00')
+  for (const close of [toggleTask, cancelTask]) {
+    const closed = close(s, 'a', '2026-12-28')
+    assert.equal(left(closed, '2026-12-28'), 'c,b')
+    assert.deepEqual(toggleTask(closed, 'a', '2026-12-29'), s)
+  }
+})
+
+test('inside one another, each task is left over by its own day', () => {
+  const day = (id: string, day: string, s: State) => editTask(s, id, { day })
+  const s = day('a', '2026-12-30', day('b', '2026-12-20', day('c', '2026-12-29', nested())))
+  assert.equal(left(s, '2026-12-28'), 'b')
+  assert.equal(left(day('a', '', s), '2026-12-28'), 'b')
+  assert.equal(left(day('a', '2026-12-19', s), '2026-12-28'), 'a,b')
+  assert.equal(left(toggleTask(s, 'a', '2026-12-28'), '2026-12-28'), '')
+  assert.equal(left(toggleTask(toggleTask(s, 'a', '2026-12-28'), 'b', '2026-12-28'), '2026-12-28'), 'b')
+})
+
+test('a cancelled task is kept with the finished ones, but never counts as finished', () => {
+  const s = cancelTask(toggleTask(add('x', '2026-12-28', '', nested()), 'c', '2026-12-27'), 'b', '2026-12-28')
+  assert.deepEqual(s.tasks.filter((t) => t.cancelled).map((t) => t.id), ['b'], 'what was finished inside stays finished')
+  assert.equal(cancelled(nested().tasks[0], nested().tasks), 'Cancelled “a” and 3 inside')
+  assert.equal(shape(s, 'first', ['a']), 'a -d -(1) -b --(1) e x')
+  const [a] = outline(s.tasks, 'first', new Set())
+  assert.ok('task' in a && a.inside === 3 && a.kept === 2 && a.finished === 1)
+  const x = cancelTask(s, 'x', '2026-12-28')
+  assert.deepEqual(tasksFor(x.tasks, '2026-12-28', '2026-12-28'), [])
+  assert.deepEqual(groupTasks(x.tasks, '2026-12-28').finished.map((t) => t.id), ['x'])
+  assert.equal(finishedIn(x.tasks, periodOf('2026-12-28', 'week', '2027-02-01')).all.reduce((sum, n) => sum + n), 0)
+  assert.equal(matrixOf(x.tasks)[''].map((t) => t.id).join(''), 'ae')
+})
+
+test('cancelling twice is the same as once, and reopening or adding inside takes it back', () => {
+  const s = cancelTask(nested(), 'a', '2026-12-28')
+  assert.deepEqual(cancelTask(s, 'a', '2026-12-29'), s)
+  assert.deepEqual(cancelTask(toggleTask(nested(), 'a', '2026-12-27'), 'a', '2026-12-28'), toggleTask(nested(), 'a', '2026-12-27'))
+  const open = (state: State) => state.tasks.filter((t) => !t.done && !('cancelled' in t)).map((t) => t.id).join('')
+  assert.equal(open(toggleTask(s, 'b', '2026-12-28')), 'abe')
+  assert.equal(open(addTask(s, { id: 'f', title: 'f', day: '', time: '', parent: 'b' })), 'abef')
+  assert.ok(!('remind' in cancelTask(reminded(10), 'a', '2026-12-28').tasks[0]))
+})
+
+test('a cancelled task survives a reload, and a mark that makes no sense is dropped', () => {
+  const s = cancelTask(nested(), 'a', '2026-12-28')
+  assert.deepEqual(parseState(JSON.stringify(s)), s)
+  const load = (edit: object) => parseState(JSON.stringify({ ...s, tasks: [{ ...s.tasks[0], ...edit }] })).tasks[0]
+  for (const cancelled of [false, null, 'yes', 1, {}]) assert.ok(!('cancelled' in load({ cancelled })))
+  assert.ok(!('cancelled' in load({ done: null })), 'reopened by a version that does not know it')
+  assert.ok(!('cancelled' in toggleTask(nested(), 'a', '2026-12-28').tasks[0]))
 })
 
 test('every dated task is in exactly one group', () => {

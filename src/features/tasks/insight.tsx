@@ -1,16 +1,16 @@
 import { total, within, type Insight } from '../analytics/rules.ts'
 import { Columns } from '../analytics/shared.tsx'
-import { finishedIn } from './rules.ts'
+import { finishedIn, isFinished } from './rules.ts'
 
 /** How much got done, and how much of it after its day. */
 export const tasksInsight: Insight = {
   path: '/tasks',
   finished: {
     count: (n) => `${n} ${n === 1 ? 'task' : 'tasks'}`,
-    list: ({ tasks }, period) => tasks.filter((t) => t.done && within(period, t.done)).map((t) => ({ day: t.done!, title: t.title })),
+    list: ({ tasks }, period) => tasks.filter((t) => isFinished(t) && within(period, t.done!)).map((t) => ({ day: t.done!, title: t.title })),
   },
   read: ({ tasks }, period, before) => {
-    if (!tasks.some((t) => t.done)) return null
+    if (!tasks.some(isFinished)) return null
     const [now, last] = [finishedIn(tasks, period), finishedIn(tasks, before)]
     const all = total(now.all)
     return {

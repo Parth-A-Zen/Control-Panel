@@ -17,9 +17,10 @@ export type Remind = (typeof REMINDERS)[number]
 /**
  * `day` and `done` are local dates (YYYY-MM-DD); `day` is '' for no date. `time` is HH:MM, or '' for any time.
  * `parent` is the task this one is inside, always in the same book. Tasks side by side keep the order of the array.
+ * `cancelled` is there only for one that was cancelled, on the day in `done`. So it is closed like a finished one, but does not count as finished.
  * `remind` is absent without a reminder, and needs a day. `again` is the moment, in ms, a reminder that was put off comes back.
  */
-export type Task = { id: string; title: string; day: string; time: string; done: string | null; book: string; parent: string | null; folded: boolean; area: Area; remind?: Remind; again?: number }
+export type Task = { id: string; title: string; day: string; time: string; done: string | null; cancelled?: true; book: string; parent: string | null; folded: boolean; area: Area; remind?: Remind; again?: number }
 export type Book = { id: string; name: string }
 export type TasksData = {
   tasks: Task[]
@@ -37,19 +38,25 @@ export function isTask(t: Task | null): boolean {
 }
 export const isBook = (b: Book | null) => !!b && typeof b.id === 'string' && b.id !== '' && typeof b.name === 'string'
 
-/** Tasks for a day. Today also carries over unfinished tasks from earlier days. */
+export const isFinished = (t: Task) => !!t.done && !t.cancelled
+/** Not finished on its day. It stays on that day until someone decides what becomes of it. */
+export const isLeftOver = (t: Task, today: string) => !t.done && t.day !== '' && t.day < today
+const byDay = (a: Task, b: Task) => a.day.localeCompare(b.day) || (a.time || '99').localeCompare(b.time || '99')
+export const leftOver = (tasks: Task[], today: string) => tasks.filter((t) => isLeftOver(t, today)).sort(byDay)
+
+/** Tasks for a day, without cancelled ones. Today also has those from earlier days that were finished today. */
 export function tasksFor(tasks: Task[], day: string, today: string): Task[] {
   return tasks
-    .filter((t) => t.day && (t.day === day || (day === today && t.day < today && (!t.done || t.done === today))))
+    .filter((t) => t.day && !t.cancelled && (t.day === day || (day === today && t.day < today && t.done === today)))
     .sort((a, b) => (a.time || '99').localeCompare(b.time || '99'))
 }
 
 /** Every task that has a date, in one group. As in `tasksFor`, one finished today stays with today's. */
 export function groupTasks(tasks: Task[], today: string) {
-  const byTime = tasks.filter((t) => t.day).sort((a, b) => a.day.localeCompare(b.day) || (a.time || '99').localeCompare(b.time || '99'))
-  const now = tasksFor(tasks, today, today).filter((t) => t.day === today || t.done)
+  const byTime = tasks.filter((t) => t.day).sort(byDay)
+  const now = tasksFor(tasks, today, today)
   return {
-    late: byTime.filter((t) => !t.done && t.day < today),
+    left: leftOver(tasks, today),
     now,
     coming: byTime.filter((t) => !t.done && t.day > today),
     finished: byTime.filter((t) => t.done && !now.includes(t)).sort((a, b) => b.done!.localeCompare(a.done!)),
@@ -68,12 +75,12 @@ export function branchOf(tasks: Task[], id: string): Set<string> {
   return branch
 }
 
-/** Reopens a task and the finished ones it is inside, as nothing finished may hold open tasks. */
+/** Reopens a task and the closed ones it is inside, as nothing finished or cancelled may hold open tasks. */
 function reopen(tasks: Task[], id: string | null): Task[] {
   const byId = new Map(tasks.map((t) => [t.id, t]))
   const above = new Set<string>()
   for (let t = byId.get(id!); t; t = byId.get(t.parent!)) above.add(t.id)
-  return tasks.map((t) => (t.done && above.has(t.id) ? { ...t, done: null } : t))
+  return tasks.map((t) => (t.done && above.has(t.id) ? sound({ ...t, done: null }) : t))
 }
 
 function insert(tasks: Task[], task: Task, before: string | null): Task[] {
@@ -95,13 +102,21 @@ export function addTask(state: State, task: NewTask, before: string | null = nul
 /** Finishing a task finishes everything open inside it. Reopening one reopens the finished ones it is inside. */
 export function toggleTask(state: State, id: string, today: string): State {
   if (state.tasks.find((t) => t.id === id)?.done) return { ...state, tasks: reopen(state.tasks, id) }
-  const branch = branchOf(state.tasks, id)
-  return { ...state, tasks: state.tasks.map((t) => (branch.has(t.id) && !t.done ? sound({ ...t, done: today, remind: undefined }) : t)) }
+  return close(state, id, { done: today })
 }
 
-/** Without a reminder that makes no sense, or what is left of one. */
+/** Cancels a task and everything open inside it. It is kept, and can be reopened. */
+export const cancelTask = (state: State, id: string, today: string) => close(state, id, { done: today, cancelled: true })
+
+function close(state: State, id: string, how: Pick<Task, 'done' | 'cancelled'>): State {
+  const branch = branchOf(state.tasks, id)
+  return { ...state, tasks: state.tasks.map((t) => (branch.has(t.id) && !t.done ? sound({ ...t, ...how, remind: undefined }) : t)) }
+}
+
+/** Without a reminder or a cancelling that makes no sense, or what is left of one. */
 function sound(task: Task): Task {
   const { remind, again } = task
+  if (!task.done || task.cancelled !== true) delete task.cancelled
   if (!task.day || !REMINDERS.includes(remind!)) {
     delete task.remind
     delete task.again
@@ -196,23 +211,24 @@ export function stepTask(state: State, id: string, step: 'up' | 'down' | 'in' | 
 }
 
 export type Row =
-  | { task: Task; depth: number; inside: number; finished: number }
+  /** `inside` is everything in it, `kept` what of that is not cancelled. */
+  | { task: Task; depth: number; inside: number; kept: number; finished: number }
   /** Where the finished tasks of a level are folded away. */
   | { fold: string; depth: number; count: number; open: boolean }
 
 /** What a book shows, from top to bottom. `opened` holds the levels whose finished tasks are unfolded: a task, or '' for the top. */
 export function outline(tasks: Task[], book: string, opened: Set<string>): Row[] {
   const within = Map.groupBy(tasks.filter((t) => t.book === book), (t) => t.parent)
-  const count = (id: string): [number, number] =>
-    (within.get(id) ?? []).reduce(([all, done], t) => {
-      const [a, d] = count(t.id)
-      return [all + a + 1, done + d + (t.done ? 1 : 0)]
-    }, [0, 0])
+  const count = (id: string): [number, number, number] =>
+    (within.get(id) ?? []).reduce(([all, kept, done], t) => {
+      const [a, k, d] = count(t.id)
+      return [all + a + 1, kept + k + (t.cancelled ? 0 : 1), done + d + (isFinished(t) ? 1 : 0)]
+    }, [0, 0, 0])
   const level = (parent: string | null, depth: number): Row[] => {
     const all = within.get(parent) ?? []
     const show = (t: Task): Row[] => {
-      const [inside, finished] = count(t.id)
-      return [{ task: t, depth, inside, finished }, ...(t.folded ? [] : level(t.id, depth + 1))]
+      const [inside, kept, finished] = count(t.id)
+      return [{ task: t, depth, inside, kept, finished }, ...(t.folded ? [] : level(t.id, depth + 1))]
     }
     const done = all.filter((t) => t.done)
     const open = opened.has(parent ?? '')
@@ -275,13 +291,17 @@ const withInside = (verb: string, title: string, inside: number) => `${verb} “
 /** What ticking a task is about to do, for the undo message. */
 export function toggled(task: Task, tasks: Task[]): string {
   if (task.done) return withInside('Reopened', task.title, 0)
-  const branch = branchOf(tasks, task.id)
-  return withInside('Finished', task.title, tasks.filter((t) => branch.has(t.id) && !t.done).length - 1)
+  return withInside('Finished', task.title, openInside(task, tasks))
 }
+function openInside(task: Task, tasks: Task[]) {
+  const branch = branchOf(tasks, task.id)
+  return tasks.filter((t) => branch.has(t.id) && !t.done).length - 1
+}
+export const cancelled = (task: Task, tasks: Task[]) => withInside('Cancelled', task.title, openInside(task, tasks))
 export const deleted = (task: Task, tasks: Task[]) => withInside('Deleted', task.title, branchOf(tasks, task.id).size - 1)
 
 /** Tasks finished in each column of a period, and how many of those were finished after their day. One without a date is never late. */
 export function finishedIn(tasks: Task[], period: Period): { all: number[]; late: number[] } {
-  const done = tasks.filter((t) => t.done)
+  const done = tasks.filter(isFinished)
   return { all: spread(period, done.map((t) => [t.done!, 1])), late: spread(period, done.filter((t) => t.day && t.done! > t.day).map((t) => [t.done!, 1])) }
 }
