@@ -1,0 +1,78 @@
+# Task manager
+
+The first module of short term management. It should be the one place trusted with everything there is to do, without old tasks piling up unseen.
+
+## Layout
+
+The list is in the middle. The panel on the right has New task on top, then all the books. The matrix is put away for now, and its areas stay in the data.
+
+## Parts, in the order they are built
+
+1. **New task and reminders** (done). Book, important, urgent, day, time, reminder.
+2. **Left over** (done). See below.
+3. **Inbox.** Tasks without a day are in one visible place until they get one, as All shows only tasks with a day.
+4. **Task details** (done). Notes, length, day, repeat, book and the steps inside, in the panel on the right.
+5. **Repeating** (next). Daily, chosen weekdays, weekly, monthly, or some days after finishing. Finishing one brings the next. Missed ones never pile up.
+6. **Search and filters** (done). By words, book, day and length.
+7. **Several at once** (done). Move, reschedule, finish or cancel, with one undo.
+8. **Quick add in plain words.** "Pay rent tomorrow 5pm 15m", showing what was understood before it is added.
+
+## Left over
+
+Decided by the user: a task not finished on its day stays in Left over, and needs rescheduling, cancelling or completing. It never moves to today by itself.
+
+- A task is left over when its day is before today and it is neither finished nor cancelled. This follows from the data, so nothing has to run at midnight.
+- Left over is the first group in All, and a group of its own on Today and Home. These tasks no longer count among today's, also not in the calendar, where they stay on their own day.
+- Each has three choices in the row: **Reschedule** (today, tomorrow, another day, no day), **Cancel**, **Done**. Each can be undone.
+- Nothing pops up and nothing is blocked. The group is simply there until it is empty.
+
+Proposed, not decided by the user:
+
+- Cancelling keeps the task: out of the lists, with the finished ones, marked as cancelled. So a review can later tell it from finished and from deleted. It can be reopened. Cancelling a task cancels what is open inside it.
+- A cancelled task does not count as finished, in rings, on goals or in Analytics.
+- Rescheduling keeps the time of day. A reminder moves along.
+
+## Parts 4 to 7
+
+The user asked for these four on 2026-12-29, ahead of Inbox and Quick add. The choices below are ours unless marked otherwise.
+
+**Fields**, all optional and absent until used, repaired when damaged, never making older saved data look different: `length` (whole minutes, 1 to 1440), `notes` (plain text), `repeat` (below).
+
+**Task details**
+- "…" on a task opens its details in the panel on the right, in place of New task and the books, with a way back. It holds everything the small "…" panel holds now, so that one goes.
+- In it: title, notes, book, day, time, length, reminder, important, urgent, the steps inside (tick, add, open), cancel, delete. Changes are saved as they are made.
+- Clicking a title still edits it in place. A row shows a small mark for notes, and the length.
+- On a narrow screen the details open where the small panel did, or cover the page: whatever stays usable with one thumb.
+- New task gets the length too.
+- In the calendar a task with a time and a length takes up that length, and pulling its edge changes it, as with events.
+
+**Repeating**
+- `repeat`: every day, chosen weekdays, every week, every month, or a number of days after finishing. Needs a day.
+- Finishing one keeps it as finished and brings the next, with its book, notes, length, time, reminder, importance and steps (open again). Cancelling one skips it and also brings the next.
+- The next day is always today or later than today, never one that was missed. So missed ones never pile up: there is one open task per repeating task.
+- Every month on the 31st means the last day of shorter months, and goes back to the 31st after.
+- Reopening a finished one gives back just that one, without repeating. Undo takes back both.
+- Only the next one is in the calendar, not all later ones.
+
+**Search and filters**
+- A field above the list, reached with "/". It looks in titles and notes of every book, finished ones last.
+- Filters beside it: book, day (left over, today, next seven days, no day), length (up to 15, 30, 60 minutes, longer, none). They work together and are not saved. One press clears them.
+
+**Several at once**
+- Select puts a tick for choosing on every row; Shift chooses a range, also Ctrl-click without Select. A bar then offers Done, Reschedule, Move, Cancel and Delete.
+- Each is one change with one undo. Choosing a task and something inside it counts once.
+
+## Approaches to left over
+
+- **Ask (chosen).** Costs a few seconds, and today stays honest.
+- **Move to today by itself.** No effort, but old tasks pile up unseen. This is how Today works until part 2 is done.
+
+## Rules
+
+- Tasks saved now stay as they are. New fields are optional and absent until used.
+- Each part is finished, checked and in use before the next one starts.
+- Fast with 2,000 tasks. Opening the largest book takes about 0.7 s now and should become quicker.
+
+## Not in this module
+
+Reminders while the app is closed (needs the Windows app), tasks linked to goals (comes with Goals), Plan my day and Focus mode (the next modules).
