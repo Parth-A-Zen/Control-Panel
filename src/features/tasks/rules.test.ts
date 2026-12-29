@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { initialState, parseState, type State } from '../../core/state.ts'
 import {
-  LATER, addBook, addTask, areaOf, branchOf, cancelTask, cancelled, deleteBook, deleteTask, dueTasks, editTask, finishedIn, groupTasks, matrixOf, moveBook, moveTask, isImportant, isUrgent, leftOver, outline, remindAt, renameBook, setArea, stepTask, tasksFor, toggleTask,
+  LATER, NO_FILTER, addBook, addTask, areaOf, branchOf, cancelTask, cancelled, deleteBook, deleteTask, dueTasks, editTask, findTasks, finishedIn, groupTasks, matrixOf, moveBook, moveTask, isFilter, isImportant, isUrgent, leftOver, outline, remindAt, renameBook, setArea, stepTask, tasksFor, toggleTask, type Filter,
 } from './rules.ts'
 import { periodOf } from '../analytics/rules.ts'
 
@@ -294,4 +294,24 @@ test('a wrong reminder is dropped, and a task without one is saved as before', (
   assert.ok(!('remind' in load({ day: '', time: '' })))
   assert.deepEqual([load({ again: 'x' }).remind, 'again' in load({ again: 'x' })], [10, false])
   assert.deepEqual(Object.keys(addTask(initialState, { id: 'a', title: 'a', day: '', time: '', remind: undefined }).tasks[0]), ['book', 'parent', 'folded', 'done', 'area', 'id', 'title', 'day', 'time'])
+})
+
+test('a search finds tasks with every word in the title or the notes, in any order, without capitals and accents', () => {
+  const s = [['a', 'Buy milk', 'and Oats'], ['b', 'Café CRÈME (1+1)', undefined], ['c', 'दिन की', 'x']].reduce((s, [id, title, notes]) => addTask(s, { id: id!, title: title!, day: '', time: '', notes }), initialState)
+  const find = (words: string) => findTasks(s.tasks, { ...NO_FILTER, words }, '2026-12-28').map((t) => t.id).join('')
+  assert.deepEqual(['oat MILK ', 'cafe creme', 'CAFE\u0301', '(1+', 'milk tea', 'milkand', 'की', 'का', ' '].map(find), ['a', 'b', 'b', 'b', '', '', 'c', '', 'abc'])
+})
+
+test('filters work together, and what is found goes by day, with the closed ones last', () => {
+  const today = '2026-12-28'
+  const s = ([['none', ''], ['week', '2027-01-03', 60], ['later', '2027-01-04', 61], ['today', today, 15], ['left', '2026-12-20', 16], ['cancelled', today, 30], ['done', '2026-12-20', 1440]] as const)
+    .reduce((s, [id, day, length]) => addTask(s, { id, title: id, day, time: '', ...(length && { length }) }), addBook(initialState, { id: 'other', name: 'Other' }))
+  const { tasks } = cancelTask(toggleTask(moveTask(s, 'week', { book: 'other', parent: null, before: null }), 'done', '2026-12-26'), 'cancelled', '2026-12-27')
+  const find = (filter: Partial<Filter>) => findTasks(tasks, { ...NO_FILTER, ...filter }, today).map((t) => t.id).join()
+  assert.equal(find({}), 'left,today,week,later,none,cancelled,done')
+  assert.deepEqual((['left', 'today', 'week', 'none'] as const).map((day) => find({ day })), ['left', 'today,cancelled', 'today,week,cancelled', 'none'])
+  assert.deepEqual(([15, 30, 60, 'more', 'none'] as const).map((length) => find({ length })), ['today', 'left,today,cancelled', 'left,today,week,cancelled', 'later,done', 'none'])
+  assert.equal(find({ book: 'other' }), 'week')
+  assert.equal(find({ day: 'week', length: 30, words: 'o' }), 'today')
+  assert.deepEqual([NO_FILTER, { ...NO_FILTER, words: ' ' }, { ...NO_FILTER, length: 15 as const }].map(isFilter), [false, false, true])
 })

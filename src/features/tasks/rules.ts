@@ -20,7 +20,7 @@ export type Remind = (typeof REMINDERS)[number]
  * `cancelled` is there only for one that was cancelled, on the day in `done`. So it is closed like a finished one, but does not count as finished.
  * `remind` is absent without a reminder, and needs a day. `again` is the moment, in ms, a reminder that was put off comes back.
  */
-export type Task = { id: string; title: string; day: string; time: string; done: string | null; cancelled?: true; book: string; parent: string | null; folded: boolean; area: Area; remind?: Remind; again?: number }
+export type Task = { id: string; title: string; day: string; time: string; done: string | null; cancelled?: true; book: string; parent: string | null; folded: boolean; area: Area; remind?: Remind; again?: number; length?: number; notes?: string }
 export type Book = { id: string; name: string }
 export type TasksData = {
   tasks: Task[]
@@ -61,6 +61,29 @@ export function groupTasks(tasks: Task[], today: string) {
     coming: byTime.filter((t) => !t.done && t.day > today),
     finished: byTime.filter((t) => t.done && !now.includes(t)).sort((a, b) => b.done!.localeCompare(a.done!)),
   }
+}
+
+/** What is looked for. Everything '' looks for nothing. `length` is the most minutes a task may take. */
+export type Filter = { words: string; book: string; day: '' | 'left' | 'today' | 'week' | 'none'; length: '' | 15 | 30 | 60 | 'more' | 'none' }
+export const NO_FILTER: Filter = { words: '', book: '', day: '', length: '' }
+export const isFilter = (filter: Filter) => Object.values(filter).some((v) => String(v).trim())
+
+/** Without capitals and accents. Only the marks of Latin, Greek and Cyrillic letters, as in other scripts they are letters of their own. */
+const plain = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+
+/** The tasks that fit all of a filter: by day, then those without one, and last the closed ones, the latest first. */
+export function findTasks(tasks: Task[], { words, book, day, length }: Filter, today: string): Task[] {
+  const all = plain(words).split(/\s+/).filter(Boolean)
+  const end = addDays(today, 6)
+  const onDay = (t: Task) => (day === 'left' ? isLeftOver(t, today) : day === 'none' ? !t.day : t.day >= today && t.day <= (day === 'today' ? today : end))
+  const isLong = ({ length: own }: Task) => (length === 'none' ? !own : length === 'more' ? !!own && own > 60 : !!own && own <= +length)
+  const hasWords = (t: Task) => {
+    const text = plain(`${t.title}\n${t.notes ?? ''}`)
+    return all.every((w) => text.includes(w))
+  }
+  return tasks
+    .filter((t) => (!book || t.book === book) && (!day || onDay(t)) && (!length || isLong(t)) && (!all.length || hasWords(t)))
+    .sort((a, b) => +!!a.done - +!!b.done || (b.done ?? '').localeCompare(a.done ?? '') || +!a.day - +!b.day || byDay(a, b))
 }
 
 type NewTask = Pick<Task, 'id' | 'title' | 'day' | 'time'> & Partial<Task>

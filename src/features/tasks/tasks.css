@@ -12,6 +12,16 @@
 .task-side[data-narrow='false'] { grid-area: 1 / 3 / span 2; align-self: start; position: sticky; top: var(--top); width: 17rem; max-height: calc(100dvh - var(--top) - 2rem); margin-left: 1.75rem; }
 .task-list { display: grid; align-content: start; grid-template-columns: minmax(0, 1fr); gap: calc(var(--gap) * 1.4); }
 
+/* The field with its filters below it. */
+.task-find { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+.all-tasks .find > input { padding-right: 6.25rem; scroll-margin: var(--top) 0 1rem; }
+.task-find input::-webkit-search-cancel-button { display: none; }
+.find > span { position: absolute; right: 0.25rem; top: 0.125rem; display: flex; }
+.all-tasks .find button { display: grid; place-items: center; width: 2.75rem; min-height: 2.75rem; padding: 0; border-radius: 1.25rem; }
+.all-tasks .find .quiet[data-on='true'] { background: var(--metal); color: var(--lit-ink); }
+.find-by { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.find-by > .choose { flex: 1 1 9.5rem; }
+
 /* A new task, above the books. On a low screen the books give way first, down to two rows, and then what is in the form scrolls. */
 .all-tasks .new-task { flex: none; display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 2.75rem; padding: 0 1rem; border-radius: 1rem; background: var(--well); color: var(--ink); font-weight: 700; }
 .new-task .icon { transition: rotate 0.25s; }

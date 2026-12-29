@@ -3,10 +3,9 @@ import { addDays } from '../../core/dates.ts'
 import type { State } from '../../core/state.ts'
 import { Icon, PLUS } from '../../ui/icons.tsx'
 import { Moves, calm } from '../../ui/moves.ts'
-import { Choice, DAY, ReminderField, Switches } from './TaskParts.tsx'
+import { BOOK, Choice, DAY, ReminderField, Switches } from './TaskParts.tsx'
 import type { Area, Task } from './rules.ts'
 
-const BOOK = 'M5 4h12a2 2 0 012 2v14H7a2 2 0 01-2-2zM5 18a2 2 0 012-2h12'
 /** `day` is null until one is chosen: today in All, or the task would not be seen there, and none in a book. */
 const EMPTY = { title: '', area: '' as Area, day: null as string | null, time: '', remind: undefined as Task['remind'], other: false }
 

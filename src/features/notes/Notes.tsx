@@ -4,7 +4,7 @@ import { LAMPS } from '../../core/state.ts'
 import { Ask, StorageNotice } from '../../storage/StorageParts.tsx'
 import { BIN, PEN } from '../../ui/TileMenu.tsx'
 import { clock, format, sameYear } from '../../ui/format.ts'
-import { Icon, PLUS } from '../../ui/icons.tsx'
+import { Icon, PLUS, SEARCH } from '../../ui/icons.tsx'
 import { Moves, calm } from '../../ui/moves.ts'
 import { brief, findNotes, isBlank, type Note } from './rules.ts'
 import { saveNotes, takeNotes } from './store.ts'
@@ -203,8 +203,8 @@ export function Notes() {
                   <h1>Notes</h1>
                   <button className="notes-new" aria-label="New note" title="New note (Alt+N)" onClick={add}><Icon path={PLUS} /></button>
                 </header>
-                <label className="notes-find">
-                  <Icon path="M10.500 4a6.500 6.500 0 100 13 6.500 6.500 0 000-13zM15.500 15.500L20 20" />
+                <label className="find notes-find">
+                  <Icon path={SEARCH} />
                   <input type="search" value={query} onChange={(e) => { setQuery(e.target.value); setLength(SOME) }} placeholder="Search" aria-label="Search notes" title="Search (/)" />
                 </label>
                 <span className="sr-only" role="status">{query.trim() && `${order.length} found`}</span>

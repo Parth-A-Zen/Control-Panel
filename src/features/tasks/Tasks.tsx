@@ -5,9 +5,10 @@ import { follow } from '../../ui/followPointer.ts'
 import { clockAt } from '../../ui/format.ts'
 import { Icon, DOWN, MORE, PLUS } from '../../ui/icons.tsx'
 import { Moves, calm } from '../../ui/moves.ts'
+import { Find } from './Find.tsx'
 import { NewTask } from './NewTask.tsx'
 import { BELL, BOLT, DAY, DayPanel, GRIP, LeftActs, REMIND_NAMES, STAR, Switches, TitleField, bookName, dayText, rescheduled, type TitleProps } from './TaskParts.tsx'
-import { addBook, addTask, after, branchOf, cancelTask, cancelled, deleteBook, deleteTask, editTask, groupTasks, isFinished, isImportant, isLeftOver, isUrgent, moveBook, moveTask, outline, placeTask, renameBook, setArea, stepTask, toggleTask, deleted, toggled, type Place, type Row, type Task } from './rules.ts'
+import { NO_FILTER, addBook, addTask, after, branchOf, cancelTask, cancelled, deleteBook, deleteTask, editTask, findTasks, groupTasks, isFilter, isFinished, isImportant, isLeftOver, isUrgent, moveBook, moveTask, outline, placeTask, renameBook, setArea, stepTask, toggleTask, deleted, toggled, type Place, type Row, type Task } from './rules.ts'
 import './tasks.css'
 
 type Edit = (state: State) => State
@@ -34,6 +35,8 @@ const STEPS: [Step, string, string][] = [
 ]
 /** How far a drag goes sideways to reach the next level. */
 const LEVEL = 24
+/** How many of the found tasks are shown at first, and with each Show more. */
+const SOME = 50
 /** Too narrow for the books beside the list. Not in the styles, or moves.ts could not see the change coming. */
 const NARROW = matchMedia('(max-width: 68rem)')
 const watchNarrow = (tell: () => void) => {
@@ -44,7 +47,12 @@ const watchNarrow = (tell: () => void) => {
 /** Every task, in books. All gathers the ones with a date; a book shows its tasks inside one another. */
 export function AllTasks({ state, today, update, change, look, pick, newTask }: Props) {
   const narrow = useSyncExternalStore(watchNarrow, () => NARROW.matches)
-  const book = state.books.find((b) => b.id === state.openBook)
+  const [asked, setFilter] = useState(NO_FILTER)
+  const filter = state.books.some((b) => b.id === asked.book) ? asked : { ...asked, book: '' } // the book may be deleted
+  const [most, setMost] = useState(SOME)
+  /** While something is looked for, what is found takes the place of the list, and works as All does. */
+  const found = isFilter(filter) ? findTasks(state.tasks, filter, today) : null
+  const book = found ? undefined : state.books.find((b) => b.id === state.openBook)
   const [editing, setEditing] = useState<string | null>(null)
   /** The one last edited, whose field fades back into plain text. */
   const edited = useRef(editing)
@@ -77,11 +85,18 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
   const apply = (edit: Edit) => {
     if (edit(state) !== state) update(edit)
   }
+  /** What is found may not be any more after a change, so there it offers an undo. */
+  const rename = (id: string, text: string) => {
+    const edit = (s: State) => typed(s, id, text)
+    if (found && edit(state) !== state) change(`Renamed “${text.trim()}”`, edit)
+    else apply(edit)
+  }
   const shown = draft ? placeTask(state, { ...draft, title: '', day: '', time: '' }, draft.before) : state
   const rows = book ? outline(shown.tasks, book.id, opened) : []
 
   const open = (id: string) => {
     look((s) => ({ ...s, openBook: id }))
+    setFilter(NO_FILTER)
     setOpened(new Set())
     stop()
     lastAdded.current = null
@@ -107,7 +122,7 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
   }
   const title: TitleProps = {
     save: (id, text) => {
-      apply((s) => typed(s, id, text))
+      rename(id, text)
       stop()
     },
     cancel: (id) => {
@@ -119,9 +134,9 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
     next: (id, text) => {
       if (draft && !text.trim()) return title.cancel(id)
       const saved = typed(state, id, text)
-      apply((s) => typed(s, id, text))
+      rename(id, text)
       if (!book) {
-        focusNext.current = id
+        focusOn(saved.tasks.find((t) => t.id === id)!, true)
         return stop()
       }
       const task = saved.tasks.find((t) => t.id === id)!
@@ -144,6 +159,11 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
     const branch = branchOf(state.tasks, task.id)
     const at = all.indexOf(task.id)
     focusNext.current = all.slice(at).find((id) => !branch.has(id)) ?? all[at - 1] ?? ''
+  }
+  /** For when a task has changed. In All it is up to `stays` whether it is still there. */
+  const focusOn = (task: Task, stays: boolean) => {
+    if (found ? findTasks([task], filter, today).length : stays) focusNext.current = task.id
+    else focusBeside(task)
   }
   const remove = (task: Task) => {
     focusBeside(task)
@@ -212,7 +232,7 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
     const isDraft = draft?.id === t.id
     const late = isLeftOver(t, today)
     const left = late && !book
-    const day = t.day && (book || t.day !== today) && dayText(t.day, today)
+    const day = t.day && (book || found || t.day !== today) && dayText(t.day, today)
     const marks = [isImportant(t.area) && ['Important', STAR], isUrgent(t.area) && ['Urgent', BOLT], t.remind !== undefined && [`Reminder, ${REMIND_NAMES[t.remind].toLowerCase()}`, BELL]].filter((m) => !!m)
     const panelOf = (kind: 'day' | 'more') => ({
       'aria-expanded': panel?.id === t.id && panel.kind === kind,
@@ -243,7 +263,7 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
           </>
         )}
         <input type="checkbox" checked={!!t.done} disabled={isDraft} aria-label={t.title || 'New task'} onChange={(e) => {
-          if (left && e.target.matches(':focus-visible')) focusBeside(t)
+          if ((left || found) && e.target.matches(':focus-visible')) focusBeside(t)
           change(toggled(t, state.tasks), (s) => toggleTask(s, t.id, today))
         }} />
         {editing === t.id ? <TitleField id={t.id} title={t.title} {...title} /> : (
@@ -267,9 +287,9 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
             today={today}
             close={() => setPanel(null)}
             save={(when) => {
-              if (!left) return update((s) => editTask(s, t.id, when))
-              if (isLeftOver({ ...t, ...when }, today)) focusNext.current = t.id
-              else focusBeside(t)
+              if (!left && !found) return update((s) => editTask(s, t.id, when))
+              const next = { ...t, ...when }
+              focusOn(next, isLeftOver(next, today))
               change(rescheduled(t, when, today), (s) => editTask(s, t.id, when))
             }}
             pick={pick}
@@ -313,7 +333,7 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
     </li>
   )
 
-  const groups = groupTasks(state.tasks, today)
+  const groups = groupTasks(found ? [] : state.tasks, today)
   const within = Map.groupBy(state.tasks, (t) => t.parent) // once for the whole list, as branchOf for every row is slow
   const inside = (id: string): Task[] => (within.get(id) ?? []).flatMap((t) => [t, ...inside(t.id)])
   const flat = (tasks: Task[]) => tasks.map((task) => {
@@ -352,7 +372,22 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
         </div>
       </div>
       <div className="task-list">
-        {book ? rows.length > 0 && (
+        <Find filter={filter} found={found?.length} books={state.books} set={(next) => { setFilter(next); setMost(SOME) }} />
+        {found ? found.length > 0 && (
+          <section className="plate" data-open={found.some((t) => t.id === panel?.id)} aria-label="Found">
+            <ul key="found" className="rows" data-all>
+              {flat(found.slice(0, most))}
+              {found.length > most && (
+                <li key="more" className="row">
+                  <button className="quiet finished" onClick={(e) => {
+                    if (!e.detail) focusNext.current = found[most].id // with the keyboard, on to the first of them
+                    setMost(most + SOME)
+                  }}><Icon path={DOWN} />Show more <span key={found.length - most} className="when" data-glide>{found.length - most}</span></button>
+                </li>
+              )}
+            </ul>
+          </section>
+        ) : book ? rows.length > 0 && (
           <section className="plate" aria-label={book.name}>
             <ul key={book.id} ref={list} className="rows" data-order={state.books.indexOf(book)}>
               {rows.map((r) => ('task' in r ? row(r) : fold(r.fold, r.depth, r.count, r.open)))}
@@ -365,7 +400,8 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
             <ul className="rows" data-all>{flat(tasks)}</ul>
           </section>
         ))}
-        {!(book ? rows.some((r) => 'task' in r && !r.task.done) : due.length) && (
+        {found?.length === 0 && <p key="none" className="all-clear" data-glide>Nothing found</p>}
+        {!found && !(book ? rows.some((r) => 'task' in r && !r.task.done) : due.length) && (
           <div key={`clear ${!!book}`} className="all-clear" data-glide>
             <i><Icon path="M5 12.500l4.500 4.500L19 7.500" /></i>
             <p>{book ? 'All clear' : 'Nothing due'}</p>

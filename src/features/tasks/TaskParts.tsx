@@ -10,6 +10,7 @@ import { REMINDERS, areaOf, isImportant, isUrgent, remindAt, type Area, type Rem
 
 /** What the lists and the matrix are both made of. */
 export const DAY = 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'
+export const BOOK = 'M5 4h12a2 2 0 012 2v14H7a2 2 0 01-2-2zM5 18a2 2 0 012-2h12'
 export const GRIP = 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01'
 export const STAR = 'M12 4l2.500 5.100 5.500.8-4 3.900 1 5.600-5-2.700-5 2.700 1-5.600-4-3.900 5.500-.8z'
 export const BOLT = 'M13.500 3L5.500 13.500H11L10 21l8.500-11H13z'
