@@ -1,0 +1,92 @@
+/* Loaded before style.css, so anything that changes a shared style here starts with .lms. */
+.lms { max-width: 46rem; margin: 0 auto; padding: var(--top) var(--gap) 4rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(var(--gap) * 1.4); }
+.lms[data-view='all'] { max-width: 56rem; }
+.lms h1 { font-size: clamp(1.875rem, 5vw, 2.5rem); line-height: 1.1; text-wrap: balance; }
+.lms h1:focus { outline: none; }
+.lms h3 { margin: 0; font: 400 1.375rem/1.25 'Marcellus', 'Georgia', serif; color: var(--title); }
+.lms .plate { min-height: 0; }
+.lms a.plate { color: inherit; text-decoration: none; transition: translate 0.2s; }
+.lms a.plate:hover { translate: 0 -0.1875rem; }
+
+/* A diamond is a lesson, as a stop is on Home: gold when finished, lit when it is the one to do. */
+.lms .gem, .lms-track li::before { transition: background-color 0.2s, box-shadow 0.2s, color 0.2s; }
+.lms .gem { flex: none; display: grid; place-items: center; rotate: 45deg; border-radius: 28%; background: var(--line); box-shadow: 0.125rem 0.125rem 0 var(--low); color: var(--muted); }
+.lms .gem .icon { width: 58%; height: 58%; rotate: -45deg; stroke-width: 2.5; }
+.lms [data-state='done'] > .gem, .lms [data-state='done'] .gem, .lms .gem[data-state='done'] { background: var(--metal); box-shadow: 0.125rem 0.125rem 0 var(--metal-low); color: var(--lit-ink); }
+.lms [data-state='now'] .gem, .lms .gem[data-state='now'], .lms [data-at='true'] > .gem { background: var(--lamp); box-shadow: 0.125rem 0.125rem 0 var(--lamp-low), 0 0 0 0.3125rem color-mix(in srgb, var(--lamp) 28%, var(--under, var(--plate))); color: var(--lit-ink); }
+
+.lms-button { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 1.375rem; border-radius: 1.25rem; background: var(--metal); box-shadow: 0 0.25rem 0 var(--metal-low); color: var(--lit-ink); font-weight: 700; text-decoration: none; }
+.lms-button:active { transform: translateY(0.1875rem); }
+.lms .lms-button[data-calm='true'] { background: var(--plate); box-shadow: 0 0.25rem 0 var(--low); color: var(--ink); font-weight: 500; }
+.lms .lms-button .icon { stroke-width: 2.5; }
+
+.lms-back { justify-self: start; display: flex; align-items: center; gap: 0.375rem; min-height: 2.75rem; margin: 0 0 -0.75rem -0.375rem; padding: 0 0.875rem 0 0.375rem; border-radius: 1.25rem; color: var(--ink); font-weight: 500; text-decoration: none; }
+.lms-back:hover { background: var(--plate); }
+.lms-skill { display: inline-flex; align-items: center; gap: 0.5rem; color: var(--muted); }
+a.lms-skill { min-height: 2.5rem; color: var(--ink); text-decoration: none; }
+a.lms-skill:hover { text-decoration: underline; text-underline-offset: 0.25rem; }
+
+.lms-track ol { --stop: 0.75rem; display: flex; padding: 0.375rem; }
+.lms-track li { flex: 1; display: flex; align-items: center; }
+.lms-track li:first-child { flex: none; }
+.lms-track li:not(:first-child)::before { content: ''; flex: 1; height: 0.375rem; background: var(--line); }
+.lms-track [data-state='done'] + li::before { background: var(--metal); }
+.lms-track .gem { width: var(--stop); height: var(--stop); }
+.lms-track .gem { box-shadow: none; }
+
+/* The next step */
+.lms .lms-next { padding: calc(var(--pad) * 1.375); gap: 0.5rem; }
+.lms-next strong { font: 400 clamp(1.75rem, 4.5vw, 2.75rem)/1.15 'Marcellus', 'Georgia', serif; color: var(--title); text-wrap: balance; }
+.lms-from { color: var(--muted); }
+.lms-next .lms-track { margin: 1.5rem 0; }
+.lms-next .lms-track ol { --stop: clamp(0.875rem, 3vw, 1.625rem); }
+.lms-next .lms-track li:not(:first-child)::before { height: 0.625rem; }
+.lms-next .lms-button { align-self: flex-start; }
+
+.lms section > h2 { font-size: 1.625rem; }
+.lms-courses { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr)); gap: calc(var(--gap) * 1.4) var(--gap); margin-top: 1.25rem; }
+.lms-courses > li { display: grid; }
+.lms-courses .plate { gap: 0.375rem; }
+.lms-courses .lms-track { margin-top: auto; padding-top: 1rem; }
+.lms .lms-emblem { width: 2.75rem; height: 2.75rem; margin: 0.5rem 0.5rem 1.25rem; }
+.lms .lms-emblem .icon { stroke-width: 2; }
+
+.lms-head { display: flex; align-items: center; gap: 1.5rem; margin-bottom: 0.5rem; --under: var(--wall); }
+.lms-head > div { flex: 1; min-width: 0; }
+.lms .lms-head h1 { font-size: clamp(1.75rem, 5vw, 2.125rem); }
+.lms .lms-head .lms-emblem { width: 3.5rem; height: 3.5rem; margin: 0.75rem; }
+
+/* The lessons, as a path going down */
+.lms-lessons { isolation: isolate; }
+.lms-lessons li { position: relative; }
+.lms-lessons li + li::before { content: ''; position: absolute; z-index: -1; left: 1.5rem; top: -1.75rem; width: 0.375rem; height: 3.5rem; margin-left: -0.1875rem; background: var(--line); }
+.lms-lessons [data-state='done'] + li::before { background: var(--metal); }
+.lms-lessons a { position: relative; display: flex; align-items: center; gap: 1.25rem; min-height: 3.5rem; padding: 0 1rem 0 0.75rem; border-radius: 1.25rem; color: inherit; text-decoration: none; }
+.lms-lessons a:hover .title { text-decoration: underline; text-underline-offset: 0.25rem; }
+.lms-lessons .title { flex: 1; min-width: 0; }
+.lms-lessons .gem { width: 1.5rem; height: 1.5rem; }
+.lms-lessons [data-state='now'] .title { font-weight: 700; }
+
+/* Reading */
+.lms[data-view='lesson'] > .lms-track { --under: var(--wall); }
+.lms article.plate { padding: calc(var(--pad) * 1.375); gap: 1.75rem; }
+.lms-text { display: grid; gap: 1.125rem; max-width: 62ch; font-size: 1.1875rem; line-height: 1.65; }
+.lms-video { display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: 1.25rem; background: var(--well); }
+.lms-video .gem { width: 3.75rem; height: 3.75rem; }
+.lms-link { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.5rem; padding: 0.625rem 1.25rem; border-radius: 1.25rem; background: var(--well); color: inherit; text-decoration: none; }
+.lms-link > span { overflow-wrap: anywhere; }
+.lms-link b { margin-right: 0.5rem; font-weight: 600; }
+.lms-link:hover b { text-decoration: underline; text-underline-offset: 0.25rem; }
+.lms-foot { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 0.5rem; }
+.lms-foot > a:first-child { margin-right: auto; }
+.lms-foot > button { min-width: 11.5rem; } /* room for both texts, so that it keeps its size */
+
+@media (max-width: 40rem) {
+  .lms-next .lms-track li:not(:first-child)::before { height: 0.375rem; }
+  .lms-head { flex-wrap: wrap; gap: 1rem; }
+  .lms-head .lms-button { flex: 1 0 100%; }
+  .lms-next .lms-button { align-self: stretch; }
+  .lms-foot { flex-wrap: wrap; }
+  .lms-foot > * { flex: 1; }
+  .lms-foot > button { order: -1; flex-basis: 100%; }
+}

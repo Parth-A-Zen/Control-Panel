@@ -25,7 +25,8 @@ export function Path({ goal, today, onToggle }: { goal: Goal; today: string; onT
             return (
               <li key={m.id} style={{ left: percent(at), '--at': at } as CSSProperties}>
                 <button aria-pressed={!!m.done} aria-label={m.title} data-next={m === next} onClick={() => onToggle(m.id)}>
-                  {(m.done || i === stops.length - 1) && <Icon path={i === stops.length - 1 ? FLAG : CHECK} />}
+                  <Icon path={CHECK} shown={!!m.done && i < stops.length - 1} />
+                  <Icon path={FLAG} shown={i === stops.length - 1} />
                 </button>
                 <span className="path-name" aria-hidden="true">{m.title}</span>
               </li>

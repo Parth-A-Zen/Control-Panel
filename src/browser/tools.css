@@ -1,0 +1,36 @@
+/* May load before or after style.css, so anything that changes a shared style here starts with .tools. */
+.tools { max-width: 60rem; margin: 0 auto; padding: var(--top) var(--gap) 12rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(var(--gap) * 2); }
+.tools h1 { font-size: 2.5rem; line-height: 1.1; }
+/* dense, so that the tiles after the one being changed still fill its row above the form. */
+.tools > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(8.5rem, 100% / 3 - 1rem), 1fr)); grid-auto-flow: dense; gap: 2.25rem 2rem; }
+.tool { position: relative; min-width: 0; }
+.tool:has(> .panel) { z-index: 1; }
+.tools .tool > :is(a, button:first-child) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; width: 100%; padding: 0; border-radius: 2rem; background: none; box-shadow: none; color: var(--ink); font-size: 1.125rem; font-weight: 500; line-height: 1.25; text-align: center; text-decoration: none; }
+.tool b { display: grid; place-items: center; aspect-ratio: 1; border-radius: 2rem; background: var(--plate); box-shadow: var(--sheets); color: var(--title); font: 400 3.5rem/1 'Marcellus', 'Georgia', serif; transition: translate 0.2s; }
+.tool > :is(a, button):hover b { translate: 0 -0.25rem; }
+.tool > :is(a, button) > span:not(.sr-only) { padding: 0 0.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool > .tile-more { top: 0.25rem; right: 0.25rem; }
+.tool > .panel { top: 3.25rem; }
+.tools .tool-add b { background: var(--low); box-shadow: none; color: var(--muted); }
+.tools .tool-add span { color: var(--muted); }
+.tool-add .icon { width: 2.25rem; height: 2.25rem; stroke-width: 2.5; }
+.tool-form { scroll-margin: 1rem 0 6rem; grid-column: 1 / -1; padding: var(--gap); border-radius: 2rem; background: var(--plate); box-shadow: 0 0.375rem 0 var(--low); }
+.tools .add input { flex: 1; }
+.tools .add input + input { flex: 2; }
+
+/* Before the first one, the way to add it has the page to itself. */
+.tools[data-empty='true'] > ul { grid-template-columns: minmax(0, 1fr); padding-top: clamp(1.5rem, 9vh, 6rem); }
+.tools .tool-add[data-empty='true'] { justify-self: center; width: min(14rem, 100%); }
+.tools .tool-add[data-empty='true'] b { background: var(--lamp); box-shadow: 0 0.5rem 0 var(--lamp-low), 0 1.25rem 0 -0.375rem var(--lower); color: var(--lit-ink); border-radius: 2.75rem; }
+.tools .tool-add[data-empty='true'] button { gap: 2.25rem; }
+.tools .tool-add[data-empty='true'] span { color: var(--title); font: 400 1.625rem/1.25 'Marcellus', 'Georgia', serif; }
+.tools .tool-add[data-empty='true'] .icon { width: 4rem; height: 4rem; }
+
+@media (max-width: 40rem) {
+  .tools > ul { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.75rem 1rem; }
+  /* The menu is wider than a tile, so at the sides it stays on the screen. */
+  .tool[data-column='0'] > .panel { left: 0; translate: 0; }
+  .tool[data-column='2'] > .panel { left: auto; right: 0; translate: 0; }
+  .tool b { border-radius: 1.75rem; font-size: 2.75rem; }
+  .tools .tool > :is(a, button:first-child) { gap: 1rem; font-size: 1rem; }
+}

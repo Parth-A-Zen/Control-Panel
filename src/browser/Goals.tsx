@@ -60,7 +60,7 @@ function GoalCard({ goal, today, update, remove }: { goal: Goal; today: string; 
     <section className="plate" aria-label={goal.title}>
       <div className="goal-head">
         <h2>{goal.title}</h2>
-        <span className="when">{paceText(pace(goal, today))}</span>
+        <span key={paceText(pace(goal, today))} className="when" data-glide>{paceText(pace(goal, today))}</span>
       </div>
       <Path goal={goal} today={today} onToggle={(id) => update((g) => toggleMilestone(g, id, today))} />
       {goal.milestones.length > 0 && (

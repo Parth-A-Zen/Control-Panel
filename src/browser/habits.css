@@ -1,0 +1,79 @@
+/* May load before or after style.css, so anything that changes a shared style here starts with .habits. */
+.habits { max-width: 48rem; margin: 0 auto; padding: var(--top) var(--gap) 6rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(var(--gap) * 1.4); }
+.habits header { display: flex; align-items: center; justify-content: space-between; min-height: 4.5rem; }
+.habits h1 { font-size: 2.5rem; line-height: 1.1; }
+.habits .plate { min-height: 0; gap: 0.5rem; }
+.habits .add { flex-wrap: nowrap; }
+.habits .add button { flex-shrink: 0; }
+.habits .start { margin-top: clamp(3rem, 12vh, 7rem); cursor: pointer; }
+
+/* Today, all habits together. */
+.habit-ring { position: relative; display: grid; place-items: center; width: 4.5rem; height: 4.5rem; color: var(--lamp); }
+.habit-ring::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--lamp) calc(var(--ring) * 1turn), var(--plate) 0); mask: radial-gradient(circle closest-side, transparent 74%, #000 76%); }
+@property --ring { syntax: '<number>'; inherits: true; initial-value: 0; }
+.habit-ring { --ring: var(--part); transition: --ring 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.habit-ring .icon { width: 1.75rem; height: 1.75rem; stroke-width: 2.5; }
+
+.habit, .habit-days { --day: 2.75rem; --run: 3.75rem; }
+.habit-days { display: grid; grid-template-columns: repeat(7, var(--day)); justify-content: end; padding-right: var(--run); color: var(--muted); font-size: 0.875rem; text-align: center; }
+.habit-days [data-today='true'] { color: var(--ink); font-weight: 700; }
+.habit { display: grid; grid-template-columns: minmax(0, 1fr) auto var(--run); align-items: center; padding: 0.375rem 0; }
+.habits .habit-name { grid-area: 1 / 1; justify-self: start; display: flex; align-items: center; gap: 0.5rem; max-width: 100%; min-height: 2.75rem; margin-left: -0.75rem; padding: 0.375rem 0.75rem; border-radius: 1rem; background: none; box-shadow: none; color: inherit; font-size: 1.125rem; font-weight: 500; line-height: 1.25; text-align: left; }
+.habits .habit-name:is(:hover, [aria-expanded='true']) { background: var(--well); }
+.habit-name > span { min-width: 0; overflow-wrap: anywhere; }
+.habit-name > .icon { color: var(--muted); opacity: 0; transition: opacity 0.2s, rotate 0.2s; }
+.habit-name:is(:hover, :focus-visible, [aria-expanded='true']) > .icon { opacity: 1; }
+.habit-name[aria-expanded='true'] > .icon { rotate: 180deg; }
+@media (hover: none) { .habit-name > .icon { opacity: 0.6; } }
+
+/* Seven days on a string. The days of a run are joined, and a day of rest is a small knot on the way. */
+.habit-week { grid-area: 1 / 2; isolation: isolate; display: grid; grid-template-columns: repeat(7, var(--day)); }
+.habits .habit-week button { position: relative; display: grid; place-items: center; min-height: 3rem; padding: 0; border-radius: 1rem; background: none; box-shadow: none; }
+.habits .habit-week button:active { transform: none; }
+.habit-week button::before { content: ''; position: absolute; z-index: -1; right: 50%; top: calc(50% - 0.1875rem); width: 100%; height: 0.375rem; background: var(--metal); transform-origin: 0 0; scale: 0 1; transition: scale 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.habit-week [data-link='true']::before { scale: 1; }
+.habit-week button:first-child::before { width: 50%; }
+.habit-week i { display: grid; place-items: center; width: 1.625rem; height: 1.625rem; rotate: 45deg; border: 0.1875rem solid var(--line); border-radius: 28%; background: var(--plate); color: var(--lit-ink); transition: background-color 0.2s, border-color 0.2s, scale 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* The tick. Drawn without a picture for each day, as a page of 30 habits opens a third faster this way. */
+.habit-week i::after { content: ''; width: 0.4375rem; height: 0.75rem; margin: -0.125rem 0 0 -0.125rem; border: solid; border-width: 0 0.1875rem 0.1875rem 0; border-radius: 0.0625rem; opacity: 0; scale: 0.5; transition: opacity 0.2s, scale 0.2s; }
+.habit-week [data-mark='kept'] i::after { opacity: 1; scale: 1; }
+.habit-week [data-mark='rest'] i { scale: 0.3; background: var(--line); }
+.habit-week [data-mark='kept'] i { background: var(--metal); border-color: var(--metal); }
+.habit-week [data-today='true'] i { width: 2rem; height: 2rem; }
+.habit-week [data-mark='open'] i { border-color: var(--lamp); background: var(--well); }
+.habit-week [data-today='true'][data-mark='kept'] i { background: var(--lamp); border-color: var(--lamp); }
+.habit-week button:hover i { scale: 1.12; }
+.habit-week [data-mark='rest']:hover i { scale: 0.5; }
+.habit-week [aria-pressed='true']:focus:not(:focus-visible) i { animation: pop 0.35s; }
+
+.habit-run { grid-area: 1 / 3; justify-self: end; display: flex; align-items: center; gap: 0.25rem; color: var(--title); font-size: 1.125rem; font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
+.habit-run .icon { color: var(--gold); }
+
+.habit-editor { grid-column: 1 / -1; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin: 0.5rem 0 1rem; padding: 1rem; border-radius: 1.5rem; background: var(--well); }
+.habit-editor > input { flex: 1 1 10rem; min-width: 0; min-height: 2.75rem; padding: 0 1.125rem; border: 1px solid var(--line); border-radius: 1.25rem; background: var(--plate); }
+.habit-steps, .habit-plan { display: flex; gap: 0.25rem; }
+.habit-plan { flex-basis: 100%; }
+.habits .habit-editor button { flex: 0 1 2.75rem; display: grid; place-items: center; min-width: 2.5rem; min-height: 2.75rem; padding: 0; border-radius: 1rem; }
+.habits .habit-plan button { background: var(--plate); color: var(--ink); }
+.habits .habit-editor button:hover { background: var(--plate); color: var(--ink); }
+.habits .habit-plan [aria-pressed='true'], .habits .habit-plan [aria-pressed='true']:hover { background: var(--metal); color: var(--lit-ink); }
+.habits .habit-steps button { min-width: 2.75rem; }
+.habits .habit-steps [aria-disabled='true'] { opacity: 0.35; cursor: default; }
+
+.habit-months, .habit-weeks { --weeks: 26; display: grid; grid-template-columns: repeat(var(--weeks), minmax(0, 1fr)); }
+.habit-weeks { grid-template-rows: repeat(7, auto); grid-auto-flow: column; justify-items: center; gap: 0.5rem 0; }
+.habit-months span { grid-row: 1; grid-column: calc(var(--week) - 26 + var(--weeks)); width: 0; padding-left: 0.25rem; white-space: nowrap; color: var(--muted); font-size: 0.875rem; }
+.habit-weeks i { width: min(1rem, 72%); aspect-ratio: 1; border-radius: 28%; background: color-mix(in srgb, var(--lamp) calc(var(--share) * 80%), var(--low)); transition: background-color 0.3s, scale 0.3s; }
+.habit-weeks [data-rest='true'] { scale: 0.3; }
+
+@media (max-width: 40rem) {
+  .habit-days { --run: 0rem; --day: minmax(0, 1fr); justify-content: stretch; }
+  /* The days move under the name, across the whole width. */
+  .habit { --day: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) auto; padding: 0.625rem 0; }
+  .habit-run { grid-column: 2; }
+  .habit-week { grid-area: 2 / 1 / auto / -1; }
+  .habit-editor { grid-row: 3; margin-inline: -0.625rem; padding: 0.75rem; }
+  .habit-plan { gap: 0.125rem; }
+  .habit-months, .habit-weeks { --weeks: 16; }
+  :is(.habit-months, .habit-weeks) [data-early='true'] { display: none; }
+}

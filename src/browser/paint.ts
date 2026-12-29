@@ -22,6 +22,10 @@ type Live = {
 type Colour = [number, number, number]
 
 const MOVE = 700
+/** The most dots to paint. A larger or denser screen gets a slightly softer tree, or its pictures would take hundreds of megabytes. */
+const SHARP = 3.2e6
+/** Keeps a picture in ordinary memory. On the graphics card a moving one takes some 100 bytes for each dot, which came to over 1 GB on large screens. */
+const LEAN: CanvasRenderingContext2DSettings = { willReadFrequently: true }
 const NAMED = [1, 1, 0.8, 0.55]
 const LEAF_AT = [0.4, 0.55, 0.7, 0.62, 0.47, 0.78]
 /** Which of the three spreads each of the seven points of a branch uses. */
@@ -64,11 +68,11 @@ function onScreen(p: number[], [left, top, right, bottom]: number[]) {
 
 /** Paints the tree. It works only while something is moving, and picks up from wherever things are if interrupted. */
 export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
-  const screen = canvas.getContext('2d')!
+  const screen = canvas.getContext('2d', LEAN)!
   /** The whole tree asleep, painted once, with its nodes apart so that an awake branch can go between. Pointing at a branch then costs only that branch. */
-  const [restingWood, restingNodes] = [0, 1].map(() => document.createElement('canvas').getContext('2d')!)
+  const [restingWood, restingNodes] = [0, 1].map(() => document.createElement('canvas').getContext('2d', LEAN)!)
   let rested = false
-  const sheet = document.createElement('canvas').getContext('2d')!
+  const sheet = document.createElement('canvas').getContext('2d', LEAN)!
   let sheetCell = 0
   let ctx = screen
   let live: Live[] = []
@@ -87,13 +91,14 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
 
   const measure = () => {
     const [mine, its] = [canvas.getBoundingClientRect(), tree.getBoundingClientRect()]
-    const dpr = Math.min(devicePixelRatio, 2) // sharper than this cannot be seen, and costs a lot
+    const dpr = Math.min(devicePixelRatio, 2, Math.sqrt(SHARP / (mine.width * mine.height || 1))) // sharper than 2 cannot be seen, and costs a lot
     const [w, h] = [Math.round(mine.width * dpr), Math.round(mine.height * dpr)]
     if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h]
     view = { scale: its.width / 1600, x: its.left - mine.left, y: its.top - mine.top, dpr }
     rested = false
   }
   const recolour = () => {
+    for (const fade of document.documentElement.getAnimations()) if (fade instanceof CSSTransition) fade.finish() // a theme on its way would be read halfway
     for (const name of TOKENS) {
       canvas.style.color = `var(--${name})`
       colours[name] = getComputedStyle(canvas).color.match(/[\d.]+/g)!.slice(0, 3).map(Number) as Colour
@@ -177,9 +182,9 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
     if (!rested) {
       const asleep = live.map((l) => ({ ...l, lit: 0, sap: 0, named: rest(l) }))
       for (const layer of [restingWood, restingNodes]) {
-        layer.canvas.width = canvas.width
-        layer.canvas.height = canvas.height
         ctx = layer
+        if (layer.canvas.width !== canvas.width || layer.canvas.height !== canvas.height) [layer.canvas.width, layer.canvas.height] = [canvas.width, canvas.height]
+        else clear()
         draw(asleep, layer === restingWood ? 'wood' : 'nodes')
       }
       ctx = screen
@@ -458,6 +463,9 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
     },
     stop() {
       cancelAnimationFrame(frame)
+      frame = -1 // so that nothing wakes it again
+      // Given back at once, or several screens' worth of pictures would wait for the browser to clean up.
+      for (const { canvas } of [screen, restingWood, restingNodes, sheet]) canvas.width = 0
       observer.disconnect()
       dark.removeEventListener('change', refresh)
     },

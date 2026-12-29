@@ -1,0 +1,123 @@
+/* Loaded before style.css, so anything that changes a shared style here starts with .all-tasks. */
+.all-tasks { --step: 1.75rem; --deepest: 8; max-width: 48rem; margin: 0 auto; padding: var(--top) var(--gap) 6rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(var(--gap) * 1.4); }
+.all-tasks h1 { font-size: 2.5rem; line-height: 1.1; }
+.all-tasks .plate { min-height: 0; gap: 0.75rem; }
+
+.all-tasks .books { display: flex; flex-wrap: wrap; gap: 0.625rem 0.5rem; }
+.all-tasks .books { position: relative; z-index: 2; }
+.all-tasks .books > button, .book { min-height: 2.75rem; border-radius: 1.375rem; color: var(--ink); font-weight: 500; }
+.all-tasks .books > button, .all-tasks .book::before { background: var(--plate); box-shadow: 0 0.25rem 0 var(--low); }
+.book { position: relative; z-index: 0; display: flex; max-width: 100%; }
+.book:has(> .panel) { z-index: 1; }
+.book, .book::before { transition: background-color 0.15s, color 0.15s, box-shadow 0.15s, outline-color 0.15s; }
+.all-tasks .book > button { min-width: 0; min-height: 2.75rem; border-radius: 1.375rem; background: none; box-shadow: none; color: inherit; font-weight: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.all-tasks .books > [aria-pressed='true'], .book[data-on='true'] { color: var(--lit-ink); }
+.all-tasks .books > [aria-pressed='true'], .all-tasks .book[data-on='true']::before { background: var(--metal); box-shadow: 0 0.25rem 0 var(--metal-low); }
+.all-tasks .book > [aria-pressed='true'] { padding-right: 0.5rem; }
+.all-tasks .book > .book-more { flex: none; display: grid; place-items: center; padding: 0 0.875rem 0 0.375rem; }
+.all-tasks .books > .book-add { display: grid; place-items: center; width: 2.75rem; padding: 0; background: none; box-shadow: none; color: var(--muted); }
+.all-tasks .books > button:hover:not([aria-pressed='true']), .all-tasks .book:hover:not([data-on='true'])::before { background: var(--well); color: var(--ink); }
+.books > input { width: 10rem; min-height: 2.75rem; padding: 0 1.25rem; border: 1px solid var(--line); border-radius: 1.375rem; background: var(--well); }
+/* While a task is held, the books it can go to stand out, and the one under it most. */
+[data-dragging='true'] .book:not([data-on='true']) { outline: 2px dashed var(--muted); outline-offset: -2px; }
+[data-dragging='true'] .book[data-over='true'] { outline: 3px solid var(--lamp); }
+
+/* A diamond is a task, as in the calendar. Its colour says how pressing the group is. */
+.all-tasks .plate > h2 { display: flex; align-items: center; gap: 0.875rem; }
+.all-tasks .plate > h2::before { content: ''; flex: none; width: 0.75rem; height: 0.75rem; margin: 0.3125rem; rotate: 45deg; border-radius: 28%; background: var(--muted); }
+.all-tasks [data-group='Late'] > h2::before { background: var(--late); }
+.all-tasks [data-group='Today'] > h2::before { background: var(--lamp); }
+
+.rows { position: relative; }
+.row { position: relative; display: flex; align-items: center; gap: 0.5rem; min-height: 2.875rem; margin-left: calc(min(var(--depth), var(--deepest)) * var(--step)); outline: none; transition: opacity 0.2s; }
+.row:has(> .panel) { z-index: 1; }
+.row[data-moving='true'] { opacity: 0.35; }
+.all-tasks .fold { flex: none; width: 1.75rem; min-width: 0; min-height: 2.5rem; padding: 0; display: grid; place-items: center; }
+:is(.fold, .finished) > .icon, .grip { transition: rotate 0.2s, opacity 0.2s; }
+.fold[aria-expanded='false'] > .icon { rotate: -90deg; }
+.row-more .icon, .book-more .icon, .grip .icon { stroke-width: 3; }
+.all-tasks .task {
+  flex: 1; min-width: 0; min-height: 2.5rem; margin: 0; padding: 0.4375rem 0.5rem; border: 0; border-radius: 0.875rem; background: none; box-shadow: none;
+  color: inherit; font-weight: 400; line-height: 1.5; text-align: left; overflow-wrap: anywhere; cursor: text;
+}
+.all-tasks button.task:active { transform: none; }
+.all-tasks textarea.task { field-sizing: content; overflow: hidden; background: var(--well); outline: none; box-shadow: inset 0 0 0 2px var(--gold); transition: background-color 0.15s, box-shadow 0.15s; }
+@starting-style {
+  .all-tasks textarea.task { background: transparent; box-shadow: inset 0 0 0 2px transparent; }
+  .all-tasks button.task[data-edited='true'] { background: var(--well); box-shadow: inset 0 0 0 2px var(--gold); }
+}
+/* On its way out it is put back on the page, which would play the start again. */
+.all-tasks [inert] .task, .landing[inert] { transition: none; }
+.all-tasks button.task { text-decoration: line-through transparent; }
+.all-tasks .row > :checked + button.task { text-decoration-color: currentColor; color: var(--muted); }
+
+.row-end { flex: none; display: flex; align-items: center; gap: 0.25rem; }
+.all-tasks .ring { flex: none; margin-right: 0.5rem; background: conic-gradient(var(--lamp) calc(var(--part) * 1turn), var(--line) 0); }
+.all-tasks .row-end .quiet { display: grid; place-items: center; font-weight: 500; }
+.all-tasks .row-end .in-book { display: block; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.all-tasks .row-end .row-day { display: flex; justify-content: center; align-items: center; white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
+.row-day > span { display: flex; align-items: center; gap: 0.625rem; }
+.row-day[data-late='true'] > span::before { content: ''; width: 0.5rem; height: 0.5rem; rotate: 45deg; border-radius: 28%; background: var(--late); }
+[data-group='Late'] .row-day > span::before { display: none; }
+
+/* What goes with a task keeps to columns of its own, so that they line up from row to row. */
+@media (min-width: 40.01rem) {
+  /* Its last button sits in the margin, as the grip does on the other side, which leaves more room for the title. */
+  .row-end { display: grid; grid-template-columns: 1.5rem 4.25rem 7rem 2.5rem; margin-right: -1.25rem; }
+  .all-tasks .row-end > .ring { margin-right: 0; }
+  .row-end > .ring { grid-column: 1; }
+  .row-end > .when { grid-column: 2; justify-self: end; }
+  .row-end > .row-day { grid-column: 3; justify-self: start; }
+  .row-end > .row-more { grid-column: 4; }
+  [data-all] .row-end { grid-template-columns: 1.5rem 6.5rem 4.25rem 7rem 2.5rem; }
+  [data-all] .row-end > .in-book { grid-column: 2; justify-self: start; }
+  [data-all] .row-end > .when { grid-column: 3; }
+  [data-all] .row-end > .row-day { grid-column: 4; }
+  [data-all] .row-end > .row-more { grid-column: 5; }
+}
+.row-end > * { grid-row: 1; }
+
+/* A row stays quiet until it is pointed at, tapped or reached with the keyboard. */
+.grip, .row-more, .row-day[data-set='false'] { opacity: 0; }
+.row:is(:hover, :focus-within) :is(.grip, .row-more, .row-day) { opacity: 1; }
+.grip { position: absolute; left: calc(var(--pad) * -1 + 0.125rem - min(var(--depth), var(--deepest)) * var(--step)); display: grid; place-items: center; width: 1.75rem; height: 2.75rem; color: var(--muted); cursor: grab; touch-action: none; }
+.grip:active { cursor: grabbing; }
+
+.landing { --from: ; position: absolute; z-index: 1; top: 0; transition: translate 0.15s ease-out, left 0.15s ease-out; left: calc(min(var(--depth), var(--deepest)) * var(--step) + 1.75rem); right: 0; height: 0.25rem; margin-top: -0.125rem; border-radius: 0.125rem; background: var(--lamp); pointer-events: none; }
+.landing::before { content: ''; position: absolute; left: -0.375rem; top: -0.25rem; width: 0.75rem; height: 0.75rem; rotate: 45deg; border-radius: 28%; background: var(--lamp); }
+.ghost { position: fixed; z-index: 4; top: 0.75rem; left: 0.75rem; max-width: 16rem; padding: 0.5rem 1.125rem; border-radius: 1.25rem; background: var(--band); box-shadow: 0 0.25rem 0 var(--band-low); color: var(--band-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+
+.all-tasks .finished { display: flex; align-items: center; gap: 0.75rem; padding: 0 0.875rem 0 0.25rem; font-weight: 500; }
+.all-tasks .finished[aria-expanded='false'] > .icon { rotate: -90deg; }
+
+.panel { position: absolute; z-index: 2; top: calc(100% + 0.25rem); right: 0; width: 15rem; display: grid; gap: 0.25rem; padding: 0.625rem; border-radius: 1.5rem; background: var(--band); box-shadow: 0 0.375rem 0 var(--band-low); color: var(--band-ink); scroll-margin: 1rem; }
+.book > .panel { right: auto; left: 0; top: calc(100% + 0.625rem); }
+.all-tasks .panel button { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; padding: 0 0.875rem; border-radius: 1rem; background: none; box-shadow: none; color: inherit; font-weight: 500; text-align: left; overflow-wrap: anywhere; }
+.all-tasks .panel button:hover { background: var(--band-idle); }
+.all-tasks .panel [aria-pressed='true'] { background: var(--metal); color: var(--lit-ink); }
+.all-tasks .panel [aria-disabled='true'] { opacity: 0.35; cursor: default; }
+.panel :focus-visible { outline-offset: -3px; }
+.steps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.25rem; }
+.all-tasks .steps button { justify-content: center; padding: 0; background: var(--band-low); }
+.panel-fields { display: grid; gap: 0.375rem; padding: 0.375rem 0; }
+.panel-fields input { min-height: 2.75rem; min-width: 0; padding: 0 0.875rem; border: 0; border-radius: 1rem; background: #0004; color-scheme: dark; }
+
+.all-clear { display: grid; justify-items: center; gap: 2rem; padding: clamp(3rem, 12vh, 7rem) 0; color: var(--title); font: 400 1.625rem/1.25 'Marcellus', 'Georgia', serif; }
+.all-clear i { display: grid; place-items: center; width: 6rem; height: 6rem; border-radius: 1.75rem; background: var(--lamp); box-shadow: 0 0.375rem 0 var(--lamp-low), 0 1rem 0 -0.375rem var(--lower); color: var(--lit-ink); }
+.all-clear .icon { width: 2.5rem; height: 2.5rem; stroke-width: 2.5; }
+
+@media (max-width: 40rem) {
+  .all-tasks { --step: 0.875rem; --deepest: 4; }
+  /* Room for the whole date. */
+  .all-tasks .add input[type='date'] ~ button { flex-basis: 100%; }
+  .all-tasks .add:not(:has([type='date'])) { flex-wrap: nowrap; }
+  .all-tasks .add button { flex-shrink: 0; }
+  /* What goes with a task moves under its title, which keeps the full width. */
+  .row { flex-wrap: wrap; row-gap: 0; padding-block: 0.125rem; }
+  .all-tasks .task { flex-basis: 60%; }
+  .row-end { flex-basis: 100%; padding-left: 2rem; }
+  .all-tasks .rows:has(.fold) .row-end { padding-left: 4.25rem; }
+  .row-end > .quiet:first-child { margin-left: -0.125rem; }
+  .row:not(:hover, :focus-within) :is(.row-more, .row-day[data-set='false']) { display: none; }
+  .all-tasks .row-end .row-more { margin-left: auto; }
+}

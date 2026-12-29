@@ -1,6 +1,6 @@
 # Control Panel
 
-A personal management system. So far, in the browser: Home (direction and next step), Goals, Today, Calendar and the Tree.
+A personal management system. So far, in the browser: Home (direction and next step), Goals, Today, Tasks, Habits, Calendar (month, week and day), Files (kept in this browser), Tools (shortcuts to websites), LMS (courses, sample content for now) and the Tree.
 
 ```
 npm install

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { originAt, type State } from '../core/panel.ts'
 import { layout, nameOf, parentOf, type Id } from './branches.ts'
+import { Moves } from './moves.ts'
 import { painter } from './paint.ts'
 
 /** A tree to travel through: any branch can be entered, and then has the whole screen. The canvas shows it; the unseen buttons make it work with a keyboard and a screen reader. */
@@ -96,6 +97,7 @@ export function Tree({ leaves, growth, origin }: Pick<State, 'leaves' | 'growth'
         else if (target !== null && target !== focus) go(target)
       }}
     >
+      <Moves />
       <h1 className="sr-only">Tree</h1>
       <canvas ref={canvas} aria-hidden="true" />
       <div
@@ -134,9 +136,9 @@ export function Tree({ leaves, growth, origin }: Pick<State, 'leaves' | 'growth'
           >
             <nav aria-label="Way back">
               {/* Deep down, only the start and the nearest steps fit. */}
-              {trail.slice(0, -1).filter((_, i, all) => i === 0 || i > all.length - 3).map((id) => <button key={id} className="quiet" onClick={() => go(id)}>{nameOf(id)}</button>)}
+              {trail.slice(0, -1).filter((_, i, all) => i === 0 || i > all.length - 3).map((id) => <button key={id} data-glide className="quiet" onClick={() => go(id)}>{nameOf(id)}</button>)}
             </nav>
-            <h2>{here.name}</h2>
+            <h2><span key={here.id} data-glide>{here.name}</span></h2>
             <p className="pips" role="img" aria-label={`Level ${here.skill} of 5`}>{[1, 2, 3, 4, 5].map((n) => <i key={n} data-on={n <= here.skill} />)}</p>
           </section>
         )}

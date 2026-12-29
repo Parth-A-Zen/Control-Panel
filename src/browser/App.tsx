@@ -2,18 +2,25 @@ import { useEffect, useInsertionEffect, useRef, useState, type FormEvent } from 
 import { byNeed, pace } from '../core/goals.ts'
 import {
   PANELS, originAt,
-  addDays, addTask, dateOf, dayKey, monthGrid, tasksFor, toggleTask,
+  addDays, addTask, dateOf, dayKey, deleteTask, monthGrid, tasksFor, toggleTask,
   type State,
 } from '../core/panel.ts'
+import { CalendarPage } from './CalendarPage.tsx'
 import { Dock } from './Dock.tsx'
-import { clock, clockAt, format, longDate } from './format.ts'
+import { Files } from './Files.tsx'
+import { useEmptyTrash } from './fileStore.ts'
+import { clock, clockAt, deleted, format, longDate, toggled } from './format.ts'
 import { Goals } from './Goals.tsx'
+import { Habits } from './Habits.tsx'
 import { Home } from './Home.tsx'
-import { Month } from './Month.tsx'
+import { Lms } from './Lms.tsx'
+import { Moves } from './moves.ts'
 import { PAGES, go, usePage } from './pages.tsx'
 import { Scene } from './Scene.tsx'
 import { Settings } from './Settings.tsx'
 import { Side } from './Side.tsx'
+import { AllTasks } from './Tasks.tsx'
+import { Tools } from './Tools.tsx'
 import { Tree } from './Tree.tsx'
 import { KEY, load, save } from './storage.ts'
 
@@ -47,28 +54,40 @@ export function App() {
   const [dockOpen, setDockOpen] = useState(false)
   const adding = useRef(false)
   const titleInput = useRef<HTMLInputElement>(null)
+  const arrived = useRef(false)
+  const fading = useRef(0)
   const now = useNow()
   const today = dayKey(now)
   const day = picked ?? today
 
+  /** Also right for what finishes later, such as storing a file, when the state it started from is out of date. */
+  const latest = useRef(state)
   const store = (next: State) => {
+    latest.current = next
     setState(next)
     setProblem(save(next) ? '' : 'Your last change could not be saved. Browser storage may be full or blocked.')
   }
   // Any later change drops the undo, so undoing can never throw that change away.
   const update: Update = (change) => {
-    store(change(state))
+    store(change(latest.current))
     setUndo(null)
   }
   const change: Change = (what, change) => {
-    store(change(state))
-    setUndo({ what, before: state })
+    const before = latest.current
+    store(change(before))
+    setUndo({ what, before })
   }
+  /** For what comes by itself, such as a file that is now stored. The undo on offer stays, and keeps it too. */
+  const arrive: Update = (change) => {
+    store(change(latest.current))
+    setUndo((undo) => undo && { ...undo, before: change(undo.before) })
+  }
+  useEmptyTrash(state.trash, undo?.before.files, arrive)
 
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key !== KEY) return
-      setState(load().state)
+      setState((latest.current = load().state))
       setUndo(null)
     }
     addEventListener('storage', onStorage)
@@ -77,7 +96,7 @@ export function App() {
 
   const quickAdd = () => {
     setPicked(null)
-    if (location.pathname === '/today') return titleInput.current?.focus()
+    if (['/today', '/tasks'].includes(location.pathname)) return titleInput.current?.focus()
     adding.current = true
     go('/today')
   }
@@ -90,7 +109,7 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).matches('input:not([type=checkbox], [type=radio]), textarea')) return
-      const target = PAGES[Number(e.key) - 1]
+      const target = PAGES['1234567890'.indexOf(e.key)]
       if (target) {
         ;(document.activeElement as HTMLElement | null)?.blur() // or a link clicked earlier would hold the side panel open
         go(target.path)
@@ -106,7 +125,16 @@ export function App() {
   // Set before anything on the page is measured, or the backdrop would be seen sliding into place on arrival.
   useInsertionEffect(() => {
     const root = document.documentElement
-    root.style.colorScheme = state.theme === 'day' ? 'light' : 'dark'
+    root.style.transition = arrived.current ? '' : 'none' // the saved theme is there from the start
+    arrived.current = true
+    // While the colours of the whole page fade, everything on it just follows. Fades of their own would trail behind, and take most of the work.
+    const scheme = state.theme === 'day' ? 'light' : 'dark'
+    if (root.style.colorScheme !== scheme || root.dataset.lamp !== state.lamp) {
+      root.dataset.fading = ''
+      clearTimeout(fading.current)
+      fading.current = window.setTimeout(() => delete root.dataset.fading, 400)
+    }
+    root.style.colorScheme = scheme
     root.dataset.lamp = state.lamp
     root.dataset.spacing = state.spacing
     // The page is pushed away from wherever the tree starts.
@@ -131,28 +159,36 @@ export function App() {
 
   const content = {
     tasks: <Tasks {...view} time={time} setTime={setTime} titleInput={titleInput} change={change} />,
-    calendar: <Calendar key={day} {...view} />,
+    calendar: <Calendar {...view} />,
     note: <Note {...view} />,
     week: <Week {...view} />,
   }
 
   return (
     <>
+      <Moves />
       <Scene />
       {problem && <p className="problem" role="alert">{problem}</p>}
 
       <div className="page">
+       {/* The tree moves by itself, and would not stay fixed to the screen inside something that glides. */}
+       <div key={page.path} data-order={page.name === 'Tree' ? undefined : PAGES.findIndex((p) => p.path === page.path)}>
         {page.name === 'Home' && <Home state={state} today={today} change={change} onAddTask={quickAdd} week={<Week {...view} pick={(d) => { view.pick(d); go('/today') }} />} />}
         {page.name === 'Goals' && <Goals goals={state.goals} today={today} change={change} update={(edit) => update((s) => ({ ...s, goals: edit(s.goals) }))} />}
 
-        {page.name === 'Calendar' && <Month tasks={state.tasks} today={today} pick={(d) => { view.pick(d); go('/today') }} />}
+        {page.name === 'Tasks' && <AllTasks state={state} today={today} update={update} change={change} look={(edit) => store(edit(latest.current))} pick={(d) => { view.pick(d); go('/today') }} titleInput={titleInput} />}
+        {page.name === 'Habits' && <Habits habits={state.habits} today={today} change={change} />}
+        {page.view && <CalendarPage view={page.view} state={state} now={now} change={change} openDay={(d) => { view.pick(d); go('/today') }} />}
+        {page.name === 'Files' && <Files state={state} today={today} change={change} update={update} arrive={arrive} tell={setProblem} />}
+        {page.name === 'Tools' && <Tools tools={state.tools} change={change} />}
+        {page.name === 'LMS' && <Lms />}
         {page.name === 'Tree' && <Tree leaves={state.leaves} growth={state.growth} origin={state.origin} />}
         {page.name === 'Settings' && <Settings state={state} update={update} />}
 
         {page.name === 'Today' && (
           <>
             <header className="band">
-              <h1>{longDate(day)}</h1>
+              <h1><span key={day} data-order={day}>{longDate(day)}</span></h1>
               {day !== today && <button onClick={() => setPicked(null)}>Back to today</button>}
               {/* A mouse and touch shortcut. The time field in Tasks does the same job for keyboards and screen readers. */}
               <div className="hours" aria-hidden="true">
@@ -192,11 +228,12 @@ export function App() {
             </main>
           </>
         )}
+       </div>
       </div>
 
       <div role="status">
         {undo && (
-          <div className="toast">
+          <div key={undo.what} className="toast">
             <span>{undo.what}</span>
             <button
               onClick={() => {
@@ -242,18 +279,18 @@ function Tasks({ state, update, day, today, time, setTime, titleInput, change }:
 
   return (
     <>
-      <h2>{day === today ? 'Today' : format(day, { weekday: 'long' })}</h2>
+      <h2><span key={day} data-order={day}>{day === today ? 'Today' : format(day, { weekday: 'long' })}</span></h2>
       <form className="add" onSubmit={submit}>
         <input ref={titleInput} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder="What needs doing?" aria-label="New task" />
         <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Time, optional" />
         <button>Add task</button>
       </form>
       {tasks.length ? (
-        <ul className="tasks">
+        <ul key={day} className="tasks" data-order={day}>
           {tasks.map((t) => (
             <li key={t.id}>
               <label>
-                <input type="checkbox" checked={!!t.done} onChange={() => update((s) => toggleTask(s, t.id, today))} />
+                <input type="checkbox" checked={!!t.done} onChange={() => change(toggled(t, state.tasks), (s) => toggleTask(s, t.id, today))} />
                 <span className="title">{t.title}</span>
               </label>
               <span className="when">
@@ -263,7 +300,7 @@ function Tasks({ state, update, day, today, time, setTime, titleInput, change }:
               <button
                 className="quiet"
                 aria-label={`Delete ${t.title}`}
-                onClick={() => change(`Deleted “${t.title}”`, (s) => ({ ...s, tasks: s.tasks.filter((x) => x.id !== t.id) }))}
+                onClick={() => change(deleted(t, state.tasks), (s) => deleteTask(s, t.id))}
               >
                 ×
               </button>
@@ -271,7 +308,7 @@ function Tasks({ state, update, day, today, time, setTime, titleInput, change }:
           ))}
         </ul>
       ) : (
-        <p className="empty">Nothing here yet. Add a task above, or pick an hour on the day band to give it a time.</p>
+        <p key={`${day} empty`} className="empty" data-order={day}>Nothing here yet. Add a task above, or pick an hour on the day band to give it a time.</p>
       )}
     </>
   )
@@ -279,6 +316,11 @@ function Tasks({ state, update, day, today, time, setTime, titleInput, change }:
 
 function Calendar({ state, day, today, pick }: View) {
   const [month, setMonth] = useState(day)
+  const [last, setLast] = useState(day)
+  if (last !== day) {
+    setLast(day)
+    setMonth(day)
+  }
   const turn = (step: number) => {
     const d = dateOf(month)
     setMonth(dayKey(new Date(d.getFullYear(), d.getMonth() + step, 1)))
@@ -288,12 +330,13 @@ function Calendar({ state, day, today, pick }: View) {
 
   return (
     <>
+      <Moves />
       <div className="plate-head">
-        <h2 aria-live="polite">{format(month, { month: 'long', year: 'numeric' })}</h2>
+        <h2 aria-live="polite"><span key={month.slice(0, 7)} data-order={month.slice(0, 7)}>{format(month, { month: 'long', year: 'numeric' })}</span></h2>
         <button className="quiet" aria-label="Previous month" onClick={() => turn(-1)}>‹</button>
         <button className="quiet" aria-label="Next month" onClick={() => turn(1)}>›</button>
       </div>
-      <div className="month">
+      <div key={month.slice(0, 7)} className="month" data-order={month.slice(0, 7)}>
         {grid.slice(0, 7).map((d) => (
           <span key={d} aria-hidden="true">{format(d, { weekday: 'narrow' })}</span>
         ))}
@@ -319,12 +362,14 @@ function Note({ state, update }: View) {
   return (
     <>
       <h2 id="note-title">Scratch note</h2>
-      <textarea
-        aria-labelledby="note-title"
-        value={state.note}
-        onChange={(e) => update((s) => ({ ...s, note: e.target.value }))}
-        placeholder="Write anything down. It saves as you type."
-      />
+      <div className="note">
+        <textarea
+          aria-labelledby="note-title"
+          value={state.note}
+          onChange={(e) => update((s) => ({ ...s, note: e.target.value }))}
+          placeholder="Write anything down. It saves as you type."
+        />
+      </div>
     </>
   )
 }

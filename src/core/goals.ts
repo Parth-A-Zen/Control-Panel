@@ -11,7 +11,7 @@ export type Pace = {
   time: number
 }
 
-const dayNumber = (day: string) => Date.parse(`${day}T00:00Z`) / 86400000
+export const dayNumber = (day: string) => Date.parse(day) / 86400000
 
 export function addGoal(goals: Goal[], goal: Omit<Goal, 'milestones'>): Goal[] {
   const title = goal.title.trim()

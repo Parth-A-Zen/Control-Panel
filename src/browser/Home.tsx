@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { byNeed, changeGoal, toggleMilestone, type Goal } from '../core/goals.ts'
 import { tasksFor, toggleTask, type State } from '../core/panel.ts'
-import { clockAt } from './format.ts'
+import { clockAt, toggled } from './format.ts'
 import { Icon, PageLink } from './pages.tsx'
 import { Path } from './Path.tsx'
 
@@ -42,8 +42,9 @@ export function Home({ state, today, change, onAddTask, week }: Props) {
         <ul className="tiles">
           {tasks.map((t) => (
             <li key={t.id}>
-              <button aria-pressed={!!t.done} aria-label={t.title} onClick={() => change(`${t.done ? 'Reopened' : 'Finished'} “${t.title}”`, (s) => toggleTask(s, t.id, today))}>
-                {!t.done && t.time ? <span>{clockAt(t.time)}</span> : <Icon path="M5 12.500l4.500 4.500L19 7.500" />}
+              <button aria-pressed={!!t.done} aria-label={t.title} onClick={() => change(toggled(t, state.tasks), (s) => toggleTask(s, t.id, today))}>
+                {t.time && <span data-shown={!t.done}>{clockAt(t.time)}</span>}
+                <Icon path="M5 12.500l4.500 4.500L19 7.500" shown={!!t.done || !t.time} />
               </button>
               <span aria-hidden="true">{t.title}</span>
             </li>

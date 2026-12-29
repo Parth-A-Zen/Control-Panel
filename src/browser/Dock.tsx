@@ -1,5 +1,5 @@
 import { useRef, type CSSProperties, type MouseEvent } from 'react'
-import { Icon, PAGES, PageLink, go } from './pages.tsx'
+import { Icon, PAGES, PageLink, go, leaveCalendar } from './pages.tsx'
 
 type Props = {
   page: string
@@ -15,12 +15,13 @@ type Props = {
 /** With a mouse, hovering alone opens and closes the dock. */
 const byMouse = (e: MouseEvent) => (e.nativeEvent as PointerEvent).pointerType === 'mouse'
 
-/** Rests as a small pill showing the time and what is next, and extends downwards. Wide screens show only Settings in it; narrow ones show every page, as they have no side panel. */
+/** Rests as a small pill showing the time and what is next, and extends downwards. The time opens and closes the calendar; the handle beside it opens the dock without a mouse. Wide screens show only Settings in it; narrow ones show every page, as they have no side panel. */
 export function Dock({ page, time, next, behind, finished, open, setOpen }: Props) {
-  const pill = useRef<HTMLButtonElement>(null)
+  const handle = useRef<HTMLButtonElement>(null)
   const leaving = useRef(0)
-  /** After a double-click the dock stays shut, though the mouse is still on it. */
+  /** After a click on the time the dock stays shut, though the mouse is still on it. */
   const shutUntil = useRef(0)
+  const inCalendar = page === '/calendar'
 
   return (
     <div
@@ -40,30 +41,34 @@ export function Dock({ page, time, next, behind, finished, open, setOpen }: Prop
       }}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}
       onKeyDown={(e) => {
-        if (e.key !== 'Escape') return
-        pill.current?.focus()
+        if (e.key !== 'Escape' || !open) return
+        handle.current?.focus()
         setOpen(false)
       }}
     >
-      <button
-        ref={pill}
-        className="dock-pill"
-        aria-expanded={open}
-        aria-controls="dock-more"
-        // A mouse has already opened it by hovering, so a click must not close it again.
-        onClick={(e) => setOpen(byMouse(e) || !open)}
-        // A shortcut. The page list has the same page for keyboards and screen readers.
-        onDoubleClick={(e) => {
-          setOpen(false)
-          shutUntil.current = e.timeStamp + 1000
-          go('/calendar')
-        }}
-      >
-        {finished !== null && <i className="ring" role="img" aria-label={`${Math.round(finished * 100)}% of today done`} style={{ '--part': finished } as CSSProperties} />}
-        <time>{time}</time>
-        {next && <span className="dock-next">{next}</span>}
-        <span className="sr-only">, open dock</span>
-      </button>
+      <div className="dock-pill">
+        <button
+          className="dock-time"
+          onKeyDown={(e) => e.repeat && e.preventDefault()} // or holding Enter would flap the calendar
+          onClick={(e) => {
+            if (e.detail > 1) return // the rest of a double-click
+            clearTimeout(leaving.current)
+            setOpen(false)
+            shutUntil.current = e.timeStamp + 1000
+            if (inCalendar) leaveCalendar()
+            else go('/calendar')
+          }}
+        >
+          {finished !== null && <i className="ring" role="img" aria-label={`${Math.round(finished * 100)}% of today done`} style={{ '--part': finished } as CSSProperties} />}
+          <time key={time} data-glide>{time}</time>
+          {next && <span key={next} className="dock-next">{next}</span>}
+          <span className="sr-only">, {inCalendar ? 'close' : 'open'} calendar</span>
+        </button>
+        {/* A mouse has already opened the dock by hovering, so a click must not close it again. */}
+        <button ref={handle} className="dock-handle" aria-label="Dock" aria-expanded={open} aria-controls="dock-more" onClick={(e) => setOpen(byMouse(e) || !open)}>
+          <Icon path="M7 10l5 5 5-5" />
+        </button>
+      </div>
       <div id="dock-more">
         <nav aria-label="Dock">
           {PAGES.map((p) => (
