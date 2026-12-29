@@ -20,6 +20,9 @@ type Props = {
   view: CalendarView
   state: State
   now: Date
+  /** The day picked here or in the dock. Null follows today, also past midnight. */
+  chosen: string | null
+  setChosen: (day: string | null) => void
   /** Makes a change and offers to undo it. */
   change: (what: string, change: (state: State) => State) => void
   /** Opens a day in Today. */
@@ -58,9 +61,8 @@ export type Cal = Acts & {
 
 const PAGE = { month: Month, week: Week, day: Day }
 
-export function CalendarPage({ view, state, now, change, openDay }: Props) {
+export function CalendarPage({ view, state, now, chosen, setChosen, change, openDay }: Props) {
   const today = dayKey(now)
-  const [chosen, setChosen] = useState<string | null>(null) // null follows today, also past midnight
   const day = chosen ?? today
   const pick = (d: string) => {
     inGrid.current = !!document.activeElement?.closest('.days')

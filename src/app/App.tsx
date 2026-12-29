@@ -68,6 +68,8 @@ export function App() {
   const [undo, setUndo] = useState(lastUndo)
   const [time, setTime] = useState('')
   const [dockOpen, setDockOpen] = useState(false)
+  /** In the calendar. */
+  const [chosen, setChosen] = useState<string | null>(null)
   const adding = useRef(false)
   /** The field on Today, if that is on screen. */
   const titleInput = useRef<HTMLInputElement>(null)
@@ -180,6 +182,11 @@ export function App() {
     adding.current = false
   }, [page])
 
+  // The calendar opens on today, unless the dock asks for another day.
+  useEffect(() => {
+    if (!page.view) setChosen(null)
+  }, [page])
+
   // Hotkeys: a number for each page, N for a new task.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -248,7 +255,7 @@ export function App() {
         {page.name === 'Tasks' && <AllTasks state={state} today={today} update={update} change={change} look={store} pick={(d) => { view.pick(d); go('/today') }} newTask={newTask} />}
         {page.name === 'Habits' && <Habits habits={state.habits} today={today} change={change} />}
         {page.name === 'Finance' && <Finance finance={state.finance} today={today} change={change} />}
-        {page.view && <CalendarPage view={page.view} state={state} now={now} change={change} openDay={(d) => { view.pick(d); go('/today') }} />}
+        {page.view && <CalendarPage view={page.view} state={state} now={now} chosen={chosen} setChosen={setChosen} change={change} openDay={(d) => { view.pick(d); go('/today') }} />}
         {page.name === 'Files' && <Files state={state} today={today} change={change} update={update} arrive={arrive} tell={setProblem} />}
         {page.name === 'Tools' && <Tools state={state} change={change} />}
         {page.name === 'Analytics' && <Analytics state={state} today={today} />}
@@ -287,6 +294,10 @@ export function App() {
       <Dock
         {...around}
         finished={todays.length ? todays.filter((t) => t.done).length / todays.length : null}
+        state={state}
+        today={today}
+        day={chosen ?? today}
+        pick={(d) => { setChosen(d === today ? null : d); go('/calendar/day') }}
         open={dockOpen}
         setOpen={setDockOpen}
       />
