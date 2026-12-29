@@ -1,0 +1,274 @@
+import { useEffect, useInsertionEffect, useRef, useState } from 'react'
+import { dayKey } from '../core/dates.ts'
+import { BLANK, originAt, parseState, stateText, type State } from '../core/state.ts'
+import { CalendarPage } from '../features/calendar/CalendarPage.tsx'
+import { Files } from '../features/files/Files.tsx'
+import { goBack } from '../features/files/rules.ts'
+import { Goals } from '../features/goals/Goals.tsx'
+import { byNeed, pace } from '../features/goals/rules.ts'
+import { Habits } from '../features/habits/Habits.tsx'
+import { Home } from '../features/home/Home.tsx'
+import { Lms } from '../features/lms/Lms.tsx'
+import { Settings } from '../features/settings/Settings.tsx'
+import { AllTasks } from '../features/tasks/Tasks.tsx'
+import { tasksFor } from '../features/tasks/rules.ts'
+import { Today } from '../features/today/Today.tsx'
+import { WeekPanel, type Change, type Update, type View } from '../features/today/TodayPanels.tsx'
+import { Tools } from '../features/tools/Tools.tsx'
+import { Tree } from '../features/tree/Tree.tsx'
+import { Ask, StorageNotice } from '../storage/StorageParts.tsx'
+import { useEmptyTrash } from '../storage/fileStore.ts'
+import { DATA, itemsOf } from '../storage/folder.ts'
+import { KEY, follow, latest, loadSaved, make, saved, start } from '../storage/stateStore.ts'
+import { changed, hostFiles, keepInFolder, lookAgain, storage } from '../storage/sync.ts'
+import { clock, clockAt } from '../ui/format.ts'
+import { Moves } from '../ui/moves.ts'
+import { PAGES, go, usePage } from '../ui/nav.tsx'
+import { Dock } from './Dock.tsx'
+import { Scene } from './Scene.tsx'
+import { Side } from './Side.tsx'
+
+type Undo = { what: string; before: State }
+/** Deleted files are still in the trash of the folder after a reload, so bringing them back is still on offer. */
+const UNDO = 'control-panel-undo'
+function lastUndo(): Undo | null {
+  try {
+    const { what, before, after } = JSON.parse(sessionStorage.getItem(UNDO)!)
+    return after === localStorage.getItem(KEY) ? { what: String(what), before: parseState(JSON.stringify(before)) } : null
+  } catch {
+    return null // there is none
+  }
+}
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+
+function useNow() {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const next = new Date()
+      setNow((last) => (Math.floor(+last / 60000) === Math.floor(+next / 60000) ? last : next))
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [])
+  return now
+}
+
+export function App() {
+  const page = usePage()
+  const [first] = useState(start)
+  const [state, setState] = useState(first.state)
+  const [problem, setProblem] = useState(first.problem)
+  const [picked, setPicked] = useState<string | null>(null)
+  const [undo, setUndo] = useState(lastUndo)
+  const [time, setTime] = useState('')
+  const [dockOpen, setDockOpen] = useState(false)
+  const adding = useRef(false)
+  const titleInput = useRef<HTMLInputElement>(null)
+  const arrived = useRef(false)
+  const fading = useRef(0)
+  const now = useNow()
+  const today = dayKey(now)
+  const day = picked ?? today
+
+  /** On screen at once. Gives back when it is saved. */
+  const store = (change: (state: State) => State) => {
+    setState(make(change))
+    return saved()
+  }
+  // Any later change drops the undo, so undoing can never throw that change away.
+  const update: Update = (change) => {
+    setProblem('')
+    store(change)
+    setUndo(null)
+  }
+  const change: Change = (what, change) => {
+    const before = latest()
+    setProblem('')
+    store(change)
+    setUndo({ what, before })
+  }
+  /** For what comes by itself, such as a file that is now stored. The undo on offer stays, and keeps it too. */
+  const arrive = (change: (state: State) => State) => {
+    const done = store(change)
+    setUndo((undo) => undo && { ...undo, before: change(undo.before) })
+    return done
+  }
+  useEmptyTrash(state.trash, undo?.before.files, arrive)
+  useEffect(() => {
+    try {
+      if (undo && storage().name && itemsOf(undo.before).length > itemsOf(state).length) sessionStorage.setItem(UNDO, JSON.stringify({ ...undo, after: JSON.stringify(state) }))
+      else sessionStorage.removeItem(UNDO)
+    } catch {} // storage is full or blocked
+  }, [undo, state])
+
+  useEffect(() => follow({
+    // An undo would take back what the other tab did too.
+    heard: (state) => {
+      setState(state)
+      setUndo(null)
+    },
+    saved: (ok) => {
+      if (!ok) setProblem('Your last change could not be saved. Browser storage may be full or blocked.')
+      changed(ok)
+    },
+  }), [])
+
+  // Everything goes to a folder on the computer too, once one is chosen.
+  useEffect(() => {
+    /** Leaves a problem on screen, as nobody here did this. */
+    const adopt = (change: (state: State) => State) => {
+      const done = store(change)
+      setUndo(null)
+      return done
+    }
+    hostFiles({ update: adopt, arrive, tell: setProblem })
+    return keepInFolder({
+      path: [DATA],
+      blank: BLANK,
+      read: async () => {
+        await saved()
+        return stateText(loadSaved())
+      },
+      check: (text) => stateText(parseState(text)),
+      take: async (text, was) => {
+        let taken = false
+        await adopt((s) => {
+          taken = stateText(parseState(JSON.stringify(s))) === was // `was` has been read from storage too
+          return taken ? { ...parseState(text), files: s.files, folders: s.folders, trash: s.trash } : s
+        })
+        return taken
+      },
+      about: (text) => {
+        const { goals, tasks, habits } = parseState(text)
+        return [plural(goals.length, 'goal'), plural(tasks.length, 'task'), plural(habits.length, 'habit')].join(', ')
+      },
+    })
+  }, [])
+  useEffect(() => {
+    const onFocus = () => lookAgain(location.pathname === '/files')
+    if (page.path === '/files') onFocus()
+    addEventListener('focus', onFocus)
+    return () => removeEventListener('focus', onFocus)
+  }, [page.path])
+
+  const quickAdd = () => {
+    setPicked(null)
+    if (['/today', '/tasks'].includes(location.pathname)) return titleInput.current?.focus()
+    adding.current = true
+    go('/today')
+  }
+  useEffect(() => {
+    if (adding.current) titleInput.current?.focus()
+    adding.current = false
+  }, [page])
+
+  // Hotkeys: a number for each page, N for a new task.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).matches('input:not([type=checkbox], [type=radio]), textarea')) return
+      const target = PAGES['1234567890'.indexOf(e.key)]
+      if (target) {
+        ;(document.activeElement as HTMLElement | null)?.blur() // or a link clicked earlier would hold the side panel open
+        go(target.path)
+      }
+      if (e.key.toLowerCase() !== 'n') return
+      e.preventDefault()
+      quickAdd()
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [])
+
+  // Set before anything on the page is measured, or the backdrop would be seen sliding into place on arrival.
+  useInsertionEffect(() => {
+    const root = document.documentElement
+    root.style.transition = arrived.current ? '' : 'none' // the saved theme is there from the start
+    arrived.current = true
+    // While the colours of the whole page fade, everything on it just follows. Fades of their own would trail behind, and take most of the work.
+    const scheme = state.theme === 'day' ? 'light' : 'dark'
+    if (root.style.colorScheme !== scheme || root.dataset.lamp !== state.lamp) {
+      root.dataset.fading = ''
+      clearTimeout(fading.current)
+      fading.current = window.setTimeout(() => delete root.dataset.fading, 400)
+    }
+    root.style.colorScheme = scheme
+    root.dataset.lamp = state.lamp
+    try {
+      localStorage.setItem('control-panel-look', JSON.stringify([state.theme, state.lamp])) // for the tools that open in a tab of their own
+    } catch {} // storage is blocked
+    root.dataset.spacing = state.spacing
+    // The page is pushed away from wherever the tree starts.
+    const from = originAt(state.origin)
+    root.style.setProperty('--push-x', `${from.x === 0.5 ? 0 : 1 - from.x * 2}`)
+    root.style.setProperty('--push-y', `${from.x === 0.5 ? 1 - from.y * 2 : 0}`)
+    root.style.setProperty('--origin', `${from.x * 100}% ${from.y * 100}%`)
+  }, [state.theme, state.lamp, state.spacing, state.origin])
+
+  const view: View = { state, update, day, today, pick: (d) => setPicked(d === today ? null : d) }
+  const nowTime = now.toTimeString().slice(0, 5)
+  const next = tasksFor(state.tasks, today, today).find((t) => !t.done && t.day === today && t.time >= nowTime)
+  const todays = tasksFor(state.tasks, today, today)
+  const around = {
+    behind: byNeed(state.goals, today).filter((g) => pace(g, today).state === 'behind').length,
+    page: page.path,
+    time: clock(now),
+    next: next ? `${clockAt(next.time)} ${next.title}` : '',
+  }
+  return (
+    <>
+      <Moves />
+      <Scene />
+      {problem && <p className="problem" role="alert">{problem}</p>}
+      <StorageNotice />
+
+      <div className="page">
+       {/* The tree moves by itself, and would not stay fixed to the screen inside something that glides. */}
+       <div key={page.path} data-order={page.name === 'Tree' ? undefined : PAGES.findIndex((p) => p.path === page.path)}>
+        {page.name === 'Home' && <Home state={state} today={today} change={change} onAddTask={quickAdd} week={<WeekPanel {...view} pick={(d) => { view.pick(d); go('/today') }} />} />}
+        {page.name === 'Goals' && <Goals goals={state.goals} today={today} change={change} update={(edit) => update((s) => ({ ...s, goals: edit(s.goals) }))} />}
+
+        {page.name === 'Tasks' && <AllTasks state={state} today={today} update={update} change={change} look={store} pick={(d) => { view.pick(d); go('/today') }} titleInput={titleInput} />}
+        {page.name === 'Habits' && <Habits habits={state.habits} today={today} change={change} />}
+        {page.view && <CalendarPage view={page.view} state={state} now={now} change={change} openDay={(d) => { view.pick(d); go('/today') }} />}
+        {page.name === 'Files' && <Files state={state} today={today} change={change} update={update} arrive={arrive} tell={setProblem} />}
+        {page.name === 'Tools' && <Tools state={state} change={change} />}
+        {page.name === 'LMS' && <Lms />}
+        {page.name === 'Tree' && <Tree leaves={state.leaves} growth={state.growth} origin={state.origin} />}
+        {page.name === 'Today' && <Today {...view} now={now} time={time} setTime={setTime} titleInput={titleInput} change={change} />}
+        {page.name === 'Settings' && <Settings state={state} update={update} />}
+       </div>
+      </div>
+
+      <div role="status">
+        {undo && (
+          <div key={undo.what} className="toast">
+            <span>{undo.what}</span>
+            <button
+              onClick={() => {
+                setProblem('')
+                setUndo(null)
+                store((s) => {
+                  if (s === state) return goBack(s, undo.before) // or this button was drawn before the other tab was heard of
+                  setProblem('Another tab saved something at the same moment, so nothing was undone.')
+                  return s
+                })
+              }}
+            >
+              Undo
+            </button>
+            <button onClick={() => setUndo(null)}>Dismiss</button>
+          </div>
+        )}
+      </div>
+
+      <Ask />
+      <Side page={around.page} behind={around.behind} />
+      <Dock
+        {...around}
+        finished={todays.length ? todays.filter((t) => t.done).length / todays.length : null}
+        open={dockOpen}
+        setOpen={setDockOpen}
+      />
+    </>
+  )
+}

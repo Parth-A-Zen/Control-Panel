@@ -9,8 +9,8 @@ You make sure that everything that changes on screen in this app does so through
 Check what you were asked about. If nothing was named, check the whole app.
 
 ## What moves
-- `src/browser/paint.ts`: the tree, painted on a canvas. `branches.ts` holds where branches go (`layout`) and how they travel (`travel`).
-- `src/browser/pages.tsx` (`go`) and `style.css`: page changes. The tree pushes the page aside; the calendar opens like a window out of the clock.
+- `src/features/tree/canvas.ts`: the tree, painted on a canvas. `branches.ts` holds where branches go (`layout`) and how they travel (`travel`).
+- `src/ui/nav.tsx` (`go`) and `src/ui/style.css`: page changes. The tree pushes the page aside; the calendar opens like a window out of the clock.
 - `style.css`: dock, side panel, backdrop, tiles, goal paths, toast, the previews in Settings.
 
 ## Nothing may snap

@@ -9,8 +9,15 @@ npm test         # data rules
 npm run build    # type check and production build
 ```
 
-- `src/core`: data and rules, with no screens or browser code
-- `src/browser`: the screens and storage. `disk.ts` is all that touches the folder, `sync.ts` keeps it up to date
+## Where things are in `src`
+
+- `app/`: the frame around every page: start, page switching, side panel, dock, backdrop
+- `features/`: one folder for each page or tool, with its screens, styles, rules (`rules.ts`) and tests together
+- `ui/`: what several features draw with: icons, menus, page links, animations, date texts, shared styles
+- `storage/`: saving in this browser and in your folder. `disk.ts` is all that touches the folder, `sync.ts` keeps it up to date
+- `core/`: what everything shares: all the saved data as one (`state.ts`) and days (`dates.ts`)
+
+To change something, start in its folder in `features/`. A new page also needs a line in `ui/nav.tsx` and in `app/App.tsx`, and if it saves something, its data in `core/state.ts`.
 
 ## Where data is kept
 

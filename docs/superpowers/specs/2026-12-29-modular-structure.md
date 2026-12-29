@@ -9,21 +9,22 @@ src/
   feature.ts        the contracts, types only
   features.ts       THE list
   imports.test.ts   who may import whom
-  core/             dates.ts, look.ts, state.ts (State, parseState, stateText, BLANK)
+  core/             dates.ts, look.ts (package 5), state.ts (State, parseState, stateText, BLANK)
   features/<id>/
     feature.ts      facts and data piece; no JSX, so Node tests can load it
     rules.ts        rules and types, no browser code
-    shared.tsx      only if another feature draws it (goals: Path)
+    shared.tsx      only if another feature draws it (goals: Path, now in GoalPath.tsx)
     screens.tsx     pages, panels, settings
     …               components, css, tests
   themes/           index.ts (the list), <id>.css, Scene.tsx
-  ui/               nav.tsx, icons.ts, Panel, TileMenu, Choice, moves, format, dress, style.css
-  storage/          folder.ts, storage, disk, sync, fileStore, ownFile, StorageParts, StorageSettings
-  browser/          the shell: index.html, main, App, Side, Dock, screens.ts, ToolTab, mock
+  ui/               nav.tsx, icons.tsx, Panel, TileMenu, followPointer, moves, format, style.css; later Choice, dress
+  storage/          folder.ts, stateStore, disk, sync, fileStore, StorageParts, StorageSettings; later ownFile
+  app/              the shell: index.html, main, App, Side, Dock, Scene, mock; later screens.ts, ToolTab
 ```
 
 - Features, in this order: home, goals, today, tasks, habits, calendar, files, tools, lms, tree, settings, whiteboard, notes.
 - `toggled` and `deleted` move to `tasks/rules.ts`, `paceText` to `goals/rules.ts`.
+- A large feature may have one level of folders inside, as the calendar has `views` and `items`.
 - What `StorageParts` and `StorageSettings` use from `FileRow` and `Preview` moves to `ui`.
 
 ## Contracts
@@ -70,7 +71,7 @@ export type App = {
   screens: Record<string, Screens>
 }
 ```
-- `browser/screens.ts` collects them with an eager `import.meta.glob('../features/*/screens.tsx')`. It throws at start if a listed page or panel has no screen.
+- `app/screens.ts` collects them with an eager `import.meta.glob('../features/*/screens.tsx')`. It throws at start if a listed page or panel has no screen.
 - A tool's `screens.tsx` never imports its editor or store, as stores open channels on import.
 - The root effect depends on the joined text of `root(state)`, not on its object.
 - Settings shows General, the features' sections, then Storage. The ids after `#` stay. A feature with two or more views gets a "Style" choice; without a section, Settings builds one from the page's name and icon.
@@ -134,7 +135,7 @@ export function ownFile<T>(o: {
 | `ui` | `ui`, `core`, `features.ts`, `themes` |
 | `storage` | `storage`, `core`, `ui`, any `rules.ts` |
 | other files of a feature | own folder, `core`, `ui`, `storage`, `themes`; another feature only through `rules.ts` or `shared.tsx` |
-| `browser` | everything |
+| `app` | everything |
 
 `imports.test.ts` reads files with `node:fs`, finds imports with a regular expression and checks this table. It also checks:
 - ids and paths are unique, and own-file paths are unique and not `link`;
@@ -180,11 +181,11 @@ export function ownFile<T>(o: {
 |---|---|---|---|---|
 | 1 | **Safe loading.** Keep unknown panels and pins, hidden. Change the two tests that expect them dropped. | `core/panel.ts`, `core/tools.ts`, tests, `App`, `Settings`, `Tools` | sample unchanged | alone |
 | 2 | **Folders.** Moves only; shared pieces to `ui`; `core/dates.ts`. Keep css import order. | everything | built css has the same rules in the same order | alone |
-| 3 | **Data pieces.** Split `panel.ts`; add `feature.ts`, `features.ts`, `styles`, `damaged`, `about`; first import test. | `core`, `features.ts`, every `feature.ts` and `rules.ts`, imports elsewhere | old and new `parseState` agree on the same samples | alone |
-| 4a | **Shell: navigation and pages.** | `browser`, `ui/nav.tsx`, every `feature.ts` and `screens.tsx` | computed styles, as the glob changes css order; action time, memory | alone |
+| 3 | **Data pieces.** Split `core/state.ts`, which package 2 left with the panels, the choices of each feature and all of `parseState` (the rules of tasks and days are out already); add `feature.ts`, `features.ts`, `styles`, `damaged`, `about`; first import test. | `core`, `features.ts`, every `feature.ts` and `rules.ts`, imports elsewhere | old and new `parseState` agree on the same samples | alone |
+| 4a | **Shell: navigation and pages.** | `app`, `ui/nav.tsx`, every `feature.ts` and `screens.tsx` | computed styles, as the glob changes css order; action time, memory | alone |
 | 4b | **Shell: Today, panels, Settings, tool tabs.** Full import table on. | same, plus `today`, `settings`, `Choice` | action time, memory | after 4a |
-| 4c | **Feature css out of `style.css`.** Moved rules now load earlier and can lose ties; restore them with the feature's root class, never `!important`. | `ui/style.css`, feature css | computed styles | after 4b |
-| 5 | **Themes.** `themes/`, `dress`, tokens, theme choice with names, `moves.ts` selectors. | `themes`, `ui`, `core/look.ts`, `browser/App.tsx`, `settings`, look code in `Notes.tsx` and `Whiteboard.tsx` | throwaway third theme, including between two dark themes | alone |
+| 4c | **Feature css out of `style.css`.** Moved rules now load earlier and can lose ties; restore them with the feature's root class, never `!important`. `PEN` and `BIN` can then go from `TileMenu.tsx` to `icons.tsx`; until then importing them is what loads `tileMenu.css` first. | `ui/style.css`, feature css | computed styles | after 4b |
+| 5 | **Themes.** `themes/`, `dress`, tokens, theme choice with names, `moves.ts` selectors. | `themes`, `ui`, `core/look.ts`, `app/App.tsx`, `settings`, look code in `Notes.tsx` and `Whiteboard.tsx` | throwaway third theme, including between two dark themes | alone |
 | 6a | **Tree views.** Read the font token; repaint when `data-theme` changes. | `features/tree` | throwaway rune view with its own option and start; action time, memory | with 6b–6e |
 | 6b | **LMS views**, plus its fonts, colours and corners. | `features/lms` | throwaway second look | with 6a–6e |
 | 6c | **Own files.** First test both old stores with fakes: timing, damage, handover. Then `ownFile`. The board still blurs its field before handing over. | `storage/*.ts`, `whiteboard`, `notes` | the same tests pass on old and new | with 6a–6e |
