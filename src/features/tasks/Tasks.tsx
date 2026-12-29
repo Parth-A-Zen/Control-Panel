@@ -75,7 +75,8 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
     if (focusNext.current === null) return
     const target = focusNext.current ? document.getElementById(`task-${focusNext.current}`) : document.getElementById('new-title') ?? document.getElementById('new-task')
     focusNext.current = null
-    target?.focus()
+    target?.focus({ preventScroll: true })
+    target?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'instant' : 'smooth' })
   })
   const form = useRef<() => void>(null)
   useImperativeHandle(newTask, () => () => {
@@ -302,9 +303,9 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
           <span className="row-end">
             {(marks.length > 0 || t.cancelled || t.length) && <span className="row-marks">{t.cancelled && <span data-glide>Cancelled</span>}{marks.map(([name, icon]) => <i key={name} data-glide role="img" aria-label={name} title={name}><Icon path={icon} /></i>)}{t.length && <span key={t.length} className="row-length" data-glide>{lengthText(t.length)}</span>}</span>}
             {kept > 0 && <i className="ring" data-glide role="img" aria-label={`${finished} of ${kept} inside done`} style={{ '--part': finished / kept } as React.CSSProperties} />}
-            {!book && state.books.length > 1 && <button className="quiet in-book" aria-label={`Open ${bookName(state, t)}`} onClick={() => open(t.book)}>{bookName(state, t)}</button>}
+            {!book && state.books.length > 1 && <button className="quiet in-book" aria-label={`Open ${bookName(state, t)}`} onClick={() => open(t.book)}><span key={t.book} data-glide>{bookName(state, t)}</span></button>}
             {t.time && <span key={t.time} className="when" data-glide>{clockAt(t.time)}</span>}
-            {left ? <span className="when row-day">{day}</span> : <button className="quiet row-day" data-set={!!day} data-late={late} aria-label={day ? `${day}, change day` : `Day for ${t.title}`} {...forDay}><span key={day || ''} data-glide>{day || <Icon path={DAY} />}</span></button>}
+            {left ? <span className="when row-day"><span data-glide>{day}</span></span> : <button className="quiet row-day" data-set={!!day} data-late={late} aria-label={day ? `${day}, change day` : `Day for ${t.title}`} {...forDay}><span key={day || ''} data-glide>{day || <Icon path={DAY} />}</span></button>}
             {!left && more}
           </span>
         )}

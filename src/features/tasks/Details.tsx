@@ -166,7 +166,7 @@ function PlanPart({ task, today, save }: { task: Task; today: string; save: (pla
   return (
     // Stays known on its way out, as that is when the last is saved.
     <div ref={(el) => void (el && (box.current = el))} className="plan" onBlur={() => (wrong() ? write(saved) : flush())}>
-      <Moves when={[fields.other, fields.own, !!plan.day, plan.remind].join()} />
+      <Moves when={[fields.other, fields.own, plan.day, plan.time, plan.remind].join()} />
       <PlanFields
         plan={{ ...plan, ...fields }}
         today={today}

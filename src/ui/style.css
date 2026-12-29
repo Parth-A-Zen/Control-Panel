@@ -99,7 +99,8 @@ button:disabled { opacity: 0.35; cursor: default; }
 .page > [data-order] { --from: 0rem 2.5rem; }
 :is(h1, h2) > span { display: inline-block; }
 [data-shown] { transition: opacity 0.2s, scale 0.2s; }
-[data-shown='false'] { opacity: 0 !important; scale: 0.5; }
+/* The id is only for its weight. With !important, moves.ts could not fade it. */
+[data-shown='false']:not(#root) { opacity: 0; scale: 0.5; }
 
 /* Backdrop */
 /* Each layer is a picture of its own, so that the graphics card can slide it without redrawing. A third taller than the screen, to have more to show when it slides up. */
@@ -196,7 +197,7 @@ textarea { min-height: 9rem; resize: none; width: 100%; padding-block: 0.875rem;
 .find > input { appearance: none; width: 100%; height: 3rem; padding: 0 1rem 0 2.875rem; border: 0; border-radius: 1.375rem; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); }
 .find > input:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--gold); }
 
-.tasks li { display: flex; align-items: center; gap: 0.5rem; }
+.tasks li { position: relative; display: flex; align-items: center; gap: 0.5rem; }
 .tasks label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.75rem; padding: 0.625rem 0; cursor: pointer; }
 .title { overflow-wrap: anywhere; }
 .when { color: var(--muted); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
@@ -215,7 +216,8 @@ input[type='checkbox']:checked { background: var(--lamp); border-color: var(--la
 .month [data-outside='true'] { color: var(--muted); font-weight: 400; }
 .month [aria-current] { font-weight: 800; box-shadow: inset 0 0 0 2px var(--gold); }
 .month [aria-pressed='true'] { background: var(--lamp); color: var(--lit-ink); }
-.month [data-busy='true']::after { content: ''; position: absolute; left: 50%; bottom: 3px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor; }
+.month [data-busy='true']::after { scale: 1; }
+.month button::after { scale: 0; transition: scale 0.2s; content: ''; position: absolute; left: 50%; bottom: 3px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor; }
 
 .week { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .week button {

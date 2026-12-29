@@ -68,7 +68,7 @@ const oneLine = (text: string) => text.replace(/\s+/g, ' ')
 /** One of a few, or of many. The browser draws the list, in our colours where it can. */
 export function Choice<T extends string | number>({ icon, label, value, options, set }: { icon: string; label: string; value: T; options: (readonly [T, string])[]; set: (value: T) => void }) {
   return (
-    <label className="choose">
+    <label className="choose" data-glide>
       <Icon path={icon} />
       <select
         aria-label={label}
@@ -87,7 +87,7 @@ export function Choice<T extends string | number>({ icon, label, value, options,
 export function Switches({ area, set }: { area: Area; set: (area: Area) => void }) {
   const [important, urgent] = [isImportant(area), isUrgent(area)]
   return (
-    <div className="switches">
+    <div className="switches" data-glide>
       <button type="button" role="switch" aria-checked={important} onClick={() => set(areaOf(!important, urgent))}><Icon path={STAR} />Important</button>
       <button type="button" role="switch" aria-checked={urgent} onClick={() => set(areaOf(important, !urgent))}><Icon path={BOLT} />Urgent</button>
     </div>
@@ -102,6 +102,7 @@ export function ReminderField({ when, today, set }: { when: When; today: string;
   const [, look] = useState(0)
   const { day, remind } = when
   const at = new Date(remindAt(when))
+  const note = `${+at > Date.now() ? `${dayText(dayKey(at), today)}, ${clock(at)}, if the app is open.` : 'Already past, so it shows at once.'}${noNotices() ? ' Notifications are off.' : ''}`
   return (
     <>
       <Choice
@@ -115,9 +116,7 @@ export function ReminderField({ when, today, set }: { when: When; today: string;
         }}
       />
       {remind !== undefined && day && (
-        <p className="remind-note" data-glide>
-          {+at > Date.now() ? `${dayText(dayKey(at), today)}, ${clock(at)}, if the app is open.` : 'Already past, so it shows at once.'}{noNotices() && ' Notifications are off.'}
-        </p>
+        <p key={note} className="remind-note" data-glide>{note}</p>
       )}
     </>
   )
@@ -173,7 +172,7 @@ export const rescheduled = (task: Task, { day }: When, today: string) => `Resche
 /** What can become of a left over task, besides ticking it. */
 export function LeftActs({ task, open, reschedule, cancel, children }: { task: Task; open: boolean; reschedule: () => void; cancel: () => void; children?: ReactNode }) {
   return (
-    <span className="left-acts">
+    <span className="left-acts" data-glide>
       <button aria-label={`Reschedule ${task.title}`} aria-expanded={open} onClick={reschedule}>Reschedule</button>
       <button aria-label={`Cancel ${task.title}`} onClick={cancel}>Cancel</button>
       {children}
@@ -194,7 +193,7 @@ export function DayPanel({ task, today, close, save, pick }: { task: Task; today
   const tomorrow = addDays(today, 1)
   return (
     <Panel label={`Day for ${task.title}`} close={close} leave={done}>
-      <Moves when={when.remind} />
+      <Moves when={`${when.day} ${when.time} ${when.remind}`} />
       <button aria-pressed={when.day === today} onClick={() => done(today)}>Today</button>
       <button aria-pressed={when.day === tomorrow} onClick={() => done(tomorrow)}>Tomorrow</button>
       <button aria-pressed={!when.day} onClick={() => done('')}>No day</button>

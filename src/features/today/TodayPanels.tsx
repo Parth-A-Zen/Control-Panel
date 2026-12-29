@@ -3,7 +3,7 @@ import { addDays } from '../../core/dates.ts'
 import type { State } from '../../core/state.ts'
 import { SmallMonth } from '../../ui/SmallMonth.tsx'
 import { clockAt, format } from '../../ui/format.ts'
-import { Moves } from '../../ui/moves.ts'
+import { Moves, calm } from '../../ui/moves.ts'
 import { DayPanel, LeftActs, rescheduled } from '../tasks/TaskParts.tsx'
 import { addTask, cancelTask, cancelled, deleteTask, deleted, editTask, leftOver, tasksFor, toggleTask, toggled } from '../tasks/rules.ts'
 
@@ -81,7 +81,8 @@ function LeftOver({ state, today, pick, change }: Pick<View, 'state' | 'today' |
     const ticks = document.querySelectorAll<HTMLElement>('.left [type=checkbox]:not([inert] *)')
     const next = ticks[focusNext.current] ?? [...ticks].at(-1) ?? document.querySelector<HTMLElement>('.tasks [type=checkbox]:not([inert] *)') ?? document.querySelector<HTMLElement>('.add input')
     focusNext.current = -1
-    next?.focus()
+    next?.focus({ preventScroll: true })
+    next?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'instant' : 'smooth' })
   })
   const act = (at: number, what: string, how: (state: State) => State) => {
     if (list.current!.querySelector(':focus-visible')) focusNext.current = at

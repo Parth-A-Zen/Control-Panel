@@ -8,11 +8,11 @@ export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
  * and after it, such as a day: it slides to the side the next one comes from. In style.css, --from says how far.
  * `data-name` is for one that can turn up elsewhere as a new element: it carries on from where the last one with that name was.
  */
-const PIECES = '.page main:not(.skills) > *, .paths > *, .plate, .plate > *, .band, .band > *, .tasks li, .tiles li, .panels li, .choice > *, .path li, .path i, .start-line, .finance-spent i, .rows-line i, .hours i, .week button > *, .toast, .problem, .dock, .dock-time > *, .week > *, .note, .skill-card, [data-glide], [data-order], [data-name], .calendar, .row, .row > .grip, .row-end, .books li, .books li > *, .panel, .lms-foot > *, .turn, .day > small, .chip, .timeline-head, .timeline-body, .day-panel > *, .day-panel li, .entry > *, .entry-time > *, .card, .ask, .tool > .tile-more'
+const PIECES = '.page main:not(.skills) > *, .paths > *, .plate, .plate > *, .band, .band > *, .tasks li, .tasks li > :not(label), .widget-more, .tiles li, .tiles li > *, .panels li, .choice > *, .path li, .path i, .start-line, .finance-spent i, .rows-line i, .hours i, .week button > *, .toast, .problem, .dock, .dock-time > *, .week > *, .note, .skill-card, [data-glide], [data-order], [data-name], .calendar, .row, .row > .grip, .row-end, .row-end > *, .books li, .books li > *, .panel, .lms-foot > *, .turn, .day > small, .chip, .timeline-head, .timeline-body, .day-panel > *, .day-panel li, .entry > *, .entry-time > *, .card, .ask, .tool > .tile-more'
 /** Nothing in these is a piece, which saves looking. */
 const WHOLE = 'svg, .chip, .block, [data-whole]'
 /** These have a background of their own in ::before, which can change size without stretching what is on it. */
-const BOXES = '.plate, .band, .dock, .week > *, .note, .book, .card, .calendar, .day-panel, .timeline-head, .storage-card, .ask'
+const BOXES = '.plate, .band, .dock, .week > *, .note, .book, .card, .calendar, .day-panel, .timeline-head, .storage-card, .ask, .panel'
 /** Small pictures, which can be stretched a little. */
 const PICTURES = '.choice > *, .tool'
 /** What has nothing around it to push, so that its real size can follow. */
@@ -25,19 +25,34 @@ const LONG = '.rows[data-long="true"]'
 const FITS = '.book-list, .new-fields'
 /** These cut off what is in them, also what is on its way out. */
 const SCROLLERS = `.timeline, .day-panel ul, .files-pane, .book-list, .new-fields, ${LONG}`
-/** What does not go along when the thing it is on turns up elsewhere. */
-const PARTS = '.panel, .sort-now'
+/** What only goes along to where the thing it is on turns up when it is the same there. If not, the old one fades out and the new one in. */
+const PARTS = '.panel, .sort-now, .left-acts, .row-end [data-glide], .tasks li > :not(label)'
+/** What changes colour or fades by itself. That stops at once when the list around it changes, or when it leaves, so there it is done here. */
+const TINTS = 'input[type=checkbox], .title, .task, .path li > *, .tiles button, [data-shown], .grip, .row-more, .row-day, .row-end [data-glide]'
+const LOOKS = ['color', 'backgroundColor', 'borderColor', 'textDecorationColor', 'boxShadow', 'opacity', 'scale'] as const
 const MOVE = { duration: 500, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
 const LEAVE = { duration: 150, easing: 'ease-out', fill: 'forwards' } as const
 
 type Spot = { left: number; top: number; width: number; height: number }
-type Seen = Spot & { parent: Element; opacity: string; from: string; scroll: number; moving: boolean }
+type Seen = Spot & { parent: Element; opacity: string; padding: string; from: string; scroll: number; moving: boolean }
 
 /** Whether the next of two things comes after (1) or before (-1) the last one, or neither. */
 export const way = (last = '', next = '') => Math.sign(next.localeCompare(last, undefined, { numeric: true }))
 /** How far a piece starts from its new place, on top of what the piece around it already moves. */
 export const shift = (was: Spot, is: Spot, around = { x: 0, y: 0 }) => ({ x: was.left - is.left - around.x, y: was.top - is.top - around.y })
 
+const looksOf = (el: Element) => {
+  const style = getComputedStyle(el)
+  return LOOKS.map((name) => style[name])
+}
+/** What of its looks is not as it was. Where the browser fades it, that has only just begun and there is nothing. */
+const faded = ([el, old]: [Element, string[]]) => {
+  const is = looksOf(el)
+  return [el as HTMLElement, Object.fromEntries(LOOKS.flatMap((name, i) => (is[i] === old[i] ? [] : [[name, old[i]]])))] as const
+}
+
+/** How everything in TINTS looked before the change. */
+const tints = new Map<Element, string[]>()
 let before: Map<HTMLElement, Seen> | null = null
 let scrolled = 0
 let paused = false
@@ -76,14 +91,17 @@ function pieces(from: Element = document.body, all = new Map<HTMLElement, DOMRec
 function look() {
   const all = pieces()
   for (const el of leaving.keys()) all.set(el, el.getBoundingClientRect())
+  tints.clear()
+  for (const [el, spot] of all) if (el.matches('li') && spot.top < innerHeight && spot.bottom > 0) for (const part of el.querySelectorAll(TINTS)) tints.set(part, looksOf(part))
+  if (document.activeElement?.matches('button')) tints.set(document.activeElement, looksOf(document.activeElement))
   return new Map([...all].map(([el, spot]): [HTMLElement, Seen] => {
     const { left, top, width, height } = spot
-    const seen = { left, top, width, height, parent: el.parentElement!, opacity: '1', from: '', scroll: 0, moving: running.has(el) }
+    const seen = { left, top, width, height, parent: el.parentElement!, opacity: '1', padding: '', from: '', scroll: 0, moving: running.has(el) }
     if (!near(spot, innerHeight)) return [el, seen]
     const style = getComputedStyle(el)
     // The box of something turned, such as a diamond, is larger than the thing itself.
     const size = seen.moving && el.matches(BOXES) ? getComputedStyle(el, '::before') : style
-    return [el, { ...seen, width: parseFloat(size.width) || width, height: parseFloat(size.height) || height, opacity: style.opacity, from: style.getPropertyValue('--from'), scroll: el.matches(SCROLLERS) ? el.scrollTop : 0 }]
+    return [el, { ...seen, width: parseFloat(size.width) || width, height: parseFloat(size.height) || height, opacity: style.opacity, padding: style.padding, from: style.getPropertyValue('--from'), scroll: el.matches(SCROLLERS) ? el.scrollTop : 0 }]
   }))
 }
 
@@ -101,7 +119,7 @@ function glide(was: Map<HTMLElement, Seen>) {
   for (const all of running.values()) for (const one of all) one.cancel()
   running.clear()
   for (const el of leaving.keys()) {
-    if (!held(el) && el.isConnected) continue
+    if (!held(el) && (el.isConnected || el.closest('[data-name] > [inert]'))) continue
     leaving.delete(el)
     el.remove()
   }
@@ -120,23 +138,37 @@ function glide(was: Map<HTMLElement, Seen>) {
     // Into a list that scrolls it could not be seen arriving, so there it fades.
     const list = heir.closest(LONG)
     if (list && list.scrollHeight > list.clientHeight) continue
-    for (const part of el.querySelectorAll<HTMLElement>(PARTS)) {
-      if (!was.has(part)) continue
+    const ghost = el.matches('.ghost') // what was held, which has nothing of the row on it
+    const [now, then] = [heir, el].map((one) => [...one.querySelectorAll<HTMLElement>(PARTS)])
+    const fresh = new Set(ghost ? [] : now.filter((part) => !then.some((old) => old.isEqualNode(part))))
+    for (const part of heir.querySelectorAll(TINTS)) {
+      if ([...fresh].some((one) => one.contains(part))) continue
+      const twin = [...el.querySelectorAll(TINTS)].find((old) => old.tagName === part.tagName && old.getAttribute('class') === part.getAttribute('class'))
+      if (tints.has(twin!)) tints.set(part, tints.get(twin!)!)
+    }
+    for (const part of then) {
+      if (!was.has(part) || now.some((one) => one.isEqualNode(part))) continue
       was.get(part)!.parent = heir
       part.remove()
     }
     was.set(heir, old)
     heirs.add(heir)
-    if (!el.matches('.ghost')) was.delete(el) // what was held fades out where it was let go
+    for (const part of leaving.keys()) if (el !== part && el.contains(part)) heir.prepend(part)
+    // What was held fades out where it was let go. Anything else is no longer there, also when the list it was in fades out.
+    if (!ghost) {
+      was.delete(el)
+      el.style.visibility = 'hidden'
+    }
     // What is on it goes along, wherever that was before.
     const { x, y } = shift(old, spots.get(heir)!)
     const [buttons, twins] = [heir, el].map((one) => [...one.querySelectorAll<HTMLElement>('.tile-more')])
     for (const [part, spot] of spots) {
-      if (part === heir || !heir.contains(part) || part.matches(PARTS)) continue
+      if (part === heir || !heir.contains(part) || fresh.has(part)) continue
       const twin = was.get(twins[buttons.indexOf(part)]) // its buttons fade from how they were, or they would be gone at once
       was.set(part, { ...old, left: spot.left + x, top: spot.top + y, width: spot.width, height: spot.height, opacity: twin?.opacity ?? '1', moving: !!twin })
     }
   }
+  for (const el of leaving.keys()) if (!el.isConnected) leaving.delete(el)
   /** What is on something that starts from elsewhere starts there too, also when it ends up far away. */
   const starting = (el: Element, spot: DOMRect) => {
     const up = around(el)
@@ -170,6 +202,7 @@ function glide(was: Map<HTMLElement, Seen>) {
     return [el, slide(el, style.getPropertyValue('--from'), gone.map(([o]) => o), el.parentElement!, 1), style.translate !== 'none'] as const
   })
   const ends = gone.map(([el, old]) => [el, old, slide(el, old.from, come, old.parent, -1)] as const)
+  const here = [...tints].filter(([el]) => el.isConnected).map(faded)
   const stay = [...spots].flatMap(([el, is]) => {
     const old = was.get(el)
     if (!old || loose(el) || !(near(old, innerHeight) || near(is, innerHeight))) return []
@@ -186,6 +219,7 @@ function glide(was: Map<HTMLElement, Seen>) {
     if (fits) play(el, [{ overflow: 'visible' }, { overflow: 'visible' }])
     if (moves && el.matches(SIZES)) play(el, [{ zIndex: 1 }, { zIndex: 1 }]) // over the other days on its way
     if (moves && heirs.has(el) && el.matches(PICTURES)) play(el, [{ zIndex: 1 }, { zIndex: 1 }]) // over what it passes
+    if (moves && heirs.has(el) && el.matches('.row, .tasks li')) play(el, [{ zIndex: 1, backgroundColor: 'transparent', borderRadius: '1rem' }, { backgroundColor: 'var(--plate)', offset: 0.3 }, { backgroundColor: 'var(--plate)', offset: 0.9 }, { zIndex: 1, backgroundColor: 'transparent', borderRadius: '1rem' }]) // or its words would run through those it passes
     const plate = moves && el.dataset.name && el.closest<HTMLElement>('.plate')
     const home = plate && (was.get(plate) ?? spots.get(plate))
     // Coming from another plate, it goes over the ones on its way, and is not cut off by its own list.
@@ -200,7 +234,7 @@ function glide(was: Map<HTMLElement, Seen>) {
     if (el.matches(PICTURES) && Math.abs(w) > 0.5) play(el, [{ scale: `${old.width / is.width} ${old.height / is.height}`, transformOrigin: '0 0' }, { scale: '1', transformOrigin: '0 0' }])
     if (el.matches(BOXES) && (Math.abs(w) > 0.5 || Math.abs(h) > 0.5)) play(el, [{ inset: `0px ${w}px ${h}px 0px` }, { inset: '0px' }], { pseudoElement: '::before' })
     if (el.matches(FILLS) && Math.abs(h) > 0.5) play(el, [{ marginBottom: `${h}px`, offset: 0 }])
-    if (el.matches(SIZES) && (Math.abs(w) > 0.5 || Math.abs(h) > 0.5)) play(el, [{ width: `${old.width}px`, height: `${old.height}px`, offset: 0 }])
+    if (el.matches(`${SIZES}, .new-when > input`) && (Math.abs(w) > 0.5 || Math.abs(h) > 0.5)) play(el, [{ width: `${old.width}px`, height: `${old.height}px`, offset: 0 }])
   }
   for (const [el, place, own] of starts) {
     play(el, [{ ...(!own && place), opacity: 0, offset: 0 }])
@@ -210,7 +244,7 @@ function glide(was: Map<HTMLElement, Seen>) {
     el.inert = true
     // Or it would take the choice from the group that replaces it, and be found in place of the real one.
     for (const part of el.querySelectorAll('[name], [id]')) for (const what of ['name', 'id']) part.removeAttribute(what)
-    Object.assign(el.style, { position: old.parent.closest(SCROLLERS) ? 'absolute' : 'fixed', margin: '0', inset: '0 auto auto 0', width: `${old.width + 0.02 /* it is rounded, and a line that just fits would break */}px`, height: `${old.height}px`, pointerEvents: 'none', viewTransitionName: 'none' })
+    Object.assign(el.style, { position: old.parent.closest(SCROLLERS) ? 'absolute' : 'fixed', margin: '0', padding: old.padding, inset: '0 auto auto 0', width: `${old.width + 0.02 /* it is rounded, and a line that just fits would break */}px`, height: `${old.height}px`, pointerEvents: 'none', viewTransitionName: 'none' })
     old.parent.prepend(el)
   }
   for (const [el, old, place] of ends) {
@@ -226,6 +260,9 @@ function glide(was: Map<HTMLElement, Seen>) {
   const at = [...leaving.keys()].map((el) => [el, el.getBoundingClientRect()] as const)
   for (const [el, { scroll }] of was) if (scroll && el.closest('[inert]')) el.scrollTop = scroll // forgotten when it was taken out
   for (const [el, { left, top }] of at) el.style.inset = `${was.get(el)!.top - top}px auto auto ${was.get(el)!.left - left}px`
+  const back = [...tints].filter(([el]) => el.closest('[inert]')).map(faded)
+  for (const [el, from] of [...here, ...back]) if (Object.keys(from).length) play(el, [{ ...from, offset: 0 }], { duration: 150, easing: 'ease-out' })
+  tints.clear()
   // One frame ahead, or the first one would still look like nothing had happened.
   for (const one of begun) one.currentTime = 16
 }

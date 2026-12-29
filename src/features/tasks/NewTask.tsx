@@ -72,7 +72,7 @@ export function NewTask({ books, openBook, today, narrow, add, leave, kept, ref 
 
   return (
     <>
-      <Moves when={[open, task.other, task.own, !!day, remind, said].join()} />
+      <Moves when={[open, task.other, task.own, day, task.time, remind, said].join()} />
       <button ref={button} id="new-task" data-glide className="quiet new-task" aria-expanded={open} onClick={() => setOpen(!open)}><Icon path={PLUS} />New task</button>
       {open && (
         <form
@@ -93,7 +93,7 @@ export function NewTask({ books, openBook, today, narrow, add, leave, kept, ref 
             <Switches area={area} set={(area) => set({ area })} />
             <PlanFields plan={{ ...task, day }} today={today} min={today} set={set} />
           </div>
-          <button>Add task</button>
+          <button data-glide>Add task</button>
           <p role="status">{said && <span key={said} data-glide>{said}</span>}</p>
         </form>
       )}
