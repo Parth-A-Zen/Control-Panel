@@ -28,6 +28,13 @@ const PICTURES: Record<OwnTool['id'], ReactNode> = {
       <path className="art-line" d="M16 36c3-13 8-15 9.500-9.500S26 38 31 34s5-9 9-8 2.500 6 8 5" />
     </svg>
   ),
+  notes: (
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <rect className="art-low" x="12" y="10" width="40" height="49" rx="9" />
+      <rect className="art-board" x="12" y="5" width="40" height="49" rx="9" />
+      <path className="art-line" d="M21 18h13M21 29h22M21 40h18" />
+    </svg>
+  ),
 }
 
 /** The tools of the app and shortcuts to websites, with the pinned ones on top. */

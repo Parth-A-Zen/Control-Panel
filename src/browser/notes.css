@@ -1,0 +1,61 @@
+/* May load before or after style.css, so anything that changes a shared style here starts with .notes. */
+body:has(.notes-all) { padding: 0; }
+.notes-all { position: fixed; inset: 0; overflow: clip; display: flex; flex-direction: column; }
+.notes-all > .problem { flex: none; width: auto; max-width: none; margin: 1rem 1.5rem 0; }
+.notes-all > .problem.storage-notice { margin: 1rem 1.5rem 0; padding-left: 1.25rem; }
+.notes { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / 21rem minmax(0, 1fr); gap: 1.5rem; padding: 1.5rem 1.5rem 2.5rem; }
+.notes > * { --from: 2rem 0rem; }
+
+.notes-side { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.notes-side > header { display: flex; align-items: center; justify-content: space-between; padding: 0 0.25rem 0 0.75rem; }
+.notes h1 { font-size: 2.25rem; line-height: 1.1; }
+.notes .notes-new { display: grid; place-items: center; width: 3.25rem; min-height: 3.25rem; padding: 0; border-radius: 1.25rem; background: var(--lamp); box-shadow: 0 0.25rem 0 var(--lamp-low); color: var(--lit-ink); }
+.notes-new .icon { width: 1.5rem; height: 1.5rem; stroke-width: 2.5; }
+.notes-find { position: relative; margin: 0 0.25rem; }
+.notes-find > .icon { position: absolute; left: 1rem; top: 0.875rem; color: var(--muted); pointer-events: none; }
+.notes-find > input { appearance: none; width: 100%; height: 3rem; padding: 0 1rem 0 2.875rem; border: 0; border-radius: 1.375rem; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); }
+.notes-find > input:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--gold); }
+/* Holds what is on its way out, so that it cannot be seen outside the list. */
+.notes-list { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; contain: strict; margin: 0 -0.75rem -2.5rem 0; padding: 0 0.25rem 1.5rem; }
+:is(.notes-list, .notes-text) { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.notes:has(.toast:not([inert])) .notes-list { padding-bottom: 6.5rem; }
+.notes-list li { contain: content; margin-bottom: 0.25rem; border-radius: 1.5rem; }
+.notes-list a { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; column-gap: 0.5rem; padding: 0.8125rem 1.125rem 0.875rem; border-radius: 1.5rem; color: inherit; text-decoration: none; }
+.notes-list a:hover { background: color-mix(in srgb, var(--plate) 45%, var(--wall)); }
+.notes-list a[aria-current] { background: var(--plate); }
+.notes-list a:focus-visible { outline-offset: -3px; }
+.notes-list :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notes-list b { font-size: 1.125rem; font-weight: 500; }
+.notes-list time { grid-area: 1 / 3; color: var(--muted); font-size: 0.9375rem; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+.notes-list small { grid-area: 2 / 1 / auto / -1; min-height: 1.5rem; color: var(--muted); font-size: 1rem; }
+.notes-list .icon { grid-area: 1 / 2; align-self: center; width: 1rem; height: 1rem; fill: currentColor; color: var(--gold); }
+.notes-none { padding: 1rem 1.125rem; color: var(--muted); }
+
+/* The paper. Contained, so that a text on its way out keeps its margins. */
+.notes-page { position: relative; contain: layout; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); border-radius: 2.5rem; background: var(--well); box-shadow: var(--sheets); }
+.notes-page > header { display: flex; gap: 0.25rem; padding: 1rem 1rem 0; }
+.notes-page > header > span { flex: 1; }
+.notes-page .quiet { display: grid; place-items: center; width: 2.75rem; min-height: 2.75rem; padding: 0; border-radius: 1rem; }
+.notes-page .quiet:hover:enabled { background: var(--plate); }
+.notes .notes-pin[aria-pressed='true'] { background: none; color: var(--gold); }
+.notes-pin .icon { fill: currentColor; fill-opacity: 0; transition: fill-opacity 0.2s; }
+.notes-pin[aria-pressed='true'] .icon { fill-opacity: 1; }
+.notes .notes-text { grid-area: 2 / 1; height: 100%; min-height: 0; padding: 1rem max(1.5rem, 50% - 18rem) 6rem; border: 0; border-radius: 0 0 2.5rem 2.5rem; outline: none; font-size: 1.25rem; line-height: 1.65; overflow-wrap: break-word; caret-color: var(--lamp); overscroll-behavior: contain; }
+.notes .notes-start { grid-row: 1 / -1; display: grid; place-content: center; justify-items: center; gap: 1.75rem; width: 100%; border-radius: inherit; background: none; box-shadow: none; color: var(--title); font: 400 1.75rem/1.25 'Marcellus', 'Georgia', serif; }
+.notes-start b { display: grid; place-items: center; width: 5.5rem; height: 5.5rem; border-radius: 2rem; background: var(--lamp); box-shadow: 0 0.375rem 0 var(--lamp-low); color: var(--lit-ink); transition: translate 0.2s; }
+.notes-start:hover b { translate: 0 -0.25rem; }
+.notes-start .icon { width: 2.25rem; height: 2.25rem; stroke-width: 2.5; }
+.notes .toast { left: 1.5rem; max-width: 20.5rem; }
+
+.notes-away { position: fixed; z-index: 3; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1.25rem; background: color-mix(in srgb, var(--wall) 85%, transparent); font-size: 1.375rem; text-align: center; }
+
+@media (max-width: 52rem) {
+  .notes { grid-template-columns: minmax(0, 1fr); padding: 0.75rem 0.75rem 1.75rem; }
+  .notes > section { grid-area: 1 / 1; }
+  .notes-side { padding-top: 0.5rem; }
+  .notes-list { margin: 0 -0.5rem -1.75rem 0; padding-right: 0.75rem; scrollbar-gutter: auto; }
+  .notes-page { border-radius: 2rem; }
+  .notes-page > header { padding: 0.5rem 0.5rem 0; }
+  .notes .notes-text { padding-top: 0.5rem; border-radius: 0 0 2rem 2rem; font-size: 1.1875rem; }
+  .notes .toast { left: 0.75rem; max-width: calc(100vw - 1.5rem); }
+}

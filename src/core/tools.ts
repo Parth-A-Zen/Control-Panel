@@ -4,7 +4,7 @@ import type { State } from './panel.ts'
 export type Tool = { id: string; name: string; url: string }
 
 /** The tools that are part of this app. Each has a page of its own, at /tools/ and its id. */
-export const OWN = [{ id: 'whiteboard', name: 'Whiteboard' }] as const
+export const OWN = [{ id: 'whiteboard', name: 'Whiteboard' }, { id: 'notes', name: 'Notes' }] as const
 export type OwnTool = (typeof OWN)[number]
 
 /** The full address of a website, or null for anything that is not one. The https:// may be left out. */

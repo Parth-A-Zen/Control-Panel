@@ -1,6 +1,6 @@
 # Control Panel
 
-A personal management system. So far, in the browser: Home (direction and next step), Goals, Today, Tasks, Habits, Calendar (month, week and day), Files (real files in a folder on your computer), Tools (a whiteboard and shortcuts to websites), LMS (courses, sample content for now) and the Tree.
+A personal management system. So far, in the browser: Home (direction and next step), Goals, Today, Tasks, Habits, Calendar (month, week and day), Files (real files in a folder on your computer), Tools (a whiteboard, notes and shortcuts to websites), LMS (courses, sample content for now) and the Tree.
 
 ```
 npm install
@@ -19,6 +19,7 @@ Everything is in this browser, and in a folder on your computer once you choose 
 - `control-panel.json`: everything except files
 - `Files/`: your files and folders, under their own names
 - `Whiteboard/board.json`: the whiteboard
+- `Notes/notes.json`: the notes
 - `Backups/`: a copy of the data for each of the last 14 days, and any version that was not chosen when two differed
 - `Trash/`: what was deleted, until you empty it in Settings
 

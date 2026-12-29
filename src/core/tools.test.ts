@@ -36,13 +36,13 @@ test('shortcuts are saved and read back, data from before them loads whole, and 
 test('a pinned tool is only on the first level, and goes back to its own place', () => {
   const ids = (s: State) => Object.values(levelsOf(s)).map((level) => level.map((t) => t.id).join())
   const three = { ...full, tools: [tool('x'), tool('y'), tool('z')] }
-  assert.deepEqual(ids(three), ['', 'whiteboard', 'x,y,z'])
+  assert.deepEqual(ids(three), ['', 'whiteboard,notes', 'x,y,z'])
   const pinned = pinTool(pinTool(three, 'y'), 'whiteboard')
-  assert.deepEqual(ids(pinned), ['y,whiteboard', '', 'x,z'])
-  assert.deepEqual(ids(moveTool(pinned, 'whiteboard', -1)), ['whiteboard,y', '', 'x,z'])
+  assert.deepEqual(ids(pinned), ['y,whiteboard', 'notes', 'x,z'])
+  assert.deepEqual(ids(moveTool(pinned, 'whiteboard', -1)), ['whiteboard,y', 'notes', 'x,z'])
   assert.deepEqual(ids(moveTool(pinned, 'y', -1)), ids(pinned))
-  assert.deepEqual(ids(moveTool(pinned, 'x', 1)), ['y,whiteboard', '', 'z,x']) // past the pinned one between them
-  assert.deepEqual(ids(pinTool(pinned, 'y')), ['whiteboard', '', 'x,y,z'])
+  assert.deepEqual(ids(moveTool(pinned, 'x', 1)), ['y,whiteboard', 'notes', 'z,x']) // past the pinned one between them
+  assert.deepEqual(ids(pinTool(pinned, 'y')), ['whiteboard', 'notes', 'x,y,z'])
   assert.deepEqual(deleteTool(pinned, 'y').pinned, ['whiteboard'])
 })
 
