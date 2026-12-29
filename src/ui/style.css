@@ -209,10 +209,12 @@ input[type='checkbox']:checked { background: var(--lamp); border-color: var(--la
 .tasks .title { text-decoration: line-through transparent; }
 .tasks :checked + .title { text-decoration-color: currentColor; color: var(--muted); }
 
-.month { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; font-variant-numeric: lining-nums tabular-nums; }
+.month { position: relative; display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; font-variant-numeric: lining-nums tabular-nums; }
 .month > span { color: var(--muted); font-size: 0.875rem; }
 .month button { position: relative; width: 2.25rem; height: 2.25rem; min-height: 0; margin: auto; padding: 0; border-radius: 0.75rem; box-shadow: none; background: none; color: inherit; font-weight: 500; }
 .month button:where(:hover) { background: var(--well); }
+.month-week { position: absolute; inset: 0; grid-column: 1 / -1; border-radius: 0.875rem; background: var(--well); }
+:where(.month[data-week='true']) button:hover { background: var(--line); }
 .month [data-outside='true'] { color: var(--muted); font-weight: 400; }
 .month [aria-current] { font-weight: 800; box-shadow: inset 0 0 0 2px var(--gold); }
 .month [aria-pressed='true'] { background: var(--lamp); color: var(--lit-ink); }

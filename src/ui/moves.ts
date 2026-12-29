@@ -24,7 +24,7 @@ const LONG = '.rows[data-long="true"]'
 /** This cuts off only what does not fit. When all of it does, nothing on its way is cut off. */
 const FITS = '.book-list, .new-fields'
 /** These cut off what is in them, also what is on its way out. */
-const SCROLLERS = `.timeline, .day-panel ul, .files-pane, .book-list, .new-fields, ${LONG}`
+const SCROLLERS = `.timeline, .cal-side, .cal-fold > .panel, .day-panel ul, .files-pane, .book-list, .new-fields, ${LONG}`
 /** What only goes along to where the thing it is on turns up when it is the same there. If not, the old one fades out and the new one in. */
 const PARTS = '.panel, .sort-now, .left-acts, .row-end [data-glide], .tasks li > :not(label)'
 /** What changes colour or fades by itself. That stops at once when the list around it changes, or when it leaves, so there it is done here. */

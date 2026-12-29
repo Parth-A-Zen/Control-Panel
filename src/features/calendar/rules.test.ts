@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { addDays } from '../../core/dates.ts'
-import { initialState, parseState } from '../../core/state.ts'
+import { initialState, parseState, stateText } from '../../core/state.ts'
 import { addTask } from '../tasks/rules.ts'
-import { timeIn, addEvent, changeEvent, isEvent, itemsOn, layOut, snap, startAt, toMinutes, toTime, type Event } from './rules.ts'
+import { COLOURS, addType, busyDays, changeType, deleteType, show, timeIn, addEvent, changeEvent, isEvent, itemsOn, typeOf, typesOf, layOut, snap, startAt, toMinutes, toTime, type Event } from './rules.ts'
 import { periodOf } from '../analytics/rules.ts'
 
 const event = (edit: Partial<Event> = {}): Event => ({ id: 'e', title: 'e', day: '2026-12-31', start: '09:00', end: '10:30', ...edit })
@@ -92,4 +93,95 @@ test('hours in the calendar by column and title', () => {
 test('a task with a time and a length ends after that, at midnight at the latest', () => {
   const end = (time: string, length?: number) => itemsOn(addTask(initialState, { id: 'a', title: 'a', day: '2026-12-31', time, length }), '2026-12-31', '2026-12-31')[0].end
   assert.deepEqual([end('09:00', 90), end('23:00', 60), end('23:00', 120), end('09:00'), end('', 90)], ['10:30', '24:00', '24:00', '', ''])
+})
+
+const read = (more: object) => parseState(JSON.stringify({ ...initialState, ...more }))
+const names = (s: object) => typesOf(s).list.map((t) => t.name).join()
+
+test('types are absent until one is changed, and events from before are of the first', () => {
+  const s = read({ events: [event()] })
+  assert.ok(!('eventTypes' in s) && !stateText(s).includes('type'))
+  assert.equal(names(s), 'Personal,Work,Health,Family')
+  assert.equal(itemsOn(s, '2026-12-31', '2026-12-31')[0].type!.name, 'Personal')
+  assert.equal(show(s, 'work', true), s, 'shown already')
+})
+
+test('types are added in a colour that is free, renamed, recoloured and saved', () => {
+  let s = addType(initialState, { id: 'n', name: ' Garden ' })
+  assert.deepEqual(typesOf(s).list.at(-1), { id: 'n', name: 'Garden', colour: 'tomato' })
+  assert.equal(addType(s, { id: 'x', name: ' ' }), s)
+  s = changeType(changeType(s, 'n', { name: ' ' }), 'n', { colour: 'basil' })
+  assert.deepEqual(typesOf(s).list.at(-1), { id: 'n', name: 'Garden', colour: 'basil' })
+  assert.deepEqual(parseState(JSON.stringify(s)), s)
+  for (let i = 0; i < 20; i++) s = addType(s, { id: `t${i}`, name: 'x' })
+  assert.ok(typesOf(s).list.every((t) => COLOURS.includes(t.colour)))
+})
+
+test('deleting a type keeps its events, also those that never had one, and the last type stays', () => {
+  let s = read({ events: [event({ id: 'old' }), event({ id: 'lost', type: 'gone' }), event({ id: 'w', type: 'work' }), event({ id: 'h', type: 'health' })] })
+  const types = () => s.events.map((e) => typeOf(typesOf(s).list, e.type).id).join()
+  s = deleteType(show(s, 'work', false), 'work')
+  assert.equal(types(), 'personal,personal,personal,health')
+  assert.deepEqual(typesOf(s).hidden, [])
+  s = deleteType(s, 'personal')
+  assert.equal(types(), 'health,health,health,health')
+  s = deleteType(deleteType(s, 'family'), 'health')
+  assert.equal(names(s), 'Health')
+  assert.equal(s.events.length, 4)
+})
+
+test('damaged types and types of events are repaired, and no event is lost', () => {
+  for (const eventTypes of [null, 5, 'x', [], {}, { list: 'x', hidden: 7 }, { list: [] }, { list: [null, 3, { name: 'no id' }] }]) {
+    const s = read({ eventTypes, events: [event(), { ...event({ id: 'b' }), type: 7 }] })
+    assert.equal(names(s), 'Personal,Work,Health,Family', JSON.stringify(eventTypes))
+    assert.equal(itemsOn(s, '2026-12-31', '2026-12-31').length, 2)
+    assert.ok(!('damaged' in s))
+    assert.deepEqual(parseState(JSON.stringify(s)), s)
+    assert.equal(names(addType(s, { id: 'n', name: 'New' })), 'Personal,Work,Health,Family,New')
+  }
+  const { list, hidden } = typesOf(read({ eventTypes: { list: [{ id: 'a', name: 5 }, { id: 'a', name: 'twice' }, { id: 'b', name: 'B', colour: 'neon' }], hidden: ['b', 4] } }))
+  assert.deepEqual([list, hidden], [[{ id: 'a', name: 'No name', colour: 'graphite' }, { id: 'b', name: 'B', colour: 'neon' }], ['b']])
+})
+
+test('what is hidden is not on any day, and has no dot', () => {
+  let s = read({ events: [event(), event({ id: 'w', day: '2027-01-02', type: 'work' })], goals: [{ id: 'g', title: 'g', start: '2026-01-01', target: '2027-01-03', milestones: [] }] })
+  for (const [id, day] of [['t', '2027-01-04'], ['late', '2026-12-20'], ['none', '']]) s = addTask(s, { id, title: id, day, time: '' })
+  s = { ...s, tasks: s.tasks.map((t) => (t.id === 'late' ? { ...t, done: '2027-01-05' } : t)) }
+  const today = '2027-01-05'
+  const days = Array.from({ length: 40 }, (_, i) => addDays('2026-12-10', i))
+  const same = () => {
+    const busy = busyDays(s, today)
+    assert.deepEqual([...busy].sort(), days.filter((d) => itemsOn(s, d, today).length))
+    return busy.size
+  }
+  const counts = [same()]
+  for (const key of ['work', 'goal', 'task', 'personal']) {
+    s = show(s, key, false)
+    counts.push(same())
+  }
+  assert.deepEqual(counts, [6, 5, 4, 1, 0])
+  assert.equal(same(), 0)
+  s = show(s, 'personal', true)
+  assert.equal(same(), 1)
+})
+
+test('text on every colour is readable, by night and by day', () => {
+  const css = readFileSync(`${import.meta.dirname}/calendar.css`, 'utf8')
+  const light = (hex: string) => {
+    const [r, g, b] = (hex.length === 4 ? [...hex.slice(1)].map((c) => c + c) : hex.match(/\w\w/g)!).map((c) => parseInt(c, 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const both = (text: string, name: string) => {
+    const [, day, night = day] = text.match(new RegExp(`${name}: (?:light-dark\\()?(#\\w+)(?:, (#\\w+))?`)) ?? []
+    return day && [day, night]
+  }
+  const usual = both(css.match(/^\[data-colour\] .*/m)![0], '--event-ink')!
+  for (const colour of COLOURS) {
+    const line = css.match(new RegExp(`^\\[data-colour='${colour}'\\] .*`, 'm'))![0]
+    const [back, ink] = [both(line, '--event')!, both(line, '--event-ink') ?? usual]
+    for (const i of [0, 1]) {
+      const [low, high] = [light(back[i]), light(ink[i])].sort((a, b) => a - b)
+      assert.ok((high + 0.05) / (low + 0.05) >= 4.5, `${colour} ${i ? 'by night' : 'by day'}: ${(high + 0.05) / (low + 0.05)}`)
+    }
+  }
 })

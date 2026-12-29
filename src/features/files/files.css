@@ -69,7 +69,7 @@
 .file-list:focus-visible > [data-at='true'], .file-list:focus > [data-at='true']:not([aria-selected='true']) { box-shadow: inset 0 0 0 2px var(--gold); }
 .files :where([data-into]) { outline: 3px solid transparent; outline-offset: -3px; }
 .files a[data-into]:not(:focus-visible) { transition: background-color 0.15s, color 0.15s, outline-color 0.15s; }
-[data-over] { outline: 3px solid var(--lamp) !important; outline-offset: -3px; }
+.files [data-over] { outline: 3px solid var(--lamp) !important; outline-offset: -3px; }
 /* The name stays where it is, and only the field around it comes and goes. */
 .files :is(.file-rename, .file-name) { transition: background-color 0.15s, box-shadow 0.15s; }
 .file-name[data-edited] { border-radius: 0.5rem; }

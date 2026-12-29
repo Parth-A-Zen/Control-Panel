@@ -93,7 +93,7 @@ const Cell = memo(function Cell({ d, all, rows, tight, outside, isToday, chosen,
         }}
       />
       <b>{Number(d.slice(8))}</b>
-      {shown.map((i) => tight ? <Mark key={keyOf(i)} kind={i.kind} done={i.done} /> : <Chip key={keyOf(i)} data-name={`chip ${d} ${keyOf(i)}`} item={i} lifted={lifted === keyOf(i)} tabIndex={-1} onOpen={acts.open} />)}
+      {shown.map((i) => tight ? <Mark key={keyOf(i)} kind={i.kind} colour={i.type?.colour} done={i.done} /> : <Chip key={keyOf(i)} data-name={`chip ${d} ${keyOf(i)}`} item={i} lifted={lifted === keyOf(i)} tabIndex={-1} onOpen={acts.open} />)}
       {all.length > shown.length && <small key={`+${all.length - shown.length}`}>{tight ? `+${all.length - shown.length}` : `${all.length - shown.length} more`}</small>}
     </div>
   )

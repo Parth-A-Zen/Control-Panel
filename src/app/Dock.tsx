@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import type { State } from '../core/state.ts'
+import { busyDays } from '../features/calendar/rules.ts'
 import { SmallMonth } from '../ui/SmallMonth.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { PAGES, PageLink, go, leaveCalendar } from '../ui/nav.tsx'
@@ -45,9 +46,8 @@ export function Dock({ page, time, next, behind, finished, state, today, day, pi
   const shown = open || drawn
   const month = useMemo(() => {
     if (!shown) return null
-    const busy = new Set([...state.events, ...state.tasks.filter((t) => !t.done)].map((i) => i.day))
-    return <SmallMonth day={day} today={today} pick={pick} busy={busy} what="events or open tasks" />
-  }, [shown, day, today, state.events, state.tasks])
+    return <SmallMonth day={day} today={today} pick={pick} busy={busyDays(state, today)} what="something on it" />
+  }, [shown, day, today, state.events, state.tasks, state.goals, state.eventTypes])
 
   return (
     <div

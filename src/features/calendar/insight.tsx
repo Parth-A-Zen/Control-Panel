@@ -6,7 +6,7 @@ const NAMED = 5
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
 const hours = (n: number) => `${number.format(n)} h`
 
-/** Where the time in the calendar goes, by the names of the events, as they have nothing else to sort them by. */
+/** Where the time in the calendar goes, by the names of the events. */
 export const calendarInsight: Insight = {
   path: '/calendar',
   read: ({ events }, period, before) => {

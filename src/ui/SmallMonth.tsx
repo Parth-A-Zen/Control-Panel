@@ -14,10 +14,12 @@ type Props = {
   what: string
   /** Only the week it is now. */
   oneWeek?: boolean
+  /** Marks the week of the chosen day. */
+  week?: boolean
 }
 
 /** A small calendar to pick a day from. */
-export function SmallMonth({ day, today, pick, busy, what, oneWeek }: Props) {
+export function SmallMonth({ day, today, pick, busy, what, oneWeek, week }: Props) {
   const [month, setMonth] = useState(day)
   const [last, setLast] = useState(day)
   if (last !== day) {
@@ -40,7 +42,8 @@ export function SmallMonth({ day, today, pick, busy, what, oneWeek }: Props) {
         <button className="quiet" aria-label="Previous month" onClick={() => turn(-1)}>‹</button>
         <button className="quiet" aria-label="Next month" onClick={() => turn(1)}>›</button>
       </div>}
-      <div key={month.slice(0, 7)} className="month" data-order={month.slice(0, 7)}>
+      <div key={month.slice(0, 7)} className="month" data-order={month.slice(0, 7)} data-week={week}>
+        {week && all.includes(day) && <i className="month-week" data-glide style={{ gridRow: `${Math.floor(all.indexOf(day) / 7) + 2} / span 1` }} aria-hidden="true" />}
         {grid.slice(0, 7).map((d) => (
           <span key={d} aria-hidden="true">{format(d, { weekday: 'narrow' })}</span>
         ))}

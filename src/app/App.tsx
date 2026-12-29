@@ -260,7 +260,7 @@ export function App() {
         {page.name === 'Tasks' && <AllTasks state={state} today={today} update={update} change={change} look={store} pick={(d) => { view.pick(d); go('/today') }} newTask={newTask} />}
         {page.name === 'Habits' && <Habits habits={state.habits} today={today} change={change} />}
         {page.name === 'Finance' && <Finance finance={state.finance} today={today} change={change} />}
-        {page.view && <CalendarPage view={page.view} state={state} now={now} chosen={chosen} setChosen={setChosen} change={change} openDay={(d) => { view.pick(d); go('/today') }} />}
+        {page.view && <CalendarPage view={page.view} state={state} now={now} chosen={chosen} setChosen={setChosen} change={change} update={update} openDay={(d) => { view.pick(d); go('/today') }} />}
         {page.name === 'Files' && <Files state={state} today={today} change={change} update={update} arrive={arrive} tell={setProblem} />}
         {page.name === 'Tools' && <Tools state={state} change={change} />}
         {page.name === 'Analytics' && <Analytics state={state} today={today} />}

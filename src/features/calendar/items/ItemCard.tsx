@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { Task } from '../../tasks/rules.ts'
+import type { EventType } from '../rules.ts'
 import { EntryForm, type Values } from './EntryForm.tsx'
 
 /** What the card is about, and where on the screen that is. Without an `id` it is new. */
@@ -8,6 +9,8 @@ export type Card = { id: string | null; values: Values; at: Pick<DOMRect, 'left'
 type Props = {
   card: Card
   task?: Task
+  types: EventType[]
+  usual: EventType
   setValues: (values: Values) => void
   close: () => void
   save: () => void
@@ -17,7 +20,7 @@ type Props = {
 }
 
 /** A small card beside what it is about. Clicking away keeps what was typed; Escape drops it. */
-export function ItemCard({ card, task, setValues, close, save, toggle, remove }: Props) {
+export function ItemCard({ card, task, types, usual, setValues, close, save, toggle, remove }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const title = useRef<HTMLInputElement>(null)
   const { at, id, values } = card
@@ -61,7 +64,7 @@ export function ItemCard({ card, task, setValues, close, save, toggle, remove }:
         finish(() => values.title.trim() && form.checkValidity() && save())
       }}
     >
-      <EntryForm values={values} onChange={setValues} onSubmit={() => finish(save)} adding={!id} withDay titleInput={title}>
+      <EntryForm values={values} onChange={setValues} onSubmit={() => finish(save)} adding={!id} types={types} usual={usual} withDay titleInput={title}>
         {id && (
           <>
             {task && <button type="button" className="quiet" onClick={(e) => finish(() => toggle(e.currentTarget.form!.checkValidity()))}>{task.done ? 'Reopen' : 'Finish'}</button>}

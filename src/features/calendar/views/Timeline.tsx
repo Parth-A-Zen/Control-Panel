@@ -88,7 +88,7 @@ export function Timeline({ cal, days, onDay }: Props) {
             {d === today && <i className="now" style={{ top: part(nowMinutes) }} />}
             <Blocks items={itemsOn(d)} week={week} lifted={drag?.item && drag.from === d ? keyOf(drag.item) : ''} open={cal.acts.open} />
             {ghost?.day === d && <Ghost item={ghost.item} />}
-            {range?.day === d && <Ghost item={{ kind: 'event', id: '', title: '', day: d, start: range.start!, end: range.end, done: false }} />}
+            {range?.day === d && <Ghost item={{ kind: 'event', id: '', title: '', day: d, start: range.start!, end: range.end, done: false, type: cal.usual }} />}
             {draft?.day === d && draft.start && !drag && <Ghost item={draft} />}
           </div>
         ))}
@@ -108,6 +108,7 @@ const Blocks = memo(({ items, week, lifted, open }: { items: Item[]; week: boole
       data-name={nameOf(p)}
       data-item={keyOf(p)}
       data-kind={p.kind}
+      data-colour={p.type?.colour}
       data-done={p.done}
       data-lifted={lifted === keyOf(p)}
       data-short={p.to - p.from < 50}
@@ -138,7 +139,7 @@ function Ghost({ item }: { item: Item }) {
   const from = Math.min(toMinutes(item.start), DAY - 15)
   const length = item.end ? toMinutes(item.end) - from : 30
   return (
-    <div className="block" data-name={nameOf(item)} data-ghost data-kind={item.kind} data-short={length < 50} style={{ top: part(from), height: part(length), left: 0, width: '100%' }}>
+    <div className="block" data-name={nameOf(item)} data-ghost data-kind={item.kind} data-colour={item.type?.colour} data-short={length < 50} style={{ top: part(from), height: part(length), left: 0, width: '100%' }}>
       <Face item={item} />
     </div>
   )
@@ -152,6 +153,6 @@ export function Chip({ item, lifted, onOpen, ...rest }: { item: Item; lifted: bo
   return item.kind === 'goal' ? (
     <PageLink {...rest} className="chip" data-kind="goal" href="/goals" title={item.title} aria-label={spoken(item)}>{face}</PageLink>
   ) : (
-    <button {...rest} className="chip" data-item={keyOf(item)} data-kind={item.kind} data-done={item.done} data-lifted={lifted} title={item.title} aria-label={spoken(item)} aria-haspopup="dialog" onClick={(e) => onOpen(item, e.currentTarget)}>{face}</button>
+    <button {...rest} className="chip" data-item={keyOf(item)} data-kind={item.kind} data-colour={item.type?.colour} data-done={item.done} data-lifted={lifted} title={item.title} aria-label={spoken(item)} aria-haspopup="dialog" onClick={(e) => onOpen(item, e.currentTarget)}>{face}</button>
   )
 }
