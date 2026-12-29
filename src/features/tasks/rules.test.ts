@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { initialState, parseState, type State } from '../../core/state.ts'
 import {
-  LATER, NO_FILTER, addBook, addTask, areaOf, branchOf, cancelTask, cancelled, deleteBook, deleteTask, dueTasks, editTask, findTasks, finishedIn, groupTasks, matrixOf, moveBook, moveTask, isFilter, isImportant, isUrgent, leftOver, outline, remindAt, renameBook, setArea, stepTask, tasksFor, toggleTask, type Filter,
+  LATER, NO_FILTER, addBook, addTask, areaOf, branchOf, cancelTask, cancelled, deleteBook, deleteTask, dueTasks, editTask, findTasks, finishedIn, groupTasks, matrixOf, moveBook, moveTask, isFilter, isImportant, isUrgent, leftOver, lengthText, outline, remindAt, renameBook, setArea, stepTask, tasksFor, toggleTask, type Filter,
 } from './rules.ts'
 import { periodOf } from '../analytics/rules.ts'
 
@@ -314,4 +314,23 @@ test('filters work together, and what is found goes by day, with the closed ones
   assert.equal(find({ book: 'other' }), 'week')
   assert.equal(find({ day: 'week', length: 30, words: 'o' }), 'today')
   assert.deepEqual([NO_FILTER, { ...NO_FILTER, words: ' ' }, { ...NO_FILTER, length: 15 as const }].map(isFilter), [false, false, true])
+})
+
+test('a length and notes are kept, repaired when wrong, and absent when unused', () => {
+  const s = editTask(add('a', '2026-12-28', '09:00'), 'a', { length: 90, notes: ' one\n\ntwo ' })
+  assert.deepEqual([s.tasks[0].length, s.tasks[0].notes], [90, ' one\n\ntwo '])
+  assert.deepEqual(parseState(JSON.stringify(s)), s)
+  const bare = add('a', '2026-12-28', '09:00')
+  assert.equal(JSON.stringify(editTask(s, 'a', { length: undefined, notes: '' })), JSON.stringify(bare))
+  assert.equal(JSON.stringify(addTask(initialState, { id: 'a', title: 'a', day: '2026-12-28', time: '09:00', length: undefined })), JSON.stringify(bare))
+  const load = (edit: object) => parseState(JSON.stringify({ ...s, tasks: [{ ...s.tasks[0], ...edit }] })).tasks[0]
+  for (const length of [0, -5, 1.5, 1441, '30', null, {}]) assert.ok(!('length' in load({ length })))
+  for (const notes of ['', 7, null, []]) assert.ok(!('notes' in load({ notes })))
+  assert.deepEqual([load({ length: 1 }).length, load({ length: 1440 }).length], [1, 1440])
+  const done = toggleTask(editTask(s, 'a', { day: '' }), 'a', '2026-12-28').tasks[0]
+  assert.deepEqual([done.length, done.notes], [90, ' one\n\ntwo '])
+})
+
+test('a length is short to read', () => {
+  assert.deepEqual([1, 30, 60, 90, 120, 65, 1440].map(lengthText), ['1 min', '30 min', '1 h', '1 h 30', '2 h', '1 h 5', '24 h'])
 })

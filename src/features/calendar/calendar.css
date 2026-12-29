@@ -158,6 +158,8 @@ i.now::after { content: ''; position: absolute; z-index: 1; left: -0.3125rem; to
 .block-text small { font-size: 0.875rem; font-weight: 400; opacity: 0.85; }
 [data-short='true'] .block-text { flex-direction: row; gap: 0.625rem; }
 [data-short='true'] .block-text > * { white-space: nowrap; }
+/* What it is comes before until when. */
+[data-kind='task'][data-short='true'] .block-text > b { flex: none; max-width: 100%; }
 .block-text small { white-space: nowrap; }
 /* In a narrow one the place already tells the time. */
 @container (max-width: 8.5rem) { .block-text small { display: none; } }

@@ -88,3 +88,8 @@ test('hours in the calendar by column and title', () => {
   assert.deepEqual(titles, [{ title: 'Work', hours: 4.5 }, { title: 'Run', hours: 1 }])
   assert.equal(allDay, 1)
 })
+
+test('a task with a time and a length ends after that, at midnight at the latest', () => {
+  const end = (time: string, length?: number) => itemsOn(addTask(initialState, { id: 'a', title: 'a', day: '2026-12-31', time, length }), '2026-12-31', '2026-12-31')[0].end
+  assert.deepEqual([end('09:00', 90), end('23:00', 60), end('23:00', 120), end('09:00'), end('', 90)], ['10:30', '24:00', '24:00', '', ''])
+})

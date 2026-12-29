@@ -7,8 +7,8 @@ import { tasksFor } from '../tasks/rules.ts'
 export type Event = { id: string; title: string; day: string; start: string; end: string }
 export type CalendarData = { events: Event[] }
 
-/** Anything the calendar shows. Tasks and goals have no `end`. */
-export type Item = { kind: 'event' | 'task' | 'goal'; id: string; title: string; day: string; start: string; end: string; done: boolean }
+/** Anything the calendar shows. A goal has no `end`, and a task only with a time and a length. `length` is that of a task, which can go on past midnight. */
+export type Item = { kind: 'event' | 'task' | 'goal'; id: string; title: string; day: string; start: string; end: string; done: boolean; length?: number }
 
 export const DAY = 24 * 60
 /** Times land on quarters of an hour while dragging. */
@@ -56,7 +56,7 @@ export function itemsOn({ events, tasks, goals }: Pick<State, 'events' | 'tasks'
   const items: Item[] = [
     ...goals.filter((g) => g.target === day).map((g) => ({ kind: 'goal' as const, id: g.id, title: g.title, day, start: '', end: '', done: false })),
     ...events.filter((e) => e.day === day).map((e) => ({ kind: 'event' as const, done: false, ...e })),
-    ...tasksFor(tasks, day, today).map((t) => ({ kind: 'task' as const, id: t.id, title: t.title, day: t.day, start: t.time, end: '', done: !!t.done })),
+    ...tasksFor(tasks, day, today).map((t) => ({ kind: 'task' as const, id: t.id, title: t.title, day: t.day, start: t.time, end: t.time && t.length ? toTime(Math.min(toMinutes(t.time) + t.length, DAY)) : '', done: !!t.done, length: t.length })),
   ]
   const order = (i: Item) => i.start || (i.kind === 'task' ? '99' : '')
   return items.sort((a, b) => order(a).localeCompare(order(b)))

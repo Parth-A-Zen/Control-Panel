@@ -18,6 +18,7 @@ export type Remind = (typeof REMINDERS)[number]
  * `day` and `done` are local dates (YYYY-MM-DD); `day` is '' for no date. `time` is HH:MM, or '' for any time.
  * `parent` is the task this one is inside, always in the same book. Tasks side by side keep the order of the array.
  * `cancelled` is there only for one that was cancelled, on the day in `done`. So it is closed like a finished one, but does not count as finished.
+ * `length` is how many whole minutes it takes, at most a day, and `notes` is plain text. Both are absent until used.
  * `remind` is absent without a reminder, and needs a day. `again` is the moment, in ms, a reminder that was put off comes back.
  */
 export type Task = { id: string; title: string; day: string; time: string; done: string | null; cancelled?: true; book: string; parent: string | null; folded: boolean; area: Area; remind?: Remind; again?: number; length?: number; notes?: string }
@@ -136,9 +137,11 @@ function close(state: State, id: string, how: Pick<Task, 'done' | 'cancelled'>):
   return { ...state, tasks: state.tasks.map((t) => (branch.has(t.id) && !t.done ? sound({ ...t, ...how, remind: undefined }) : t)) }
 }
 
-/** Without a reminder or a cancelling that makes no sense, or what is left of one. */
+/** Without anything optional that makes no sense or is empty, or what is left of it. */
 function sound(task: Task): Task {
-  const { remind, again } = task
+  const { remind, again, length } = task
+  if (!Number.isInteger(length) || length! < 1 || length! > 1440) delete task.length
+  if (typeof task.notes !== 'string' || !task.notes) delete task.notes
   if (!task.done || task.cancelled !== true) delete task.cancelled
   if (!task.day || !REMINDERS.includes(remind!)) {
     delete task.remind
@@ -154,7 +157,7 @@ export function deleteTask(state: State, id: string): State {
 }
 
 /** A reminder goes along to another day or time, and one that was put off starts over. */
-export function editTask(state: State, id: string, edit: Partial<Pick<Task, 'title' | 'day' | 'time' | 'folded' | 'remind' | 'again'>>): State {
+export function editTask(state: State, id: string, edit: Partial<Pick<Task, 'title' | 'day' | 'time' | 'folded' | 'remind' | 'again' | 'length' | 'notes'>>): State {
   return {
     ...state,
     tasks: state.tasks.map((t) => {
@@ -308,6 +311,12 @@ export function settle(tasks: Task[], books: Book[]): Task[] {
     for (const id of path) whole.add(id)
   }
   return all
+}
+
+/** How long a task takes, short: 30 min, 1 h, 1 h 30. */
+export function lengthText(minutes: number): string {
+  const rest = minutes % 60
+  return minutes < 60 ? `${minutes} min` : `${(minutes - rest) / 60} h${rest ? ` ${rest}` : ''}`
 }
 
 const withInside = (verb: string, title: string, inside: number) => `${verb} “${title}”${inside ? ` and ${inside} inside` : ''}`

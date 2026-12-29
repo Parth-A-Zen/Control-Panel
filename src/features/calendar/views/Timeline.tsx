@@ -119,7 +119,7 @@ const Blocks = memo(({ items, week, lifted, open }: { items: Item[]; week: boole
       onClick={(e) => open(p, e.currentTarget)}
     >
       <Face item={p} />
-      {p.kind === 'event' && <i data-end />}
+      {p.end && <i data-end />}
     </button>
   )),
 )

@@ -3,7 +3,7 @@ import { DAY, STEP, snap, toMinutes, toTime, type Item } from './rules.ts'
 
 /**
  * Where it would land. A `start` of null keeps its time, and '' takes the time away.
- * Things to drag have `data-item`; the end of an event has `data-end`. Places to drop have `data-day`, and `data-drop` says
+ * Things to drag have `data-item`; the end of what has one has `data-end`. Places to drop have `data-day`, and `data-drop` says
  * which kind: a day of the `month`, the `strip` for things with no time, or `hours`, a column as tall as the whole day.
  */
 export type Over = { day: string; start: string | null; end: string }
@@ -57,7 +57,8 @@ export function useDrag(root: RefObject<HTMLElement | null>, find: (key: string,
     const [firstX, firstY] = [x, y]
     const pressed = place.dataset.drop === 'hours' ? minuteIn(place, y) : 0
     const held = item?.start && place.dataset.drop === 'hours' ? pressed - toMinutes(item.start) : STEP
-    const length = item?.kind === 'event' ? (item.start ? toMinutes(item.end) - toMinutes(item.start) : 60) : 0
+    const shown = item?.end ? toMinutes(item.end) - toMinutes(item.start) : item?.kind === 'event' ? 60 : item?.length ?? 0
+    const length = item?.length ?? shown
 
     const over = (): Over | null => {
       if (mode === 'end') return { day: from, start: item!.start, end: toTime(Math.max(snap(minuteIn(place, y) - pressed + toMinutes(item!.end)), Math.min(toMinutes(item!.start) + STEP, DAY))) }
@@ -72,8 +73,8 @@ export function useDrag(root: RefObject<HTMLElement | null>, find: (key: string,
       const day = spot.dataset.day!
       if (spot.dataset.drop === 'month') return { day, start: null, end: '' }
       if (spot.dataset.drop === 'strip') return { day, start: '', end: '' }
-      const start = snap(minuteIn(spot, y) - held, length || STEP)
-      return { day, start: toTime(start), end: length ? toTime(start + length) : '' }
+      const start = snap(minuteIn(spot, y) - held, shown || STEP)
+      return { day, start: toTime(start), end: length ? toTime(Math.min(start + length, DAY)) : '' }
     }
     const show = () => {
       at.current = `${x}px ${y}px`

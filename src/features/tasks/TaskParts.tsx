@@ -6,7 +6,7 @@ import { clock, format } from '../../ui/format.ts'
 import { Icon } from '../../ui/icons.tsx'
 import { Moves } from '../../ui/moves.ts'
 import { askForNotices, noNotices } from './notify.ts'
-import { REMINDERS, areaOf, isImportant, isUrgent, remindAt, type Area, type Remind, type Task } from './rules.ts'
+import { REMINDERS, areaOf, isImportant, isUrgent, lengthText, remindAt, type Area, type Remind, type Task } from './rules.ts'
 
 /** What the lists and the matrix are both made of. */
 export const DAY = 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'
@@ -15,6 +15,8 @@ export const GRIP = 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01'
 export const STAR = 'M12 4l2.500 5.100 5.500.8-4 3.900 1 5.600-5-2.700-5 2.700 1-5.600-4-3.900 5.500-.8z'
 export const BOLT = 'M13.500 3L5.500 13.500H11L10 21l8.500-11H13z'
 export const BELL = 'M6 16.500V11a6 6 0 0112 0v5.500l1.500 1.500h-15zM10.500 21h3'
+export const NOTES = 'M5 6h14M5 12h14M5 18h8'
+const CLOCK = 'M12 4a8 8 0 100 16 8 8 0 000-16zM12 8v4.500l3 1.500'
 
 export const bookName = (state: State, task: Task) => state.books.find((b) => b.id === task.book)!.name
 
@@ -117,6 +119,50 @@ export function ReminderField({ when, today, set }: { when: When; today: string;
           {+at > Date.now() ? `${dayText(dayKey(at), today)}, ${clock(at)}, if the app is open.` : 'Already past, so it shows at once.'}{noNotices() && ' Notifications are off.'}
         </p>
       )}
+    </>
+  )
+}
+
+const LENGTHS = [15, 30, 45, 60, 120]
+/** `other` and `own` are whether a field is open for a day or a length that is not among the usual ones. */
+export type Plan = When & Pick<Task, 'length'> & { other: boolean; own: boolean }
+/** When something is to be done and how long it takes. `min` is the first day it can get. */
+export function PlanFields({ plan, today, min, set }: { plan: Plan; today: string; min: string; set: (edit: Partial<Plan>) => void }) {
+  const { day, time, length } = plan
+  const tomorrow = addDays(today, 1)
+  const other = plan.other || (!!day && day !== today && day !== tomorrow)
+  const own = plan.own || (length !== undefined && !LENGTHS.includes(length))
+  return (
+    <>
+      <div className="new-day" data-glide role="group" aria-label="Day">
+        <button type="button" aria-pressed={day === today && !other} onClick={() => set({ day: today, other: false })}>Today</button>
+        <button type="button" aria-pressed={day === tomorrow && !other} onClick={() => set({ day: tomorrow, other: false })}>Tomorrow</button>
+        <button type="button" aria-pressed={!day && !other} onClick={() => set({ day: '', time: '', remind: undefined, other: false })}>None</button>
+        <button type="button" aria-pressed={other} aria-label="Another day" title="Another day" onClick={() => set({ day: day || today, other: true })}><Icon path={DAY} /></button>
+      </div>
+      {(day || other) && (
+        <div className="new-when" data-glide>
+          {/* min also refuses a half-typed year, which could not be read back once saved. */}
+          {other && <input type="date" data-glide autoFocus={plan.other} value={day} onChange={(e) => set({ day: e.target.value, other: true })} min={min} max="9999-12-31" required aria-label="Another day" />}
+          <input type="time" data-glide value={time} onChange={(e) => set({ time: e.target.value })} aria-label="Time, optional" />
+        </div>
+      )}
+      <div className="new-when" data-glide>
+        <Choice
+          icon={CLOCK}
+          label="Length"
+          value={own ? 'own' : length ?? ''}
+          options={[['', 'No length'], ...LENGTHS.map((l) => [l, lengthText(l)] as const), ['own', 'Own length']]}
+          set={(l) => set(l === 'own' ? { own: true } : { length: l === '' ? undefined : Number(l), own: false })}
+        />
+        {own && (
+          <label className="own-length" data-glide>
+            <input type="number" autoFocus={plan.own} value={length ?? ''} onChange={(e) => set({ length: Math.min(Math.round(+e.target.value), 1440) || undefined, own: true })} min={1} max={1440} aria-label="Length in minutes" />
+            <span aria-hidden="true">min</span>
+          </label>
+        )}
+      </div>
+      <ReminderField when={plan} today={today} set={set} />
     </>
   )
 }

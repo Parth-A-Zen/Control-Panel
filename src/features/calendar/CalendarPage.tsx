@@ -144,7 +144,7 @@ export function CalendarPage({ view, state, now, change, openDay }: Props) {
     if (!item || (d === from && (start === null || (start === item.start && end === item.end)))) return
     change(`${mode === 'end' ? 'Changed' : 'Moved'} “${item.title}”`, (s) =>
       item.kind === 'task'
-        ? editTask(s, item.id, { day: d, ...(start !== null && { time: start }) })
+        ? editTask(s, item.id, mode === 'end' ? { length: toMinutes(end) - toMinutes(item.start) } : { day: d, ...(start !== null && { time: start }) })
         : { ...s, events: changeEvent(s.events, item.id, { day: d, ...(start !== null && { start, end }) }) },
     )
   }
