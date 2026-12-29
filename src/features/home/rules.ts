@@ -101,6 +101,9 @@ export function step(items: readonly Item[], id: string, dx: number, dy: number,
   return those.length ? nearest(those, (p) => p.far).before : undefined
 }
 
+/** Whether two have the same widgets, in the same order and sizes. */
+export const same = (a: readonly Item[], b: readonly Item[]) => a.length === b.length && a.every((i, at) => i.id === b[at].id && i.w === b[at].w && i.h === b[at].h)
+
 export const sized = (items: readonly Item[], id: string, [w, h]: Size): Item[] => items.map((i) => (i.id === id ? { ...i, w, h } : i))
 /** With another size it stays as near to its place as it can. Gives back what it is then before. */
 export function resize(items: readonly Item[], id: string, size: Size, columns: number): string | null {

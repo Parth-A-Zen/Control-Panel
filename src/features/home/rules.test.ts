@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { BLANK, initialState, parseState, stateText } from '../../core/state.ts'
-import { COLUMNS, addWidget, dock, layoutOf, moveTo, moveWidget, nextTo, pack, reading, removeWidget, resize, resizeWidget, shownOf, sizeNear, sizeStep, sized, step, type Item, type Known, type Layout, type Size } from './rules.ts'
+import { COLUMNS, addWidget, dock, layoutOf, moveTo, moveWidget, nextTo, pack, reading, removeWidget, resize, resizeWidget, same, shownOf, sizeNear, sizeStep, sized, step, type Item, type Known, type Layout, type Size } from './rules.ts'
 
 const known: Known[] = [
   { id: 'a', sizes: [[4, 3], [2, 2]], first: true },
@@ -102,4 +102,13 @@ test('Home is only in the saved data once it is arranged, and never makes the re
   const { home: _, ...reset } = { ...initialState, home }
   assert.equal(stateText(reset), BLANK)
   for (const bad of [null, 7, { items: [null] }]) assert.equal(parseState(JSON.stringify({ ...initialState, note: 'x', home: bad })).note, 'x')
+})
+
+test('back where everything was it is the first layout again, however it is saved', () => {
+  const first = layoutOf(undefined, known)
+  const moved = moveWidget(first, known, 'b', 'a', COLUMNS)
+  assert.ok(!same(moved.items, first.items))
+  assert.ok(same(moveWidget(moved, known, 'b', null, COLUMNS).items, first.items))
+  assert.ok(!same(resizeWidget(first, 'a', [2, 2], 'b').items, first.items))
+  assert.ok(!same(removeWidget(first, 'b').items, first.items))
 })

@@ -21,7 +21,7 @@ export const financeInsight: Insight = {
     const [cameLast, wentLast] = [total(sums(before, true)), total(sums(before, false))]
     const spent = spending(finance.entries.filter((e) => within(period, e.day)))
     return {
-      top: { label: 'Left over', now: total(came) - total(went), before: cameLast - wentLast, text },
+      top: { label: 'Money left', now: total(came) - total(went), before: cameLast - wentLast, text },
       figures: [{ label: 'In', now: total(came), before: cameLast, text }, { label: 'Out', now: total(went), before: wentLast, text }],
       charts: total(came) + total(went) ? [
         <Columns key="money" name="In and out" period={period} beside text={text} series={[{ name: 'Out', values: went }, { name: 'In', values: came }, { name: 'Left', values: came.map((n, i) => n - went[i]), said: true }]} />,

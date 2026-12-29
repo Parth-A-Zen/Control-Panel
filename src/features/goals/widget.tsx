@@ -11,9 +11,9 @@ function flip({ change, today }: App, goal: Goal, id: string) {
 }
 
 const Start = () => (
-  <PageLink className="start" href="/goals">
+  <PageLink className="start" href="/goals" data-glide>
     <span className="start-line" aria-hidden="true"><i /><i /><i /><b><Icon path={PLUS} /></b></span>
-    Where do you want to go?
+    <span data-glide>Where do you want to go?</span>
   </PageLink>
 )
 

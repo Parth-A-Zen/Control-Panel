@@ -207,7 +207,7 @@ export function Finance({ finance, today, change: changeState }: Props) {
                         }}
                       />
                     ) : (
-                      <button id={`entry-${e.id}`} key={`${e.name}${e.amount}${e.in}${e.category}`} className="finance-entry" data-glide data-whole aria-description="Edit" onClick={() => setOpen(e.id)}>
+                      <button id={`entry-${e.id}`} key={`${e.name}${e.amount}${e.in}${e.category}${data.currency}`} className="finance-entry" data-glide data-whole aria-description="Edit" onClick={() => setOpen(e.id)}>
                         <span className="finance-icon"><Icon path={ICONS[e.category]} /></span>
                         <span className="finance-name">{e.name}<small>{CATEGORIES[e.category]}</small></span>
                         <span className="finance-amount" data-in={e.in}>{money(signed(e), data, true)}</span>

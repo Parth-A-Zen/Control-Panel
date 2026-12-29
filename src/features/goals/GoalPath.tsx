@@ -16,6 +16,7 @@ export function Path({ goal, today, onToggle }: { goal: Goal; today: string; onT
   return (
     <div className="path" data-state={p.state} style={{ '--n': Math.max(stops.length, 1) } as CSSProperties}>
       <div className="path-track">
+        <i className="path-line" />
         <i className="path-done" style={{ width: percent(p.progress) }} />
         {p.state === 'behind' && <i className="path-gap" style={{ left: percent(p.progress), width: percent(p.time - p.progress) }} />}
         {p.state !== 'reached' && <i className="path-ghost" title="Where an even pace would be today" style={{ left: percent(p.time) }} />}

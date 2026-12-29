@@ -57,7 +57,7 @@ export function Analytics({ state, today }: { state: State; today: string }) {
     setDay(periodOf(next, by, today).until === today ? null : next)
   }
   const step = (by: -1 | 1, name: string, path: string, end: boolean) => <button className="quiet" aria-label={name} title={name} aria-disabled={end} onClick={() => end || turn(by)}><Icon path={path} /></button>
-  const figures = (all: Figure[]) => <dl className="figures">{all.map((f) => <Sum key={f.label} figure={f} last={last} />)}</dl>
+  const figures = (all: Figure[]) => <dl className="figures" data-glide>{all.map((f) => <Sum key={f.label} figure={f} last={last} />)}</dl>
   const tops = sections.flatMap((s) => s.top ?? [])
 
   return (
@@ -87,7 +87,7 @@ export function Analytics({ state, today }: { state: State; today: string }) {
             <h2><PageLink href={s.path}>{s.name}<Icon path="M10 7l5 5-5 5" /></PageLink></h2>
             {s.figures && s.charts.length > 0 && figures(s.figures)}
           </div>
-          {s.charts.length ? <div className="charts" data-glide>{s.charts}</div> : <p className="empty">{current ? `Nothing yet this ${by}` : `Nothing in this ${by}`}</p>}
+          {s.charts.length ? <div className="charts" data-glide>{s.charts}</div> : <p key={by} className="empty">{current ? `Nothing yet this ${by}` : `Nothing in this ${by}`}</p>}
         </section>
       ))}
       {!sections.length && (current ? (
@@ -95,7 +95,7 @@ export function Analytics({ state, today }: { state: State; today: string }) {
           <span className="start-line" aria-hidden="true"><i /><i /><i /><b><Icon path={PLUS} /></b></span>
           Finish one thing, and it shows here
         </PageLink>
-      ) : <p className="empty">Nothing in this {by}</p>)}
+      ) : <p key={by} className="empty">Nothing in this {by}</p>)}
     </main>
   )
 }
@@ -105,11 +105,11 @@ function Sum({ figure: { label, now, before, text = String }, last }: { figure: 
   const was = `${before === null ? 'nothing' : text(before)} ${last}`
   const way = now === null || before === null || text(now) === text(before) ? 0 : now - before
   return (
-    <div>
+    <div data-glide>
       <dt>{label}</dt>
       <dd>
         <b key={value} data-glide>{value}</b>
-        <small key={was} data-glide>{way !== 0 && <Icon path={way > 0 ? UP : DOWN} />}{was}</small>
+        <small key={Math.sign(way) + was} data-glide>{way !== 0 && <Icon path={way > 0 ? UP : DOWN} />}{was}</small>
       </dd>
     </div>
   )
@@ -127,11 +127,11 @@ function Activity({ days, period }: { days: Map<string, Done[]>; period: Period 
   return (
     <div className="activity">
       <Moves when={chosen} />
-      <div className="activity-days" data-by={period.by} key={period.by === 'year' ? 'year' : period.from} data-order={period.from} role="group" aria-label="Finished on each day" onKeyDown={(e) => walk(e, 7)}>
+      <div className="activity-days" data-by={period.by} key={period.by + period.from} data-order={period.from} role="group" aria-label="Finished on each day" onKeyDown={(e) => walk(e, 7)}>
         {starts.map((start) => {
           const { from, parts } = period.by === 'year' ? periodOf(start, 'month', period.until) : period
           const first = (dateOf(from).getDay() + 6) % 7
-          // In a year every place is there, so that the squares only change colour from one year to the next.
+          // In a year every place is there, so that all months are equally high.
           const places = period.by === 'year' ? 37 : first + parts
           return (
             <div key={start} className="squares" data-whole role="group" aria-label={period.by === 'year' ? format(start, { month: 'long' }) : undefined}>

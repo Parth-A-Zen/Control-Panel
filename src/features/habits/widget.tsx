@@ -33,7 +33,7 @@ export const habits: Widget = {
               return (
                 <li key={habit.id} className="habit-week">
                   <button data-today="true" data-mark={marks[0]} aria-pressed={kept} onClick={() => change(`${kept ? 'Cleared' : 'Kept'} “${habit.name}”`, (s) => ({ ...s, habits: changeHabit(s.habits, habit.id, (x) => toggleDay(x, today, today)) }))}><i /><span>{habit.name}</span></button>
-                  <span className="habit-run" data-shown={run > 0} role="img" aria-label={`${run} in a row`}><Icon path={FLAME} />{run}</span>
+                  <span className="habit-run" data-shown={run > 0} role="img" aria-label={`${run} in a row`}><Icon path={FLAME} /><span key={run} data-glide>{run}</span></span>
                 </li>
               )
             })}

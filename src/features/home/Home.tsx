@@ -3,7 +3,7 @@ import { Invite } from '../../storage/StorageParts.tsx'
 import { follow } from '../../ui/followPointer.ts'
 import { CLOSE, Icon, PLUS } from '../../ui/icons.tsx'
 import { Moves, calm } from '../../ui/moves.ts'
-import { COLUMNS, addWidget, dock, layoutOf, moveTo, moveWidget, nextTo, pack, reading, removeWidget, resize, resizeWidget, shownOf, sizeNear, sizeStep, sized, step, type Item, type Layout, type Placed, type Size } from './rules.ts'
+import { COLUMNS, addWidget, dock, layoutOf, moveTo, moveWidget, nextTo, pack, reading, removeWidget, resize, resizeWidget, same, shownOf, sizeNear, sizeStep, sized, step, type Item, type Layout, type Placed, type Size } from './rules.ts'
 import type { App, Widget } from './widget.ts'
 import './home.css'
 
@@ -46,6 +46,8 @@ export function Home({ app, widgets }: { app: App; widgets: readonly Widget[] })
   const placed = new Map(pack(items, columns).map((p) => [p.id, p]))
   // As it was until it is let go, or what is held would be taken out of the page and put back.
   const order = reading(pack(shown, columns))
+  /** Nothing was arranged, or it is all back where it was. */
+  const first = same(shown, layoutOf(undefined, widgets).items)
   const others = widgets.filter((w) => !placed.has(w.id))
   const held = trial?.box && placed.get(trial.id)
   const nameOf = (id: string) => widgets.find((w) => w.id === id)!.name
@@ -58,7 +60,12 @@ export function Home({ app, widgets }: { app: App; widgets: readonly Widget[] })
     const el = document.getElementById(focusNext.current)
     focusNext.current = ''
     el?.focus({ preventScroll: true })
-    el?.closest('.widget')?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'instant' : 'smooth' })
+    const widget = el?.closest<HTMLElement>('.widget')
+    if (!widget) return
+    // To where it will be. scrollIntoView goes to where it still is on its way, which can be past the end of the page.
+    const [above, below] = [widget.offsetTop - scrollY, widget.offsetTop + widget.offsetHeight - scrollY - innerHeight]
+    const by = above < 0 ? above : Math.min(above, Math.max(0, below))
+    if (by) scrollBy({ top: by, behavior: calm() ? 'instant' : 'smooth' })
   })
   // In edit mode each is as high as its size says. What no longer fits is cut off along with the plate, not at once.
   useLayoutEffect(() => {
@@ -78,7 +85,7 @@ export function Home({ app, widgets }: { app: App; widgets: readonly Widget[] })
 
   const edit = (on: boolean) => {
     for (const el of grid.current!.querySelectorAll<HTMLElement>('.widget')) {
-      heights.current.set(el.id, el.offsetHeight)
+      heights.current.set(el.id, parseFloat(getComputedStyle(el, '::before').height)) // the plate, which may still be on its way
       el.querySelector<HTMLElement>('.widget-in')!.inert = false
     }
     focusNext.current = on ? 'home-add' : 'home-arrange'
@@ -182,7 +189,7 @@ export function Home({ app, widgets }: { app: App; widgets: readonly Widget[] })
     }, (last) => setSize(id, last.size!, last.before))
   }
 
-  const place = ({ x, y, across, down }: Placed): CSSProperties => ({ gridArea: `${y + 1} / ${x + 1} / span ${down} / span ${across}` })
+  const place = ({ x, y, across, down }: Placed): CSSProperties => ({ gridArea: `${y + 1} / ${x + 1} / span ${down} / span ${across}`, '--down': down }) as CSSProperties
   const widget = ({ id }: Item) => {
     const one = widgets.find((w) => w.id === id)!
     const p = placed.get(id)!
@@ -228,6 +235,7 @@ export function Home({ app, widgets }: { app: App; widgets: readonly Widget[] })
             <i data-edge="bottom" onPointerDown={(e) => stretch(e, p, 0, 1)} />
             <button
               id={`size-${id}`}
+              data-glide
               aria-label={`Resize ${one.name}, ${p.w} wide, ${p.h} high`}
               aria-describedby="arrange-help"
               onPointerDown={(e) => stretch(e, p, 1, 1)}
@@ -248,7 +256,7 @@ export function Home({ app, widgets }: { app: App; widgets: readonly Widget[] })
       <Moves when={JSON.stringify([editing, adding, columns, trial?.id, [...placed.values()]])} />
       <h1 className="sr-only">Home</h1>
       <Invite />
-      <div ref={grid} className="widgets" data-holding={!!held}>
+      <div ref={grid} className="widgets" data-first={first} data-holding={!!held}>
         {order.map(widget)}
         {held && <i className="dock-here" data-glide style={place(held)} />}
         {!order.length && <p className="empty" data-glide>{editing ? 'Add a widget to begin.' : 'Nothing here yet.'}</p>}
@@ -284,7 +292,7 @@ export function Home({ app, widgets }: { app: App; widgets: readonly Widget[] })
 
 /** Drawn again only when what it shows changes, so that dragging does not wait for it. */
 const Body = memo(({ widget, app, w, h, row }: { widget: Widget; app: App; w: number; h: number; row: boolean }) => (
-  <div className="widget-body">
+  <div className="widget-body" data-w={w}>
     <div className="widget-in">{row ? <span className="widget-name"><Icon path={widget.icon} />{widget.name}</span> : widget.draw(app, { w, h })}</div>
   </div>
 ))
@@ -301,7 +309,7 @@ function Gallery({ widgets, app, columns, add }: { widgets: readonly Widget[]; a
             const [w, h] = widget.sizes[0]
             return (
               <li key={widget.id} className="gallery-tile" data-w={w} style={{ '--w': w, '--h': h, '--small': columns === 1 && w === COLUMNS ? 0.34 : 0.5 } as CSSProperties}>
-                <div className="gallery-look" inert><div className="plate widget" data-w={w}><div className="widget-body"><div className="widget-in">{widget.draw(app, { w, h })}</div></div></div></div>
+                <div className="gallery-look" inert><div className="plate widget" data-w={w}><div className="widget-body" data-w={w}><div className="widget-in">{widget.draw(app, { w, h })}</div></div></div></div>
                 <button className="quiet" aria-label={`Add ${widget.name}`} onClick={() => add(widget)}><Icon path={widget.icon} />{widget.name}</button>
               </li>
             )

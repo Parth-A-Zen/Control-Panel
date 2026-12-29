@@ -8,7 +8,7 @@ export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
  * and after it, such as a day: it slides to the side the next one comes from. In style.css, --from says how far.
  * `data-name` is for one that can turn up elsewhere as a new element: it carries on from where the last one with that name was.
  */
-const PIECES = '.page main:not(.skills) > *, .paths > *, .plate, .plate > *, .band, .band > *, .tasks li, .tiles li, .panels li, .choice > *, .path li, .path-gap, .path-ghost, .hours i, .week button > *, .toast, .problem, .dock, .dock-time > *, .week > *, .note, .skill-card, [data-glide], [data-order], [data-name], .calendar, .row, .row > .grip, .row-end, .books li, .books li > *, .panel, .lms-foot > *, .turn, .day > small, .chip, .timeline-head, .timeline-body, .day-panel > *, .day-panel li, .entry > *, .entry-time > *, .card, .ask, .tool > .tile-more'
+const PIECES = '.page main:not(.skills) > *, .paths > *, .plate, .plate > *, .band, .band > *, .tasks li, .tiles li, .panels li, .choice > *, .path li, .path i, .start-line, .finance-spent i, .rows-line i, .hours i, .week button > *, .toast, .problem, .dock, .dock-time > *, .week > *, .note, .skill-card, [data-glide], [data-order], [data-name], .calendar, .row, .row > .grip, .row-end, .books li, .books li > *, .panel, .lms-foot > *, .turn, .day > small, .chip, .timeline-head, .timeline-body, .day-panel > *, .day-panel li, .entry > *, .entry-time > *, .card, .ask, .tool > .tile-more'
 /** Nothing in these is a piece, which saves looking. */
 const WHOLE = 'svg, .chip, .block, [data-whole]'
 /** These have a background of their own in ::before, which can change size without stretching what is on it. */
@@ -16,7 +16,7 @@ const BOXES = '.plate, .band, .dock, .week > *, .note, .book, .card, .calendar, 
 /** Small pictures, which can be stretched a little. */
 const PICTURES = '.choice > *, .tool'
 /** What has nothing around it to push, so that its real size can follow. */
-const SIZES = '.block'
+const SIZES = '.block, .path i, .start-line, .finance-spent i, .rows-line i'
 /** These fill what is left over, so that an edge has to follow what makes them smaller. */
 const FILLS = '.day-panel ul'
 /** An area of the matrix with all its tasks shown. */
@@ -137,7 +137,13 @@ function glide(was: Map<HTMLElement, Seen>) {
       was.set(part, { ...old, left: spot.left + x, top: spot.top + y, width: spot.width, height: spot.height, opacity: twin?.opacity ?? '1', moving: !!twin })
     }
   }
-  const come = [...spots].filter(([el, spot]) => !was.has(el) && near(spot, innerHeight) && outermost(el)).map(([el]) => el)
+  /** What is on something that starts from elsewhere starts there too, also when it ends up far away. */
+  const starting = (el: Element, spot: DOMRect) => {
+    const up = around(el)
+    const old = up && was.get(up)
+    return !!old && near({ left: 0, width: 0, top: spot.top + old.top - spots.get(up)!.top, height: spot.height }, innerHeight)
+  }
+  const come = [...spots].filter(([el, spot]) => !was.has(el) && (near(spot, innerHeight) || starting(el, spot)) && outermost(el)).map(([el]) => el)
   const gone = [...was].filter(([el, old]) => !leaving.has(el) && !el.parentNode && old.parent.isConnected && near(old, innerHeight) && !held(old.parent))
   const begun: Animation[] = []
   const start = (el: Element, frames: Keyframe[], options: KeyframeAnimationOptions) => {
@@ -204,7 +210,7 @@ function glide(was: Map<HTMLElement, Seen>) {
     el.inert = true
     // Or it would take the choice from the group that replaces it, and be found in place of the real one.
     for (const part of el.querySelectorAll('[name], [id]')) for (const what of ['name', 'id']) part.removeAttribute(what)
-    Object.assign(el.style, { position: old.parent.closest(SCROLLERS) ? 'absolute' : 'fixed', margin: '0', inset: '0 auto auto 0', width: `${old.width}px`, height: `${old.height}px`, pointerEvents: 'none', viewTransitionName: 'none' })
+    Object.assign(el.style, { position: old.parent.closest(SCROLLERS) ? 'absolute' : 'fixed', margin: '0', inset: '0 auto auto 0', width: `${old.width + 0.02 /* it is rounded, and a line that just fits would break */}px`, height: `${old.height}px`, pointerEvents: 'none', viewTransitionName: 'none' })
     old.parent.prepend(el)
   }
   for (const [el, old, place] of ends) {
