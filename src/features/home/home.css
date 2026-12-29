@@ -51,7 +51,7 @@
 .home .widget-edges button:active { transform: none; }
 /* A mark along the corner. */
 .widget-edges button::before { content: ''; position: absolute; right: 0.5rem; bottom: 0.5rem; width: 1.125rem; height: 1.125rem; border: solid var(--muted); border-width: 0 0.1875rem 0.1875rem 0; border-radius: 0 0 calc(var(--round) - 0.5rem); transition: border-color 0.15s, translate 0.2s; }
-.widget-edges:has(:hover) button::before { border-color: var(--gold); translate: 0.125rem 0.125rem; }
+.widget-edges:hover button::before { border-color: var(--gold); translate: 0.125rem 0.125rem; }
 
 /* Held, it leaves the grid, and what is under it shows where it will dock. These are its own, or everything on it would be worked out again for each step. */
 @property --x { syntax: '<length>'; inherits: false; initial-value: 0px; }

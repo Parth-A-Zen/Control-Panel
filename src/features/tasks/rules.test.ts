@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { initialState, parseState, type State } from '../../core/state.ts'
 import {
-  LATER, NO_FILTER, addBook, addTask, areaOf, branchOf, cancelTask, cancelled, deleteBook, deleteTask, dueTasks, editTask, findTasks, finishedIn, groupTasks, matrixOf, moveBook, moveTask, isFilter, isImportant, isUrgent, leftOver, lengthText, outline, remindAt, renameBook, setArea, stepTask, tasksFor, toggleTask, type Filter,
+  LATER, NO_FILTER, addBook, addTask, areaOf, branchOf, cancelTask, cancelled, deleteBook, deleteTask, dueTasks, editTask, findTasks, finishTasks, finishedIn, groupTasks, matrixOf, moveBook, moveTask, moveTasks, isFilter, isImportant, isUrgent, leftOver, lengthText, outline, remindAt, renameBook, rescheduleTasks, setArea, severalDone, severalMoved, severalRescheduled, stepTask, tasksFor, toggleTask, topOf, type Filter,
 } from './rules.ts'
 import { periodOf } from '../analytics/rules.ts'
 
@@ -333,4 +333,59 @@ test('a length and notes are kept, repaired when wrong, and absent when unused',
 
 test('a length is short to read', () => {
   assert.deepEqual([1, 30, 60, 90, 120, 65, 1440].map(lengthText), ['1 min', '30 min', '1 h', '1 h 30', '2 h', '1 h 5', '24 h'])
+})
+
+/** Two books: a holds b, which holds c; d is finished; e is by itself; f holds g, in the other book. */
+const mixed = () => {
+  const s = ([['a'], ['b', 'a'], ['c', 'b'], ['d'], ['e'], ['f', null, 'other'], ['g', 'f', 'other']] as const)
+    .reduce((s, [id, parent = null, book = 'first']) => addTask(s, { id, title: id, day: '2026-12-26', time: '09:00', remind: 10, parent, book }), addBook(initialState, { id: 'other', name: 'Other' }))
+  return toggleTask(s, 'd', '2026-12-27')
+}
+const DAY = '2026-12-28'
+
+test('several at once do the same as one after another', () => {
+  const s = mixed()
+  for (const text of ['e', 'eb', 'ge', 'aeg', 'fae', 'da', 'ecgbfa']) {
+    const ids = new Set(text)
+    const top = topOf(s.tasks, ids)
+    const each = (does: (s: State, id: string) => State, some = top) => some.reduce((s, t) => does(s, t.id), s)
+    const open = s.tasks.filter((t) => ids.has(t.id) && !t.done)
+    assert.deepEqual(finishTasks(s, ids, DAY), each((s, id) => toggleTask(s, id, DAY), top.filter((t) => !t.done)), text)
+    assert.deepEqual(cancelTask(s, ids, DAY), each((s, id) => cancelTask(s, id, DAY)), text)
+    assert.deepEqual(deleteTask(s, ids), each(deleteTask), text)
+    for (const book of ['first', 'other']) assert.deepEqual(moveTasks(s, ids, book), each((s, id) => moveTask(s, id, { book, parent: null, before: null }), top.filter((t) => t.book !== book)), text)
+    for (const day of [DAY, '']) assert.deepEqual(rescheduleTasks(s, ids, day), each((s, id) => editTask(s, id, { day }), open), text)
+  }
+})
+
+test('several at once leave closed ones and those that are gone alone', () => {
+  const s = mixed()
+  const find = (s: State, id: string) => s.tasks.find((t) => t.id === id)!
+  for (const does of [(s: State, ids: Set<string>) => finishTasks(s, ids, DAY), (s: State, ids: Set<string>) => cancelTask(s, ids, DAY), (s: State, ids: Set<string>) => rescheduleTasks(s, ids, DAY)]) {
+    const after = does(s, new Set(['d', 'e', 'gone']))
+    assert.equal(find(after, 'd'), find(s, 'd'))
+    assert.notDeepEqual(find(after, 'e'), find(s, 'e'))
+    assert.deepEqual(does(s, new Set(['gone'])).tasks, s.tasks)
+  }
+  assert.deepEqual([rescheduleTasks(s, new Set('d'), DAY), rescheduleTasks(s, new Set('e'), '2026-12-26'), moveTasks(s, new Set('ab'), 'first'), moveTasks(s, new Set('a'), 'gone')].map((r) => r === s), [true, true, true, true])
+  assert.deepEqual([find(rescheduleTasks(s, new Set('e'), DAY), 'e').time, find(rescheduleTasks(s, new Set('e'), ''), 'e').time], ['09:00', ''])
+})
+
+test('what is said of several counts a task and one inside it once', () => {
+  const { tasks } = mixed()
+  const other = { id: 'other', name: 'Other' }
+  assert.equal(severalDone('Finished', tasks, new Set('ed')), 'Finished “e”')
+  assert.equal(severalDone('Cancelled', tasks, new Set('abe')), 'Cancelled 2 tasks and 2 inside')
+  assert.equal(severalDone('Deleted', tasks, new Set('ed')), 'Deleted 2 tasks')
+  assert.equal(severalMoved(tasks, new Set('abef'), other), 'Moved 2 tasks to Other')
+  assert.equal(severalRescheduled(tasks, new Set('abd'), DAY, 'Today'), 'Rescheduled 2 tasks: Today')
+})
+
+test('two thousand at once take no time', () => {
+  let s = initialState
+  s = { ...s, tasks: Array.from({ length: 2000 }, (_, i) => ({ id: `${i}`, title: 't', day: '', time: '', done: null, book: 'first', parent: i % 4 ? `${i - 1}` : null, folded: false, area: '' as const })), books: [...s.books, { id: 'other', name: 'Other' }] }
+  const ids = new Set(s.tasks.map((t) => t.id))
+  const from = performance.now()
+  for (const does of [() => finishTasks(s, ids, DAY), () => cancelTask(s, ids, DAY), () => deleteTask(s, ids), () => moveTasks(s, ids, 'other'), () => rescheduleTasks(s, ids, DAY), () => severalDone('Finished', s.tasks, ids)]) does()
+  assert.ok(performance.now() - from < 500)
 })

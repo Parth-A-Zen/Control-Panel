@@ -91,10 +91,14 @@ type NewTask = Pick<Task, 'id' | 'title' | 'day' | 'time'> & Partial<Task>
 /** Where a task goes: before another one, or last when `before` is null. */
 export type Place = { book: string; parent: string | null; before: string | null }
 
+/** One task or several. */
+type Ids = string | Set<string>
+const setOf = (ids: Ids) => (typeof ids === 'string' ? new Set([ids]) : ids)
+
 /** A task and everything inside it. */
-export function branchOf(tasks: Task[], id: string): Set<string> {
+export function branchOf(tasks: Task[], ids: Ids): Set<string> {
   const inside = Map.groupBy(tasks, (t) => t.parent)
-  const branch = new Set([id])
+  const branch = new Set(setOf(ids))
   for (const parent of branch) for (const t of inside.get(parent) ?? []) branch.add(t.id) // also visits those added on the way
   return branch
 }
@@ -130,10 +134,13 @@ export function toggleTask(state: State, id: string, today: string): State {
 }
 
 /** Cancels a task and everything open inside it. It is kept, and can be reopened. */
-export const cancelTask = (state: State, id: string, today: string) => close(state, id, { done: today, cancelled: true })
+export const cancelTask = (state: State, ids: Ids, today: string) => close(state, ids, { done: today, cancelled: true })
 
-function close(state: State, id: string, how: Pick<Task, 'done' | 'cancelled'>): State {
-  const branch = branchOf(state.tasks, id)
+/** Finishes several, with everything open inside them. Unlike ticking, this never reopens one. */
+export const finishTasks = (state: State, ids: Ids, today: string) => close(state, ids, { done: today })
+
+function close(state: State, ids: Ids, how: Pick<Task, 'done' | 'cancelled'>): State {
+  const branch = branchOf(state.tasks, ids)
   return { ...state, tasks: state.tasks.map((t) => (branch.has(t.id) && !t.done ? sound({ ...t, ...how, remind: undefined }) : t)) }
 }
 
@@ -151,17 +158,18 @@ function sound(task: Task): Task {
 }
 
 /** Deletes a task and everything inside it. */
-export function deleteTask(state: State, id: string): State {
-  const branch = branchOf(state.tasks, id)
+export function deleteTask(state: State, ids: Ids): State {
+  const branch = branchOf(state.tasks, ids)
   return { ...state, tasks: state.tasks.filter((t) => !branch.has(t.id)) }
 }
 
 /** A reminder goes along to another day or time, and one that was put off starts over. */
-export function editTask(state: State, id: string, edit: Partial<Pick<Task, 'title' | 'day' | 'time' | 'folded' | 'remind' | 'again' | 'length' | 'notes'>>): State {
+export function editTask(state: State, ids: Ids, edit: Partial<Pick<Task, 'title' | 'day' | 'time' | 'folded' | 'remind' | 'again' | 'length' | 'notes'>>): State {
+  const all = setOf(ids)
   return {
     ...state,
     tasks: state.tasks.map((t) => {
-      if (t.id !== id) return t
+      if (!all.has(t.id)) return t
       const next = { ...t, ...edit }
       if (next.day !== t.day || next.time !== t.time || next.remind !== t.remind) next.again = undefined
       return sound({ ...next, title: next.title.trim() || t.title, time: next.day && next.time }) // a time needs a day
@@ -212,6 +220,35 @@ export function moveTask(state: State, id: string, { book, parent, before }: Pla
   if (!task || !fits || before === id) return state
   const rest = state.tasks.filter((t) => t.id !== id).map((t) => (branch.has(t.id) && t.book !== book ? { ...t, book } : t))
   return { ...state, tasks: insert(task.done ? rest : reopen(rest, parent), { ...task, book, parent }, before) }
+}
+
+/** Those of these tasks that are not inside another of them. */
+export function topOf(tasks: Task[], ids: Set<string>): Task[] {
+  const byId = new Map(tasks.map((t) => [t.id, t]))
+  return tasks.filter((t) => {
+    if (!ids.has(t.id)) return false
+    for (let up = byId.get(t.parent!); up; up = byId.get(up.parent!)) if (ids.has(up.id)) return false
+    return true
+  })
+}
+
+/** Which of several tasks would move to a book. Those already in it stay where they are. */
+const movable = (tasks: Task[], ids: Set<string>, book: string) => topOf(tasks, ids).filter((t) => t.book !== book)
+/** Moves several to the end of another book, each with everything inside it. */
+export function moveTasks(state: State, ids: Set<string>, book: string): State {
+  const going = new Set(movable(state.tasks, ids, book))
+  if (!going.size || !state.books.some((b) => b.id === book)) return state
+  const branch = branchOf(state.tasks, new Set([...going].map((t) => t.id)))
+  const rest = state.tasks.filter((t) => !going.has(t)).map((t) => (branch.has(t.id) ? { ...t, book } : t))
+  return { ...state, tasks: [...rest, ...[...going].map((t) => ({ ...t, book, parent: null }))] }
+}
+
+/** Each task has a day of its own, so what is inside one stays on its day unless it is among these too. */
+const movableTo = (tasks: Task[], ids: Set<string>, day: string) => tasks.filter((t) => ids.has(t.id) && !t.done && t.day !== day)
+/** Puts the open ones of several on another day, or on none, each at its own time. */
+export function rescheduleTasks(state: State, ids: Set<string>, day: string): State {
+  const going = movableTo(state.tasks, ids, day)
+  return going.length ? editTask(state, new Set(going.map((t) => t.id)), { day }) : state
 }
 
 /** The task right after this one, inside the same one. */
@@ -331,6 +368,18 @@ function openInside(task: Task, tasks: Task[]) {
 }
 export const cancelled = (task: Task, tasks: Task[]) => withInside('Cancelled', task.title, openInside(task, tasks))
 export const deleted = (task: Task, tasks: Task[]) => withInside('Deleted', task.title, branchOf(tasks, task.id).size - 1)
+
+const named = (tasks: Task[]) => (tasks.length === 1 ? `“${tasks[0].title}”` : `${tasks.length} tasks`)
+/** What finishing, cancelling or deleting several is about to do. A task and one inside it, both among them, count once. */
+export function severalDone(verb: 'Finished' | 'Cancelled' | 'Deleted', tasks: Task[], ids: Set<string>): string {
+  const counts = (t: Task) => verb === 'Deleted' || !t.done
+  const top = topOf(tasks, ids).filter(counts)
+  const branch = branchOf(tasks, ids)
+  const inside = tasks.filter((t) => branch.has(t.id) && counts(t)).length - top.length
+  return `${verb} ${named(top)}${inside ? ` and ${inside} inside` : ''}`
+}
+export const severalMoved = (tasks: Task[], ids: Set<string>, book: Book) => `Moved ${named(movable(tasks, ids, book.id))} to ${book.name}`
+export const severalRescheduled = (tasks: Task[], ids: Set<string>, day: string, name: string) => `Rescheduled ${named(movableTo(tasks, ids, day))}: ${name}`
 
 /** Tasks finished in each column of a period, and how many of those were finished after their day. One without a date is never late. */
 export function finishedIn(tasks: Task[], period: Period): { all: number[]; late: number[] } {

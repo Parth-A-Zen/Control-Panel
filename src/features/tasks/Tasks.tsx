@@ -9,6 +9,7 @@ import { Moves, calm } from '../../ui/moves.ts'
 import { Details, STEPS } from './Details.tsx'
 import { Find } from './Find.tsx'
 import { NewTask, type Kept } from './NewTask.tsx'
+import { Box, SeveralBar, newChoice, startWith } from './Several.tsx'
 import { BELL, BOLT, DAY, DayPanel, GRIP, LeftActs, NOTES, REMIND_NAMES, STAR, TitleField, bookName, dayText, rescheduled, type TitleProps } from './TaskParts.tsx'
 import { NO_FILTER, addBook, addTask, after, branchOf, cancelTask, cancelled, deleteBook, deleteTask, editTask, findTasks, groupTasks, isFilter, isFinished, isImportant, isLeftOver, isUrgent, lengthText, moveBook, moveTask, outline, placeTask, renameBook, stepTask, toggleTask, deleted, toggled, type Place, type Row, type Task } from './rules.ts'
 import './tasks.css'
@@ -63,6 +64,10 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
   /** Levels whose finished tasks are unfolded. */
   const [opened, setOpened] = useState(new Set<string>())
   const [drag, setDrag] = useState<{ task: Task; branch: Set<string>; drop: { book: string } | { top: number; depth: number } | null } | null>(null)
+  const [choice] = useState(newChoice)
+  const selecting = useSyncExternalStore(choice.watch, () => choice.on)
+  /** The tasks on the page, from top to bottom. The rows fill this in as they are made. */
+  const listed: string[] = []
   const list = useRef<HTMLUListElement>(null)
   const ghost = useRef<HTMLDivElement>(null)
   /** Where the held task is on screen. */
@@ -166,27 +171,28 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
     }),
   }
 
-  /** For when a task and what is inside it leave the list. */
-  const focusBeside = (task: Task) => {
-    if (way.length > 1 && task === detailed) return // it goes back to the details of what this was inside
+  /** For when tasks and what is inside them leave the list. */
+  const focusBeside = (...gone: string[]) => {
+    if (way.length > 1 && gone[0] === detailed!.id) return // it goes back to the details of what this was inside
     const all = [...document.querySelectorAll('.task:not([inert] *)')].map((e) => e.id.slice(5))
-    const branch = branchOf(state.tasks, task.id)
-    const at = all.indexOf(task.id)
+    const ids = new Set(gone)
+    const branch = branchOf(state.tasks, ids)
+    const at = all.findIndex((id) => ids.has(id))
     if (at < 0) return
     focusNext.current = all.slice(at).find((id) => !branch.has(id)) ?? all[at - 1] ?? ''
   }
   /** For when a task has changed. In All it is up to `stays` whether it is still there. */
   const focusOn = (task: Task, stays: boolean) => {
     if (found ? findTasks([task], filter, today).length : stays) focusNext.current = task.id
-    else focusBeside(task)
+    else focusBeside(task.id)
   }
   const remove = (task: Task) => {
-    focusBeside(task)
+    focusBeside(task.id)
     change(deleted(task, state.tasks), (s) => deleteTask(s, task.id))
     setTrail(way.slice(0, -1).map((t) => t.id))
   }
   const cancel = (task: Task) => {
-    focusBeside(task)
+    focusBeside(task.id)
     change(cancelled(task, state.tasks), (s) => cancelTask(s, task.id, today))
     setPanel(null)
   }
@@ -208,6 +214,15 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
       remove={() => remove(detailed)}
     />
   )
+
+  /** Does something with all that are chosen, which ends the choosing. */
+  const act = (what: string, edit: Edit) => {
+    if (edit(state) !== state) {
+      focusBeside(...choice.ids)
+      change(what, edit)
+    }
+    choice.stop()
+  }
 
   const startDrag = (e: PointerEvent<HTMLElement>, { task, depth }: Shown) => {
     const from = e.clientX
@@ -263,12 +278,13 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
 
   const row = ({ task: t, depth, inside, kept, finished }: Shown) => {
     const isDraft = draft?.id === t.id
+    if (!isDraft) listed.push(t.id)
     const late = isLeftOver(t, today)
     const left = late && !book
     const day = t.day && (book || found || t.day !== today) && dayText(t.day, today)
     const marks = [isImportant(t.area) && ['Important', STAR], isUrgent(t.area) && ['Urgent', BOLT], t.remind !== undefined && [`Reminder, ${REMIND_NAMES[t.remind].toLowerCase()}`, BELL], t.notes && ['Notes', NOTES]].filter((m) => !!m)
     const forDay = { 'aria-expanded': panel === t.id, onClick: () => setPanel(panel === t.id ? null : t.id) }
-    const more = <button className="quiet row-more" aria-label={`Details of ${t.title}`} aria-expanded={detailed?.id === t.id} onClick={() => { setPanel(null); setTrail(detailed?.id === t.id ? [] : [t.id]) }}><Icon path={MORE} /></button>
+    const more = <button className="quiet row-more" disabled={selecting} aria-label={`Details of ${t.title}`} aria-expanded={detailed?.id === t.id} onClick={() => { setPanel(null); setTrail(detailed?.id === t.id ? [] : [t.id]) }}><Icon path={MORE} /></button>
     return (
       <li
         key={t.id}
@@ -292,24 +308,24 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
             ) : <span className="fold" />}
           </>
         )}
-        <input type="checkbox" checked={!!t.done} disabled={isDraft} aria-label={t.title || 'New task'} onChange={(e) => {
-          if ((left || found) && e.target.matches(':focus-visible')) focusBeside(t)
+        <Box choice={choice} selecting={selecting} id={t.id} title={t.title} checked={!!t.done} disabled={isDraft} aria-label={t.title || 'New task'} onChange={(e) => {
+          if ((left || found) && e.target.matches(':focus-visible')) focusBeside(t.id)
           change(toggled(t, state.tasks), (s) => toggleTask(s, t.id, today))
         }} />
         {editing === t.id ? <TitleField id={t.id} title={t.title} {...title} /> : (
-          <button className="task" id={`task-${t.id}`} data-edited={edited.current === t.id} aria-description="Edit" onClick={() => { stop(); setEditing(t.id) }}>{t.title}</button>
+          <button className="task" id={`task-${t.id}`} inert={selecting} data-edited={edited.current === t.id} aria-description="Edit" onClick={() => { stop(); setEditing(t.id) }}>{t.title}</button>
         )}
         {!isDraft && (
           <span className="row-end">
             {(marks.length > 0 || t.cancelled || t.length) && <span className="row-marks">{t.cancelled && <span data-glide>Cancelled</span>}{marks.map(([name, icon]) => <i key={name} data-glide role="img" aria-label={name} title={name}><Icon path={icon} /></i>)}{t.length && <span key={t.length} className="row-length" data-glide>{lengthText(t.length)}</span>}</span>}
             {kept > 0 && <i className="ring" data-glide role="img" aria-label={`${finished} of ${kept} inside done`} style={{ '--part': finished / kept } as React.CSSProperties} />}
-            {!book && state.books.length > 1 && <button className="quiet in-book" aria-label={`Open ${bookName(state, t)}`} onClick={() => open(t.book)}><span key={t.book} data-glide>{bookName(state, t)}</span></button>}
+            {!book && state.books.length > 1 && <button className="quiet in-book" disabled={selecting} aria-label={`Open ${bookName(state, t)}`} onClick={() => open(t.book)}><span key={t.book} data-glide>{bookName(state, t)}</span></button>}
             {t.time && <span key={t.time} className="when" data-glide>{clockAt(t.time)}</span>}
-            {left ? <span className="when row-day"><span data-glide>{day}</span></span> : <button className="quiet row-day" data-set={!!day} data-late={late} aria-label={day ? `${day}, change day` : `Day for ${t.title}`} {...forDay}><span key={day || ''} data-glide>{day || <Icon path={DAY} />}</span></button>}
+            {left ? <span className="when row-day"><span data-glide>{day}</span></span> : <button className="quiet row-day" disabled={selecting} data-set={!!day} data-late={late} aria-label={day ? `${day}, change day` : `Day for ${t.title}`} {...forDay}><span key={day || ''} data-glide>{day || <Icon path={DAY} />}</span></button>}
             {!left && more}
           </span>
         )}
-        {left && <LeftActs task={t} open={panel === t.id} reschedule={forDay.onClick} cancel={() => cancel(t)}>{more}</LeftActs>}
+        {left && <LeftActs task={t} inert={selecting} open={panel === t.id} reschedule={forDay.onClick} cancel={() => cancel(t)}>{more}</LeftActs>}
         {panel === t.id && (
           <DayPanel
             key="day"
@@ -346,11 +362,14 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
   })
   const due = ([['Left over', groups.left], ['Today', groups.now], ['Coming up', groups.coming]] as const).filter(([, tasks]) => tasks.length)
 
+  const some = found ? found.length : book ? rows.length : Object.values(groups).flat().length
+
   return (
-    <main className="all-tasks" data-narrow={narrow} data-covered={narrow && !!details}>
+    <main className="all-tasks" data-narrow={narrow} data-selecting={selecting} data-covered={narrow && !!details} data-many={some > 200}>
       {/* While a task is held, all that moves follows the pointer. */}
       <Moves when={drag ? 'held' : {}} />
       <h1>Tasks</h1>
+      {(some > 0 || selecting) && <button className="quiet select" aria-pressed={selecting} onClick={selecting ? choice.stop : () => { stop(); choice.start() }}>Select</button>}
       <div className="task-side plate" data-narrow={narrow}>
         <div className="side-body">
           {!narrow && details || <>
@@ -378,7 +397,7 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
           </>}
         </div>
       </div>
-      <div className="task-list">
+      <div className="task-list" {...startWith(choice, stop)}>
         <Find filter={filter} found={found?.length} books={state.books} set={(next) => { setFilter(next); setMost(SOME) }} />
         {found ? found.length > 0 && (
           <section className="plate" data-open={found.some((t) => t.id === panel)} aria-label="Found">
@@ -424,6 +443,7 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
         )}
       </div>
       {narrow && details && <div className="details-cover plate">{details}</div>}
+      {selecting && <SeveralBar choice={choice} shown={listed} state={state} today={today} act={act} />}
       {drag && <div ref={ghost} className="ghost" data-name={drag.task.id} aria-hidden="true" style={{ translate: held.current }}>{drag.task.title}</div>}
     </main>
   )

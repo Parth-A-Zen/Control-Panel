@@ -1,0 +1,76 @@
+/* Loaded before tasks.css and style.css. */
+.all-tasks > h1 { grid-row: 1; }
+.all-tasks[data-narrow='true'] > * { grid-column: 1; } /* or what shares a place would make columns of its own */
+.all-tasks > .select { grid-row: 1; justify-self: end; align-self: center; padding: 0 1.125rem; font-weight: 500; }
+.all-tasks[data-narrow='false'] > .select { grid-column: 2; }
+.all-tasks > button.select[aria-pressed='true'] { background: var(--metal); color: var(--lit-ink); }
+
+/* The box turns round while choosing, and what covers the row takes every press on it. */
+.all-tasks .row > input[type='checkbox'] { transition: background-color 0.15s, border-color 0.15s, border-radius 0.25s, background-size 0.2s; }
+.all-tasks .row > .pick { border-radius: 50%; background: var(--well) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231d1408' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.500l4.500 4.500L19 7.500'/%3E%3C/svg%3E") center / 0 no-repeat; }
+.all-tasks .row > input.pick:checked { background-color: var(--metal); border-color: var(--metal); background-size: 90%; }
+/* The line through a title is for what is finished, not for what is chosen. */
+.all-tasks .row[data-depth] > .pick + button.task { text-decoration-color: transparent; color: inherit; }
+.all-tasks .row:not([data-depth]) > .pick + button.task { text-decoration-color: currentColor; color: var(--muted); }
+.pick::before, .pick::after { content: ''; position: absolute; inset: 0.0625rem -0.75rem; border-radius: 1rem; }
+.pick::before { z-index: -1; transition: background-color 0.15s; }
+.pick::after { z-index: 1; }
+.pick:hover::before { background: color-mix(in srgb, var(--well) 55%, transparent); }
+.pick:checked::before { background: var(--well); }
+.pick:focus-visible { outline: none; }
+.pick:focus-visible::before { outline: 3px solid currentColor; outline-offset: -3px; }
+[data-selecting='true'] .row { user-select: none; }
+.fold + .pick::before, .fold + .pick::after { left: 1.75rem; } /* folding still works */
+.all-tasks[data-selecting='true'] .row-end > :is(.in-book, .row-day[data-set='true']) { opacity: 1; }
+.all-tasks[data-selecting='true'] :is(.grip, .row-more, .row-day[data-set='false']) { opacity: 0; pointer-events: none; }
+.left-acts { transition: opacity 0.2s; }
+.left-acts[inert] { opacity: 0.35; }
+
+/* Fading hundreds of rows at once would make All and Select slow, so in a long list only the one at hand fades. */
+[data-many='true'] .row:not(:hover, :focus-within) > :is(input, .task, .left-acts, .row-end), [data-many='true'] .row:not(:hover, :focus-within) > .row-end > *, [data-many='true'] .row:not(:hover, :focus-within) > .pick::before { transition: none !important; }
+
+/* In the place of the list, so that it is as wide, and at the very end it comes to rest below it. */
+.all-tasks[data-selecting='true'] { --bar: 3.75rem; min-height: 100dvh; }
+.all-tasks[data-selecting='true'][data-narrow='true'] { grid-template-rows: auto auto 1fr; }
+[data-selecting='true'] > .task-list { grid-row: -2; margin-bottom: 0.75rem; }
+.all-tasks > .several { --from: 0rem 2rem; grid-row: -2; align-self: end; position: sticky; z-index: 2; bottom: 1.5rem; margin-bottom: -4.5rem; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem; border-radius: 1.75rem; background: var(--band); box-shadow: 0 0.375rem 0 var(--band-low); color: var(--band-ink); }
+[data-narrow='false'] > .several { grid-column: 2; }
+.several-count, .several-acts { display: flex; align-items: center; gap: 0.25rem; }
+.several-count > p { min-width: 5.75rem; padding-left: 0.25rem; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+.several-count > p > span { display: inline-block; }
+.all-tasks .several button { display: flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: 0 0.875rem; border-radius: 1.25rem; background: none; box-shadow: none; color: inherit; font-weight: 500; }
+.all-tasks .several button:is(:hover:enabled, [aria-expanded='true']) { background: var(--band-idle); }
+.all-tasks .several [aria-pressed='true'] { background: var(--metal) !important; color: var(--lit-ink); }
+.all-tasks .several [aria-label='Done selecting'] { width: 2.75rem; padding: 0; }
+.several :focus-visible { outline-offset: -3px; }
+.several-acts > button > .icon, .several-acts > span > button > .icon { display: none; }
+.several-acts > span { position: relative; }
+.all-tasks .several-acts > .several-delete { margin-left: 1rem; }
+.several .panel { top: auto; bottom: calc(100% + 0.875rem); max-height: min(24rem, 60dvh); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--band-idle) transparent; }
+.all-tasks .several .panel button { flex: none; justify-content: flex-start; border-radius: 1rem; }
+.all-tasks .several .panel-fields > button { justify-content: center; background: var(--metal); color: var(--lit-ink); font-weight: 700; }
+
+/* The messages in the corner make room. */
+:root[data-bar] { --bar: 4.75rem; }
+:root[data-bar] .toast { bottom: calc(1.5rem + var(--bar)); }
+:root[data-bar] .reminders { bottom: calc(1.5rem + var(--bar)); }
+:root[data-bar]:has(.toast:not([inert])) .reminders { bottom: calc(6rem + var(--bar)); }
+
+/* Too narrow for one line: what it does goes below, within reach of a thumb. */
+@media (max-width: 48rem) {
+  :root[data-bar] { --bar: 8.25rem; }
+  .all-tasks > .several { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
+  .all-tasks[data-selecting='true'] > .task-list { margin-bottom: 4.5rem; }
+  .several-count > p { flex: 1; }
+  .several-count > :last-child { min-width: 3.5rem; }
+  .several-acts { display: grid; grid-auto-flow: column; }
+  .several-acts > span { position: static; display: grid; }
+  .all-tasks .several-acts > button, .all-tasks .several-acts > span > button { flex-direction: column; gap: 0.125rem; min-height: 3.5rem; padding: 0; font-size: 0.875rem; line-height: 1.25; }
+  .several-acts > button > .icon, .several-acts > span > button > .icon { display: block; }
+  .all-tasks .several-acts > .several-delete { margin-left: 0.5rem; }
+  .several .panel { right: auto; left: 0.5rem; }
+}
+@media (max-width: 40rem) {
+  /* Or a row would grow under the finger that chooses it. */
+  .all-tasks[data-selecting='true'] :is(.row-more, .row-day[data-set='false']) { display: none; }
+}

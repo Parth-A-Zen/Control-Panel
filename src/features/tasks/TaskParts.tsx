@@ -170,9 +170,9 @@ export function PlanFields({ plan, today, min, set }: { plan: Plan; today: strin
 export const rescheduled = (task: Task, { day }: When, today: string) => `Rescheduled “${task.title}”: ${day ? dayText(day, today) : 'No day'}`
 
 /** What can become of a left over task, besides ticking it. */
-export function LeftActs({ task, open, reschedule, cancel, children }: { task: Task; open: boolean; reschedule: () => void; cancel: () => void; children?: ReactNode }) {
+export function LeftActs({ task, open, inert, reschedule, cancel, children }: { task: Task; open: boolean; inert?: boolean; reschedule: () => void; cancel: () => void; children?: ReactNode }) {
   return (
-    <span className="left-acts" data-glide>
+    <span className="left-acts" inert={inert} data-glide>
       <button aria-label={`Reschedule ${task.title}`} aria-expanded={open} onClick={reschedule}>Reschedule</button>
       <button aria-label={`Cancel ${task.title}`} onClick={cancel}>Cancel</button>
       {children}
