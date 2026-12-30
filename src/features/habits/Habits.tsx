@@ -5,9 +5,12 @@ import { format, longDate } from '../../ui/format.ts'
 import { Icon } from '../../ui/icons.tsx'
 import { Moves } from '../../ui/moves.ts'
 import {
-  addHabit, changeHabit, daysOf, linksOf, marksNow, moveHabit, runOf, shareOf, toggleDay, toggleWeekday,
+  addHabit, amountOf, changeHabit, linksOf, marksNow, moveHabit, press, runOf, setAmount, shareOf, targetOf, targetOn,
   type Habit, type Mark,
 } from './rules.ts'
+import { Streak } from './Streak.tsx'
+import { Amount, Target, type Edit } from './Target.tsx'
+import { amountText, pressText, timesText } from './words.ts'
 import './habits.css'
 
 /** Makes a change and offers to undo it. */
@@ -46,6 +49,7 @@ export function Habits({ habits, today, change: changeState }: { habits: Habit[]
           </div>
         )}
       </header>
+      {habits.length > 0 && <Streak all={all} today={today} />}
       <AddHabit add={(name) => change(`Added “${name}”`, (s) => addHabit(s, { id: crypto.randomUUID(), name }, today))} />
 
       {habits.length ? (
@@ -119,13 +123,12 @@ type RowProps = {
 }
 
 function Row({ habit, marks, today, open, toggle, close, first, last, change, remove }: RowProps) {
+  const days = useRef<HTMLDivElement>(null)
   const run = runOf(marks)
   const links = linksOf(marks)
-  const edit = (what: string, how: (habit: Habit) => Habit) => change(what, (s) => changeHabit(s, habit.id, how))
-  const tick = (ago: number) => {
-    const day = addDays(today, -ago)
-    edit(`${marks[ago] === 'kept' ? 'Cleared' : 'Kept'} “${habit.name}”${ago ? ` on ${format(day, { weekday: 'long' })}` : ''}`, (h) => toggleDay(h, day, today))
-  }
+  const edit: Edit = (what, how) => change(what, (s) => changeHabit(s, habit.id, how))
+  const { amount } = targetOf(habit)
+  const times = timesText(habit, marks, today)
   // Tab stops only at today, and the arrow keys go to the days before it.
   const walk = (e: KeyboardEvent) => {
     const next = { ArrowLeft: 'previousElementSibling', ArrowRight: 'nextElementSibling' }[e.key] as 'nextElementSibling' | undefined
@@ -136,16 +139,38 @@ function Row({ habit, marks, today, open, toggle, close, first, last, change, re
 
   return (
     <li className="habit" data-glide>
-      <button id={`habit-${habit.id}`} className="habit-name" aria-expanded={open} aria-description="Edit" onClick={toggle}>
-        <span key={habit.name} data-glide>{habit.name}</span><Icon path="M7 10l5 5 5-5" />
-      </button>
+      <div className="habit-head">
+        <button id={`habit-${habit.id}`} className="habit-name" aria-expanded={open} aria-description="Edit" onClick={toggle}>
+          <span key={habit.name} data-glide>{habit.name}</span><Icon path="M7 10l5 5 5-5" />
+        </button>
+        {(amount || times) && (
+          <p className="habit-note" data-glide>
+            {amount && (
+              <span key="amount" data-glide>
+                <Amount
+                  value={amountOf(habit, today)}
+                  label={`${habit.name} today`}
+                  zero
+                  save={(n) => edit(`“${habit.name}”: ${amountText(setAmount(habit, today, n, today), today)}`, (h) => setAmount(h, today, n, today))}
+                  after={() => days.current!.querySelector<HTMLElement>('[data-today="true"]')!.focus()}
+                />
+                <span key={amountText(habit, today).replace(/^\S+ /, '')} data-glide>of {amount.goal} {amount.unit}</span>
+              </span>
+            )}
+            {times && <span key={times} data-glide>{times}</span>}
+          </p>
+        )}
+      </div>
       {open && <Editor habit={habit} today={today} edit={edit} close={close} first={first} last={last} change={change} remove={remove} />}
-      <div className="habit-week" role="toolbar" aria-label={`${habit.name}, last seven days`} onKeyDown={walk}>
+      <div ref={days} className="habit-week" role="toolbar" aria-label={`${habit.name}, last seven days`} onKeyDown={walk}>
         {SEVEN.map((ago) => {
           const mark = marks[ago] ?? 'rest'
+          const day = addDays(today, -ago)
+          const goal = targetOn(habit, day).amount?.goal
+          const text = goal ? `, ${amountText(habit, day)}` : mark === 'rest' ? ', day of rest' : ''
           return (
-            <button key={ago} tabIndex={ago ? -1 : 0} data-mark={mark} data-link={links[ago] ?? false} data-today={!ago} aria-pressed={mark === 'kept'} aria-label={`${ago ? longDate(addDays(today, -ago)) : 'Today'}${mark === 'rest' ? ', day of rest' : ''}`} onClick={() => tick(ago)}>
-              <i />
+            <button key={ago} tabIndex={ago ? -1 : 0} data-mark={mark} data-link={links[ago] ?? false} data-today={!ago} aria-pressed={mark === 'kept'} aria-label={`${ago ? longDate(day) : 'Today'}${text}`} onClick={() => edit(pressText(habit, day, today), (h) => press(h, day, today))}>
+              <i style={goal && mark !== 'kept' ? { '--part': Math.min(1, amountOf(habit, day) / goal) } as CSSProperties : undefined} />
             </button>
           )
         })}
@@ -157,8 +182,7 @@ function Row({ habit, marks, today, open, toggle, close, first, last, change, re
   )
 }
 
-function Editor({ habit, today, edit, close, first, last, change, remove }: Omit<RowProps, 'marks' | 'open' | 'toggle'> & { edit: (what: string, how: (habit: Habit) => Habit) => void }) {
-  const days = daysOf(habit)
+function Editor({ habit, today, edit, close, first, last, change, remove }: Omit<RowProps, 'marks' | 'open' | 'toggle'> & { edit: Edit }) {
   const step = (by: -1 | 1, name: string, icon: string, end: boolean) => (
     <button className="quiet" aria-label={name} title={name} aria-disabled={end} onClick={() => end || change(`Moved “${habit.name}”`, (s) => moveHabit(s, habit.id, by))}><Icon path={icon} /></button>
   )
@@ -195,13 +219,7 @@ function Editor({ habit, today, edit, close, first, last, change, remove }: Omit
         {step(1, 'Move down', 'M12 5v14M6 13l6 6 6-6', last)}
         <button className="quiet" aria-label="Delete" title="Delete" onClick={remove}><Icon path="M5 7h14M10 4h4M7 7l1 13h8l1-13" /></button>
       </div>
-      <div className="habit-plan" role="group" aria-label="Days">
-        {[1, 2, 3, 4, 5, 6, 0].map((d) => {
-          const day = `2023-01-0${d + 1}` // that month began on a Sunday
-          const on = days.includes(d)
-          return <button key={d} className="quiet" aria-pressed={on} aria-disabled={on && days.length === 1} aria-label={format(day, { weekday: 'long' })} onClick={() => on && days.length === 1 || edit(`Changed the days of “${habit.name}”`, (h) => toggleWeekday(h, d, today))}>{format(day, { weekday: 'narrow' })}</button>
-        })}
-      </div>
+      <Target habit={habit} today={today} edit={edit} />
     </div>
   )
 }
