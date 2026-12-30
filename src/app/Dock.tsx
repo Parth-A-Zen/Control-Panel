@@ -94,11 +94,12 @@ export function Dock({ page, time, next, finished, state, today, day, pick, capt
           <span className="sr-only">, {inCalendar ? 'close' : 'open'} calendar</span>
         </button>
         {/* A mouse has already opened the dock by hovering, so a click must not close it again. */}
-        <button ref={handle} className="dock-handle" aria-label="Dock" aria-expanded={open} aria-controls="dock-more" onClick={(e) => setOpen(byMouse(e) || !open)}>
+        <button ref={handle} className="dock-handle" data-glide aria-label="Dock" aria-expanded={open} aria-controls="dock-more" onClick={(e) => setOpen(byMouse(e) || !open)}>
           <Icon path="M7 10l5 5 5-5" />
         </button>
         <button
           className="dock-add"
+          data-glide
           aria-label="New task"
           aria-keyshortcuts="n"
           title="New task (N)"

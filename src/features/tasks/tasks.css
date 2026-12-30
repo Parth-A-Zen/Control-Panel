@@ -237,6 +237,8 @@
 .row:is(:hover, :focus-within) :is(.grip, .row-more, .row-day), .row-more[aria-expanded='true'] { opacity: 1; }
 /* Giving a day is what the Inbox is for. */
 .all-tasks [data-group='Inbox'] .row .row-day[data-set] { display: flex; opacity: 1; }
+/* On a phone it is not there until its row is tapped, and here it can fade out, as the row keeps its height. */
+.all-tasks [data-group='Inbox'] .row-more { transition: background-color 0.15s, opacity 0.2s, display 0.2s allow-discrete; }
 @starting-style { .row:is(:hover, :focus-within) :is(.row-more, .row-day[data-set='false']) { opacity: 0; } }
 .grip { position: absolute; left: calc(var(--pad) * -1 + 0.125rem - min(var(--depth), var(--deepest)) * var(--step)); display: grid; place-items: center; width: 1.75rem; height: 2.75rem; color: var(--muted); cursor: grab; touch-action: none; }
 .grip:active { cursor: grabbing; }
