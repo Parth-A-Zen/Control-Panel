@@ -15,7 +15,7 @@ import type { Task } from '../tasks/rules.ts'
 import { addressOf } from '../tools/rules.ts'
 import { FindSkill } from './FindSkill.tsx'
 import type { EditSkills } from './SkillCard.tsx'
-import { DIFFICULTIES, addTo, canNeed, changeIn, changeList, changeSkill, dropFrom, isLate, isLearned, needsOf, percentOf, putIn, timelineOf, toggleNeed, wayOn, linesOf, filled, type Direction, type Proof, type Resource, type Skill, type Skills, type Step } from './rules.ts'
+import { DIFFICULTIES, MEANINGS, addTo, canNeed, changeIn, changeList, changeSkill, dropFrom, isLate, isLearned, monthsOf, needsOf, percentOf, putIn, timelineOf, toggleNeed, wayOn, linesOf, filled, type Direction, type Event, type Month, type Proof, type Resource, type Skill, type Skills, type Step } from './rules.ts'
 
 const OUT = 'M8 16L17 7M9.500 7H17v7.500'
 const TASK = PAGES.find((p) => p.path === '/tasks')!.icon
@@ -246,6 +246,43 @@ export function ProofList({ skill: { id, proof = [] }, files, today, edit }: { s
         </div>
       )}
       <Preview file={files.find((f) => f.id === preview) ?? null} close={() => setPreview('')} save={(file) => void download(file)} />
+    </section>
+  )
+}
+
+const some = (n: number, one: string) => (n ? [`${n} ${one}${n === 1 ? '' : 's'}`] : [])
+/** What happened in a month, in words. */
+export const saidMonth = ({ levels, steps, proof }: Month) => [...(levels < 0 ? [`${-levels} down`] : some(levels, 'level')), ...some(steps, 'step'), ...some(proof, 'proof')].join(', ')
+/** Growth by month, with a line as long as how much was done. For one skill also each thing. */
+export function History({ events, today, each }: { events: Event[]; today: string; each?: boolean }) {
+  const months = monthsOf(events, today)
+  const much = (m: Month) => Math.max(0, m.levels) + m.steps + m.proof
+  const most = Math.max(1, ...months.map(much))
+  // shortcut: the last 50 only, which is years for most. Upgrade when someone looks for more.
+  const shown = events.slice(0, 50)
+  return (
+    <section className="skill-details" data-glide aria-label="History">
+      {events.length ? (
+        <ul className="skill-months" aria-label="By month">
+          {months.map((m) => (
+            <li key={m.month} data-glide>
+              <span>{format(`${m.month}-01`, { month: 'short', ...(m.month.slice(0, 4) !== today.slice(0, 4) && { year: 'numeric' }) })}</span>
+              <i aria-hidden="true" style={{ '--part': much(m) / most } as CSSProperties} />
+              <small>{saidMonth(m) || 'Nothing'}</small>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="skill-hint">Levels, steps and proof show up here from now on.</p>}
+      {each && shown.length > 0 && (
+        <ul className="skill-events" aria-label="Day by day">
+          {shown.map((e) => (
+            <li key={`${e.day} ${e.step?.id ?? e.proof?.id ?? 'level'}`} data-glide>
+              <span>{e.step ? e.step.name : e.proof ? `Proof: ${e.proof.name || e.proof.url}` : `Level ${e.to}, ${MEANINGS[e.to!].toLowerCase()}`}</span>
+              <small>{dayText(e.day, today)}</small>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   )
 }

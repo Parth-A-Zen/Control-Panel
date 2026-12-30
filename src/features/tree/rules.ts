@@ -50,6 +50,8 @@ export type Skill = {
   difficulty?: keyof typeof DIFFICULTIES
   links?: Resource[]
   proof?: Proof[]
+  /** The changes of level, one for each day. The days of steps and proof are with those. */
+  levels?: { day: string; from: number; to: number }[]
   /** The learning path, in order. On the tree and in the average of a set, how much of it is done counts instead of the level. */
   steps?: Step[]
   start?: string
@@ -193,6 +195,48 @@ export function setKind(skills: Skill[], id: string, kind: Kind): Skill[] {
 export const changeSkill = (skills: Skill[], id: string, fields: Partial<Omit<Skill, 'id' | 'parent'>>) => skills.map((s) => (s.id === id ? clean({ ...s, ...fields }) : s))
 /** The level after choosing one: that one, or one less when it is there already. */
 export const levelAt = (now: number, chosen: number) => (now === chosen ? chosen - 1 : chosen)
+/** Changes the level, and keeps the day. Several changes on one day count as one, or none if it ends where it began. */
+export function setLevel(skills: Skill[], id: string, level: number, today: string): Skill[] {
+  const skill = skills.find((s) => s.id === id)
+  if (!skill) return skills
+  const { levels = [] } = skill
+  const from = levels.find((l) => l.day === today)?.from ?? skill.level
+  const others = levels.filter((l) => l.day !== today)
+  return changeSkill(skills, id, { level, levels: filled(from === level ? others : [...others, { day: today, from, to: level }].sort((a, b) => a.day.localeCompare(b.day))) })
+}
+export type Event = { day: string; levels?: number; step?: Step; proof?: Proof; to?: number }
+/** What happened to a skill on days that are known, the last first. */
+export const historyOf = ({ levels = [], steps = [], proof = [] }: Skill): Event[] => [
+  ...levels.map((l) => ({ day: l.day, levels: l.to - l.from, to: l.to })),
+  ...steps.flatMap((step) => (typeof step.done === 'string' ? [{ day: step.done, step }] : [])),
+  ...proof.flatMap((one) => (one.day ? [{ day: one.day, proof: one }] : [])),
+].sort((a, b) => b.day.localeCompare(a.day))
+export type Month = { month: string; levels: number; steps: number; proof: number }
+/** All of it by month (YYYY-MM), from the first to this one, the last first. No more than a year. */
+export function monthsOf(events: Event[], today: string): Month[] {
+  const months = new Map<string, Month>()
+  const first = events.reduce((least, e) => (e.day < least ? e.day : least), today).slice(0, 7)
+  let [year, month] = today.split('-').map(Number)
+  for (let i = 0; i < 12; i++) {
+    const key = `${year}-${String(month).padStart(2, '0')}`
+    if (key < first) break
+    months.set(key, { month: key, levels: 0, steps: 0, proof: 0 })
+    if (!--month) [year, month] = [year - 1, 12]
+  }
+  for (const { day, levels, step, proof } of events) {
+    const at = months.get(day.slice(0, 7))
+    if (!at) continue
+    at.levels += levels ?? 0
+    at.steps += +!!step
+    at.proof += +!!proof
+  }
+  return [...months.values()]
+}
+/** The last day something happened to a skill with a level, when that was 90 days ago or more. Nothing when no day is known. */
+export function untouchedSince(skill: Skill, today: string): string | undefined {
+  const last = skill.level ? historyOf(skill)[0]?.day : undefined
+  return last && dayNumber(today) - dayNumber(last) >= 90 ? last : undefined
+}
 export const toggleCourse = (skills: Skill[], id: string, course: string) => {
   const linked = skills.find((s) => s.id === id)?.courses ?? []
   const courses = linked.includes(course) ? linked.filter((c) => c !== course) : [...linked, course]
@@ -323,6 +367,7 @@ const readDetails = (s: any, id: string, ids: Set<string>) => ({
   start: dayOf(s.start),
   finish: dayOf(s.finish),
   steps: readSteps(s.steps, id, ids),
+  levels: filled((Array.isArray(s.levels) ? s.levels : []).filter((one: any, i: number, all: any[]) => dayOf(one?.day) && [one.from, one.to].every((n) => [0, ...PIPS].includes(n)) && all.findIndex((other) => other?.day === one.day) === i).sort((a: any, b: any) => a.day.localeCompare(b.day))),
   proof: filled(partsOf(s.proof, 'url').map((one, i): Proof => clean({ ...one, id: idOf(ids, one.id, `${id}-proof-${i + 1}`), name: wordsOf(one.name), day: dayOf(one.day), url: wordsOf(one.url) || undefined, file: wordsOf(one.file) || undefined })).filter((one) => one.name || one.url || one.file)),
   directions: filled(partsOf(s.directions, 'name').map((one, i): Direction => {
     const own = idOf(ids, one.id, `${id}-direction-${i + 1}`)

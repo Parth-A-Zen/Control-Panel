@@ -21,6 +21,7 @@ The tree used to show made-up skills, to design with. Now it holds the user's ow
 - **Search**, with a button on the card or the key /. It finds anything in the tree by the words in its name or note, names first, without regard to capitals and accents. Each result says where it is, and choosing it goes there.
 - **Learn first.** A skill can need others from anywhere in the tree, found by name in its details. A circle is never offered. One counts as learned at level 3 or 100%, and the card names those that are not. Nothing is locked. A skill that is not started and still waits is drawn hollow, also said in words to a screen reader. Thin arrows go from what is learned first to what needs it, only for the skill that is pointed at or looked at. The start of the tree says how many skills are ready to start, and lists them.
 - **Levels with proof.** Each level has a meaning: 1 Trying it out, 2 With help, 3 On my own, 4 Hard cases too, 5 Could teach it. The card shows the one that is chosen, and next to it how many proofs there are, or "No proof yet". A proof is a link, or a file from Files, with a name and the day it was added. A file opens over the page.
+- **History.** What was done in each month, for at most a year, and for a skill also each change of level, step and proof with its day. A set adds up its skills and says on its card what happened this month. A skill with a level that nothing happened to for 90 days says so ("Not touched since 2 Oct"), but only when a day is known, as nothing is made up for the time before.
 - **Note.** Saved as it is typed. Choosing the note on the card opens it again.
 - **Move** takes everything inside along, to a place that can hold it, and never into itself. All of it stays the type it was.
 - **Delete** takes everything inside along, says how many, and can be undone.
@@ -38,6 +39,7 @@ Decided by the user: skills level up from evidence plus the user's confirmation.
 - What only a skill or only a branch has stays saved, unseen, while it is something else.
 - `needs` of a skill has the ids of those to learn first. Deleting one drops it from the others. On loading, ids that lead nowhere and the need that closes a circle are left out. On a branch or a set it waits, as the other details do.
 - `proof` is `{ id, name, day?, url?, file? }[]`, where `file` is an id from Files. Files is only read, never changed. When the file is gone, the proof stays and says so. Fields that are not known yet are kept, so another kind, such as a poster from Achievements, can be added.
+- `levels` is `{ day, from, to }[]`, one for each day on which the level changed, and none for a day that ends where it began. Steps and proof keep their own day, so the history of those is not saved twice: unticking a step or deleting a proof also takes it out of the history.
 - `task` of a step is the id of its task, and only the tree knows of it. While that task is there, it has the tick and the day, and the step shows them. A change to the step in the tree changes the task (`editSkills`). The step keeps a copy for when the task is gone, brought up to date whenever the tree is open. So a task that is ticked and then deleted before the tree is opened again leaves its step as it was. An id that leads nowhere does nothing, and stays, as an undo can bring the task back.
 - `done` of a step is the day it was ticked, or `true` where a damaged file does not say.
 - A damaged detail is repaired or left out by itself, and never costs the skill. A step and a link have an id of their own that is used nowhere else in the tree.
@@ -57,4 +59,4 @@ Decided by the user: skills level up from evidence plus the user's confirmation.
 
 ## Not in it
 
-History of levels, templates, sharing, levels that change by themselves.
+Templates, sharing, levels that change by themselves.

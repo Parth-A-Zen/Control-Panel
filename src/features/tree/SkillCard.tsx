@@ -3,10 +3,11 @@ import { BIN, PEN, TileMenu } from '../../ui/TileMenu.tsx'
 import { FOLDER, Icon, SEARCH } from '../../ui/icons.tsx'
 import { FindSkill } from './FindSkill.tsx'
 import { isArchived, type Course } from '../lms/rules.ts'
-import { Completion, Directions, Form, Needs, NextStep, ProofList, Resources, SkillDetails, Way } from './SkillDetails.tsx'
+import { Completion, Directions, Form, History, Needs, NextStep, ProofList, Resources, SkillDetails, Way, saidMonth } from './SkillDetails.tsx'
 import type { StoredFile } from '../files/rules.ts'
+import { dayText } from '../tasks/TaskParts.tsx'
 import type { Task } from '../tasks/rules.ts'
-import { DIFFICULTIES, KINDS, MEANINGS, PIPS, addSkill, canMove, changeSkill, deleteSkill, deletedSkill, kindsFor, kindsIn, levelAt, missingOf, moveSkill, parentOf, pathTo, progressOf, readyIn, setKind, stepSkill, toggleCourse, usualIn, type Kind, type Skill, type Skills, type Step } from './rules.ts'
+import { DIFFICULTIES, KINDS, MEANINGS, PIPS, addSkill, branchOf, canMove, changeSkill, deleteSkill, deletedSkill, historyOf, kindsFor, kindsIn, levelAt, missingOf, monthsOf, moveSkill, parentOf, pathTo, progressOf, readyIn, setKind, setLevel, stepSkill, toggleCourse, untouchedSince, usualIn, type Kind, type Skill, type Skills, type Step } from './rules.ts'
 
 const LINES = 'M5 7h14M5 12h14M5 17h9'
 const STEPS = 'M4 7l1.500 1.500L9 5M4 16l1.500 1.500L9 14M13 7h7M13 16h7'
@@ -16,7 +17,7 @@ const CAP = 'M12 5L2.500 9.500 12 14l9.500-4.500zM6.500 11.500V16c1.500 1.500 3.
 /** Without words for it, there is nothing to undo. */
 export type EditSkills = (what: string, how: (skills: Skill[]) => Skill[]) => void
 /** The parts of the details of a skill. */
-const PARTS = { details: 'Plan', needs: 'Learn first', proof: 'Proof' }
+const PARTS = { details: 'Plan', needs: 'Learn first', proof: 'Proof', history: 'History' }
 const PART = Object.keys(PARTS) as (keyof typeof PARTS)[]
 /** What is open on the card: its menu, or one of the forms that menu leads to. */
 export type Open = 'menu' | 'find' | 'ready' | keyof typeof PARTS | 'name' | 'note' | 'courses' | 'move' | 'kind' | null
@@ -39,7 +40,8 @@ export function SkillCard({ tree, skills, courses, tasks, files, today, toTasks,
   /** One that was put away is only offered to unlink it. */
   const offered = courses.filter((c) => !isArchived(c) || here?.courses?.includes(c.id))
   const own = here && tree.standing.get(here.id)!
-  const about = own ? [KINDS[own.kind][0], ...(own.kind !== 'skill' ? progressOf(own) : here.difficulty ? [DIFFICULTIES[here.difficulty]] : [])] : []
+  const idle = own?.kind === 'skill' && untouchedSince(here!, today)
+  const about = own ? [KINDS[own.kind][0], ...(own.kind !== 'skill' ? progressOf(own) : here.difficulty ? [DIFFICULTIES[here.difficulty]] : []), ...(idle ? [`Not touched since ${dayText(idle, today)}`] : [])] : []
   /** What it can be. */
   const kinds = here ? kindsFor(tree, here.id) : []
   const linked = here?.courses?.flatMap((id) => courses.find((c) => c.id === id) ?? []) ?? []
@@ -51,7 +53,11 @@ export function SkillCard({ tree, skills, courses, tasks, files, today, toTasks,
   const branch = own?.kind === 'branch' ? here : undefined
   const { directions = [] } = branch ?? {}
   const part = PART.find((one) => one === open)
-  const detailed = !!(skill ?? branch) && !!part
+  const set = own?.kind === 'set' ? here : undefined
+  /** All that happened in a set, the last first. */
+  const events = set ? [...branchOf(tree, set.id)].filter((id) => tree.standing.get(id)!.kind === 'skill').flatMap((id) => historyOf(tree.byId.get(id)!)) : []
+  const month = events.length ? saidMonth(monthsOf(events, today)[0]) : ''
+  const detailed = !!(skill ?? branch) && !!part || !!set && part === 'history'
   const missing = skill ? missingOf(tree, skill.id) : []
   const ready = here && !finding ? [] : readyIn(tree, skills)
 
@@ -92,7 +98,7 @@ export function SkillCard({ tree, skills, courses, tasks, files, today, toTasks,
               {step(-1, 'Move earlier', 'M19 12H5M11 6l-6 6 6 6')}
               {step(1, 'Move later', 'M5 12h14M13 6l6 6-6 6')}
             </div>
-            {(skill ?? branch) && <button onClick={() => setOpen('details')}><Icon path={STEPS} />{skill ? 'Details' : 'Directions'}</button>}
+            <button onClick={() => setOpen(set ? 'history' : 'details')}><Icon path={STEPS} />{skill ? 'Details' : set ? 'History' : 'Directions'}</button>
             <button onClick={() => setOpen('name')}><Icon path={PEN} />Rename</button>
             <button onClick={() => setOpen('note')}><Icon path={LINES} />Note</button>
             {kinds.length > 1 && <button onClick={() => setOpen('kind')}><Icon path={SHAPES} />Type</button>}
@@ -125,7 +131,7 @@ export function SkillCard({ tree, skills, courses, tasks, files, today, toTasks,
           <div key="level" className="pips" data-glide role="group" aria-label={`Level ${skill.level} of 5`}>
             {steps.length > 0 && <span key="word" data-glide aria-hidden="true">Level</span>}
             {PIPS.map((n) => (
-              <button key={n} data-on={n <= skill.level} aria-pressed={n === skill.level} aria-label={`Level ${n}, ${MEANINGS[n]}`} title={n === skill.level ? 'One down' : MEANINGS[n]} onClick={() => edit('', (all) => changeSkill(all, skill.id, { level: levelAt(skill.level, n) }))}><i /></button>
+              <button key={n} data-on={n <= skill.level} aria-pressed={n === skill.level} aria-label={`Level ${n}, ${MEANINGS[n]}`} title={n === skill.level ? 'One down' : MEANINGS[n]} onClick={() => edit('', (all) => setLevel(all, skill.id, levelAt(skill.level, n), today))}><i /></button>
             ))}
           </div>
         )}
@@ -140,7 +146,8 @@ export function SkillCard({ tree, skills, courses, tasks, files, today, toTasks,
             {PART.map((one) => <button key={one} autoFocus={one === part} className="quiet" aria-pressed={one === part} onClick={() => setOpen(one)}>{PARTS[one]}</button>)}
           </div>
         )}
-        {detailed && (skill ? part === 'needs' ? <Needs key="needs" {...{ tree, skills, skill, edit, go }} /> : part === 'proof' ? <ProofList key="proof" {...{ skill, files, today, edit }} /> : <SkillDetails key="details" {...{ skill, courses: linked, tasks, today, edit, toTasks }} /> : <Directions key="directions" {...{ skill: here!, today, edit }} />)}
+        {detailed && (skill ? part === 'needs' ? <Needs key="needs" {...{ tree, skills, skill, edit, go }} /> : part === 'history' ? <History key="history" events={historyOf(skill)} today={today} each /> : part === 'proof' ? <ProofList key="proof" {...{ skill, files, today, edit }} /> : <SkillDetails key="details" {...{ skill, courses: linked, tasks, today, edit, toTasks }} /> : set ? <History key="history" events={events} today={today} /> : <Directions key="directions" {...{ skill: here!, today, edit }} />)}
+        {!detailed && events.length > 0 && <button key="month" className="skill-row" data-glide onClick={() => setOpen('history')}><small>This month</small><span>{month || 'Nothing yet'}</span></button>}
         {!detailed && directions.slice(0, 3).map((one) => (
           <button key={one.id} className="skill-row" data-glide onClick={() => setOpen('details')}><span>{one.name}</span><Way direction={one} today={today} /></button>
         ))}

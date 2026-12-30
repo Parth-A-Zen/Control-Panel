@@ -112,6 +112,14 @@
 .skill-body h3 { margin: 0; font-size: 1rem; font-weight: 700; }
 .skill-body search h3 { margin-top: 0.75rem; }
 
+.skill-months { display: grid; gap: 0.75rem; }
+.skill-months li { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); align-items: center; gap: 0.125rem 0.75rem; font-variant-numeric: lining-nums tabular-nums; }
+.skill-months i { height: 0.625rem; border-radius: 1rem; background: linear-gradient(var(--lamp) 0 0) 0 / calc(var(--part) * 100%) no-repeat var(--low); transition: background-size 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.skill-months small { grid-column: 2; }
+.skill-events { display: grid; gap: 0.625rem; }
+.skill-events li { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; line-height: 1.25; overflow-wrap: anywhere; }
+.skill-events small { flex: none; }
+
 .skills .add { flex-wrap: wrap; }
 .skill-body + .add { margin-top: 0.75rem; }
 .skill-body:empty { display: none; }

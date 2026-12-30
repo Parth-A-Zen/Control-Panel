@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { BLANK, aboutState, initialState, parseState, stateText, type State } from '../../core/state.ts'
 import { goBack } from '../files/rules.ts'
 import { cancelTask, deleteTask, editTask, isFinished, isInInbox, toggleTask } from '../tasks/rules.ts'
-import { addSkill, addStepTask, addTo, canMove, changeIn, changeList, changeSkill, deleteSkill, deletedSkill, dropFrom, editSkills, findSkills, isLate, isWaiting, isWithin, kindsFor, kindsIn, levelAt, linesOf, moveSkill, needsOf, parentOf, pathTo, putIn, readSkills, readyIn, saidOf, setKind, stepSkill, timelineOf, toggleCourse, toggleNeed, treeOf, usualIn, wayOn, withTasks, type Direction, type Kind, type Proof, type Skill, type Step } from './rules.ts'
+import { addSkill, addStepTask, addTo, canMove, changeIn, changeList, changeSkill, deleteSkill, deletedSkill, dropFrom, editSkills, findSkills, historyOf, isLate, isWaiting, isWithin, kindsFor, kindsIn, levelAt, linesOf, monthsOf, moveSkill, needsOf, parentOf, pathTo, putIn, readSkills, readyIn, saidOf, setKind, setLevel, stepSkill, timelineOf, toggleCourse, toggleNeed, treeOf, untouchedSince, usualIn, wayOn, withTasks, type Direction, type Kind, type Proof, type Skill, type Step } from './rules.ts'
 
 /** 'a b/a c/b' is a, with b in it, and c in that. */
 const make = (text: string): Skill[] => text.split(' ').filter(Boolean).map((one) => {
@@ -250,6 +250,28 @@ test('proof is read one by one, and keeps its name when its file is gone', () =>
   assert.deepEqual(read(proof), proof)
   assert.deepEqual([read([]), read('x'), read([null, 4, {}, { day: '2026-03-01' }])?.length], [undefined, undefined, 1])
   assert.deepEqual(read([{ id: 'l', url: 'a.com', day: 'soon' }, { id: 'l', name: 'B', poster: 'p' }]), [{ id: 'l', url: 'a.com', name: '' }, { id: 'l-', name: 'B', poster: 'p' }])
+})
+
+test('each day keeps one change of level, and growth is counted by month', () => {
+  const set = (skills: Skill[], level: number, day: string) => setLevel(skills, 'a', level, day)
+  let skills = set(set(make('a'), 1, '2026-01-30'), 3, '2026-01-30')
+  assert.deepEqual(skills[0].levels, [{ day: '2026-01-30', from: 0, to: 3 }])
+  skills = set(skills, 2, '2026-03-02')
+  assert.deepEqual(skills[0].levels!.map((l) => l.to), [3, 2])
+  assert.deepEqual(set(skills, 3, '2026-03-02')[0].levels!.length, 1, 'back where the day began')
+  assert.deepEqual(set(set(make('a'), 1, '2026-01-30'), 0, '2026-01-30'), make('a'))
+  assert.deepEqual(readSkills(skills), skills)
+  assert.deepEqual(readSkills([{ id: 'a', levels: [{ day: '2026-03-02', from: 1, to: 2 }, null, { day: 'x', from: 1, to: 2 }, { day: '2026-03-03', from: 1, to: 9 }, { day: '2026-01-02', from: 0, to: 1 }] }])[0].levels!.map((l) => l.day), ['2026-01-02', '2026-03-02'])
+  assert.equal(readSkills([{ id: 'a', levels: 'x' }])[0].levels, undefined)
+
+  const all = { ...skills[0], steps: [{ id: 's', name: 'S', done: '2026-03-05' }, { id: 'u', name: 'U', done: true as const }], proof: [{ id: 'p', name: 'P', day: '2025-12-31' }] }
+  assert.deepEqual(historyOf(all).map((e) => e.day), ['2026-03-05', '2026-03-02', '2026-01-30', '2025-12-31'])
+  assert.deepEqual(monthsOf(historyOf(all), '2026-03-20').map((m) => [m.month, m.levels, m.steps, m.proof].join(' ')), ['2026-03 -1 1 0', '2026-02 0 0 0', '2026-01 3 0 0', '2025-12 0 0 1'])
+  assert.equal(monthsOf([{ day: '2020-01-01', levels: 1 }], '2026-03-20').length, 12)
+
+  assert.deepEqual(['2026-06-02', '2026-06-03'].map((day) => untouchedSince(all, day)), [undefined, '2026-03-05'])
+  assert.equal(untouchedSince({ ...make('a')[0], level: 3 }, '2026-06-03'), undefined, 'no day is known')
+  assert.equal(untouchedSince({ ...all, level: 0 }, '2026-06-03'), undefined)
 })
 
 test('a skill is found by its name or note, with all the words, and names come first', () => {
