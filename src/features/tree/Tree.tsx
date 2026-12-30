@@ -5,7 +5,7 @@ import type { Course } from '../lms/rules.ts'
 import { SkillCard, type EditSkills, type Open } from './SkillCard.tsx'
 import { layout, type Branch, type Id } from './branches.ts'
 import { painter } from './canvas.ts'
-import { originAt, parentOf, pathTo, treeOf, type Skill, type TreeData } from './rules.ts'
+import { originAt, parentOf, pathTo, saidOf, treeOf, type Skill, type TreeData } from './rules.ts'
 import './tree.css'
 
 type Edit = (state: State) => State
@@ -141,14 +141,14 @@ export function Tree({ leaves, growth, origin, skills = NONE, courses = NONE, ch
     >
       <Moves />
       <h1 className="sr-only">Tree</h1>
-      <p className="sr-only" role="status">{here && `${here.name}, level ${here.level} of 5`}</p>
+      <p className="sr-only" role="status">{here && `${here.name}, ${saidOf(all, here.id)}`}</p>
       <SkillCard
         {...{ tree: all, skills, courses, here, open, setOpen, go, edit }}
         // Kept to the part of the screen the branches leave free.
         across={from.x === 0.5 ? (from.y ? 'left' : 'right') : (from.x === 1) === (from.y !== 0.5) ? 'left' : 'right'}
         down={from.y === 1 ? 'top' : 'bottom'}
       />
-      {!skills.length && <label className="start" data-glide htmlFor="new-skill">Add your first skill</label>}
+      {!skills.length && <label className="start" data-glide htmlFor="new-skill">Add your first branch</label>}
       <canvas ref={canvas} aria-hidden="true" />
       <div
         ref={tree}
@@ -169,7 +169,7 @@ export function Tree({ leaves, growth, origin, skills = NONE, courses = NONE, ch
             style={{ left: `${b.x / 16}%`, top: `${b.y / 9}%` }}
             // The faintest ones are reached by going into a branch first, or there would be too many stops.
             tabIndex={b.depth === 3 ? -1 : undefined}
-            aria-label={b.id === focus ? `Back out of ${b.name}` : `${b.name}, ${b.skill ? `level ${b.skill} of 5` : 'not started'}`}
+            aria-label={b.id === focus ? `Back out of ${b.name}` : `${b.name}, ${saidOf(all, b.id)}`}
             onFocus={(e) => e.currentTarget.matches(':focus-visible') && point(b.id)}
             onClick={(e) => {
               e.stopPropagation()

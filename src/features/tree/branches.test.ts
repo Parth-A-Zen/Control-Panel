@@ -81,6 +81,26 @@ test('every branch has a tip of its own to point at', () => {
   }
 })
 
+test('branches, sets and skills are told apart by size, however crowded', () => {
+  for (const [name, skills] of Object.entries(TREES)) {
+    for (const origin of ORIGINS) {
+      const shown = layout(treeOf(skills), '', origin)
+      const sizes = (kind: string) => shown.filter((b) => b.kind === kind).map((b) => b.shape[SHAPE.size])
+      assert.deepEqual(shown.map((b) => b.kind), shown.map((b) => (b.depth === 1 ? 'branch' : b.depth === 2 ? 'set' : 'skill')))
+      assert.ok(Math.min(...sizes('branch')) > 1.1 * Math.max(0, ...sizes('set')), `${name} ${origin}: branches`)
+      const last = new Map(shown.map((b) => [b.id, b.shape[SHAPE.size]]))
+      for (const b of shown) if (b.kind === 'skill') assert.ok(b.shape[SHAPE.size] < 0.9 * last.get(b.parent)!, `${name} ${origin}: skills`)
+    }
+  }
+  const entered = (id: string) => layout(treeOf(TREES.even), id, 'left')[0].shape[SHAPE.size]
+  assert.ok(entered('0') > entered('0.0') && entered('0.0') > entered('0.0.0') && entered('0.0.0') === entered('0.0.0.0'))
+})
+
+test('the drawing has the progress of a branch and the level of a skill', () => {
+  const all = [skill('a'), skill('b', 'a'), { ...skill('c', 'b'), level: 5 }, { ...skill('d', 'b'), level: 0 }]
+  assert.deepEqual(layout(treeOf(all), '', 'left').map((b) => [b.id, b.part]), [['a', 0.5], ['b', 0.5], ['c', 1], ['d', 0]])
+})
+
 test('a branch with nothing in it takes the room of one tip', () => {
   const [a, b, c] = layout(treeOf([skill('a'), skill('b'), skill('c'), skill('d', 'c'), skill('e', 'c')]), '', 'left').filter((s) => s.depth === 1)
   assert.ok(a.y < b.y && b.y < c.y)

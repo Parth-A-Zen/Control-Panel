@@ -3,7 +3,7 @@ import { BIN, PEN, TileMenu } from '../../ui/TileMenu.tsx'
 import { FOLDER, Icon } from '../../ui/icons.tsx'
 import { PageLink } from '../../ui/nav.tsx'
 import { countOf, isArchived, percent, type Course } from '../lms/rules.ts'
-import { PIPS, addSkill, branchOf, changeSkill, deleteSkill, deletedSkill, levelAt, moveSkill, parentOf, pathTo, stepSkill, toggleCourse, type Skill, type Skills } from './rules.ts'
+import { KINDS, PIPS, addSkill, branchOf, changeSkill, deleteSkill, deletedSkill, kindAt, levelAt, moveSkill, parentOf, pathTo, progressOf, stepSkill, toggleCourse, type Skill, type Skills } from './rules.ts'
 
 const LINES = 'M5 7h14M5 12h14M5 17h9'
 const CAP = 'M12 5L2.500 9.500 12 14l9.500-4.500zM6.500 11.500V16c1.500 1.500 3.500 2.200 5.500 2.200s4-.7 5.500-2.200v-4.500'
@@ -14,7 +14,7 @@ export type EditSkills = (what: string, how: (skills: Skill[]) => Skill[]) => vo
 export type Open = 'menu' | 'name' | 'note' | 'courses' | 'move' | null
 type Props = { tree: Skills; skills: Skill[]; courses: Course[]; here?: Skill; open: Open; setOpen: (open: Open) => void; go: (id: string) => void; edit: EditSkills; across: string; down: string }
 
-/** The skill being looked at, and the place to add more to it. From the main root it only adds. */
+/** The branch, set or skill being looked at, and the place to add more to it. From the main root it only adds. */
 export function SkillCard({ tree, skills, courses, here, open, setOpen, go, edit, across, down }: Props) {
   /** What gets the focus once the page has changed. */
   const next = useRef('')
@@ -29,6 +29,10 @@ export function SkillCard({ tree, skills, courses, here, open, setOpen, go, edit
   }
   /** One that was put away is only offered to unlink it. */
   const offered = courses.filter((c) => !isArchived(c) || here?.courses?.includes(c.id))
+  const own = here && tree.standing.get(here.id)!
+  const about = own ? [KINDS[own.kind][0], ...(own.kind === 'skill' ? [] : progressOf(own))] : []
+  /** What is added here. */
+  const kind = KINDS[kindAt(here ? pathTo(tree, here.id).length : 0)][0]
   const linked = here?.courses?.flatMap((id) => courses.find((c) => c.id === id) ?? []) ?? []
 
   const step = (by: -1 | 1, name: string, icon: string) => {
@@ -47,7 +51,7 @@ export function SkillCard({ tree, skills, courses, here, open, setOpen, go, edit
   return (
     <section
       className="skill-card"
-      aria-label={here ? here.name : 'New skill'}
+      aria-label={here ? here.name : `New ${kind}`}
       data-across={across}
       data-down={down}
       onKeyDown={(e) => {
@@ -85,6 +89,9 @@ export function SkillCard({ tree, skills, courses, here, open, setOpen, go, edit
           </Form>
         ) : <h2 key="title"><span key={here.id + here.name} data-glide>{here.name}</span></h2>)}
         {here && (
+          <p key={`kind ${here.id} ${about}`} className="skill-kind" data-glide>{about.map((text) => <span key={text}>{text}</span>)}</p>
+        )}
+        {own?.kind === 'skill' && here && (
           <div key="level" className="pips" data-glide role="group" aria-label={`Level ${here.level} of 5`}>
             {PIPS.map((n) => (
               <button key={n} data-on={n <= here.level} aria-pressed={n === here.level} aria-label={`Level ${n}`} title={n === here.level ? 'One down' : `Level ${n}`} onClick={() => edit('', (all) => changeSkill(all, here.id, { level: levelAt(here.level, n) }))}><i /></button>
@@ -125,13 +132,13 @@ export function SkillCard({ tree, skills, courses, here, open, setOpen, go, edit
           }}>
             {/* A letter chooses here, and is no shortcut. */}
             <select name="to" autoFocus aria-label="Move into" defaultValue={here.parent ?? ''} onKeyDown={(e) => e.key.length === 1 && e.stopPropagation()}>
-              <option value="">The top</option>
-              {places(tree, here.id).map(([s, depth]) => <option key={s.id} value={s.id}>{'\u2003'.repeat(depth)}{s.name}</option>)}
+              <option value="">The top{own!.kind === 'branch' ? '' : ', as a branch'}</option>
+              {places(tree, here.id).map(([s, depth]) => <option key={s.id} value={s.id}>{'\u2003'.repeat(depth)}{s.name}{kindAt(depth + 1) === own!.kind ? '' : `, as a ${KINDS[kindAt(depth + 1)][0]}`}</option>)}
             </select>
           </Form>
         )}
       </div>
-      {(!open || open === 'menu') && <AddSkill key="add" to={here} add={(name) => {
+      {(!open || open === 'menu') && <AddSkill key="add" kind={kind} to={here} add={(name) => {
         const id = crypto.randomUUID()
         edit(`Added “${name}”`, (all) => addSkill(all, { id, name, parent: here?.id }))
       }} />}
@@ -170,7 +177,7 @@ function Form({ label, save, close, button = 'Save', children }: { label: string
 }
 
 /** A field that stays, to add one after another. */
-function AddSkill({ to, add }: { to?: Skill; add: (name: string) => void }) {
+function AddSkill({ kind, to, add }: { kind: string; to?: Skill; add: (name: string) => void }) {
   const [name, setName] = useState('')
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -186,8 +193,8 @@ function AddSkill({ to, add }: { to?: Skill; add: (name: string) => void }) {
         onChange={(e) => setName(e.target.value)}
         maxLength={200}
         autoComplete="off"
-        placeholder={to ? 'New skill inside' : 'New skill'}
-        aria-label={to ? `New skill in ${to.name}` : 'New skill'}
+        placeholder={`New ${kind}`}
+        aria-label={to ? `New ${kind} in ${to.name}` : `New ${kind}`}
         onKeyDown={(e) => {
           if (e.key !== 'Escape') return
           e.stopPropagation()

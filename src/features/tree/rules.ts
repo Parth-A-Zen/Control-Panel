@@ -1,4 +1,4 @@
-import { clean, idOf, listOf, numberOf, textOf } from '../lms/rules.ts'
+import { clean, idOf, listOf, numberOf, percent, textOf } from '../lms/rules.ts'
 import { withInside } from '../tasks/rules.ts'
 import { swap } from '../tools/rules.ts'
 
@@ -26,6 +26,7 @@ export type Skill = {
   /** The skill it is in. Not there at the top. */
   parent?: string
   name: string
+  /** Only a skill shows its own. One left from before on a branch or a set stays, for when that is a skill again. */
   level: number
   note?: string
   /** The ids of courses in the LMS. One that was deleted there stays, as it can come back with an undo. */
@@ -34,8 +35,16 @@ export type Skill = {
 /** In order, for those with the same parent. Not there until the first skill, so that data without it stays the same. */
 export type SkillData = { skills?: Skill[] }
 
-/** The skills by id, and those in each by its id. '' has those at the top. */
-export type Skills = { byId: Map<string, Skill>; inside: Map<string, Skill[]> }
+/** What something is follows from its place, so it is not saved: a branch at the top, a set of skills in a branch, and skills from there on. */
+export type Kind = 'branch' | 'set' | 'skill'
+export const KINDS: Record<Kind, [one: string, more: string]> = { branch: ['branch', 'branches'], set: ['skill set', 'skill sets'], skill: ['skill', 'skills'] }
+/** What is so many steps from the top. */
+export const kindAt = (steps: number): Kind => (['branch', 'set'] as const)[steps] ?? 'skill'
+/** `count` is how many skills it has, with itself if it is one. `part` is how far it is, from 0 to 1: its own level, or the average of all the skills in it. */
+export type Standing = { kind: Kind; count: number; levels: number; part: number }
+
+/** The skills by id, those in each by its id, and how far each is. '' has those at the top. */
+export type Skills = { byId: Map<string, Skill>; inside: Map<string, Skill[]>; standing: Map<string, Standing> }
 export function treeOf(skills: Skill[]): Skills {
   const inside = new Map<string, Skill[]>()
   for (const s of skills) {
@@ -43,7 +52,31 @@ export function treeOf(skills: Skill[]): Skills {
     if (group) group.push(s)
     else inside.set(s.parent ?? '', [s])
   }
-  return { byId: new Map(skills.map((s) => [s.id, s])), inside }
+  // From the top down to know what each is, and back up to add the skills together.
+  const standing = new Map<string, Standing>()
+  const order = (inside.get('') ?? []).map((s) => ({ s, steps: 0 }))
+  for (const { s, steps } of order) {
+    const kind = kindAt(steps)
+    standing.set(s.id, { kind, count: +(kind === 'skill'), levels: kind === 'skill' ? s.level : 0, part: s.level / 5 })
+    for (const child of inside.get(s.id) ?? []) order.push({ s: child, steps: steps + 1 })
+  }
+  for (const { s } of order.reverse()) {
+    const own = standing.get(s.id)!
+    if (own.kind !== 'skill') own.part = own.count && own.levels / (own.count * 5)
+    const up = standing.get(s.parent ?? '')
+    if (!up) continue
+    up.count += own.count
+    up.levels += own.levels
+  }
+  return { byId: new Map(skills.map((s) => [s.id, s])), inside, standing }
+}
+/** How many skills something has and how far they are, such as "12 skills" and "43%". Nothing without any. */
+export const progressOf = ({ count, levels }: Standing) => (count ? [`${count} ${KINDS.skill[+(count > 1)]}`, `${percent(levels, count * 5)}%`] : [])
+/** What something is and how far, in words. */
+export function saidOf(tree: Skills, id: string): string {
+  const own = tree.standing.get(id)!
+  const { level } = tree.byId.get(id)!
+  return [KINDS[own.kind][0], ...(own.kind === 'skill' ? [level ? `level ${level} of 5` : 'not started'] : progressOf(own))].join(', ')
 }
 export const parentOf = (tree: Skills, id: string) => tree.byId.get(id)?.parent ?? ''
 /** From the top down to the skill itself. */

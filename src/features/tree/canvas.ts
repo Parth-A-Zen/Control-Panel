@@ -1,5 +1,5 @@
-import { SHAPE, hash, parentsFirst, spreadOf, travel, wayOf, within, type Branch, type Id } from './branches.ts'
-import type { Skills, TreeData } from './rules.ts'
+import { REMS, SHAPE, hash, parentsFirst, spreadOf, travel, wayOf, within, type Branch, type Id } from './branches.ts'
+import type { Kind, Skills, TreeData } from './rules.ts'
 
 /** A branch on screen, on its way from one shape to another. */
 type Live = {
@@ -18,7 +18,7 @@ type Live = {
   lit: number
   sap: number
   named: number
-  /** What it was before its name or level changed, and how far it has turned into what it is now. */
+  /** What it was before its name, its kind or how far it is changed, and how far it has turned into what it is now. */
   was: Branch
   turned: number
 }
@@ -41,16 +41,23 @@ const overshoot = (t: number) => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2
 const mix = (a: Colour, b: Colour, t: number): Colour => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 const css = (c: Colour) => `rgb(${c[0] | 0} ${c[1] | 0} ${c[2] | 0})`
 
-/** Node sizes to keep ready, in rems: asleep, awake, and the branch being looked at. A cell leaves room for the rim. */
-const SIZES = [1.875, 2.4375, 3.25, 4.225]
+/** Node sizes to keep ready, in rems: asleep, awake, and the one being looked at. A cell leaves room for the rim. */
+const SIZES = Object.fromEntries(Object.entries(REMS).map(([kind, [among, entered]]) => [kind, [among, among * 1.3, entered]])) as Record<Kind, number[]>
+const LARGEST = Math.max(...Object.values(SIZES).flat())
 const CELL = 1.5
+/** The pictures of each kind: empty, full, finished, and the dark rim that goes under them. */
+const [EMPTY, FULL, DONE, RIM] = [0, 1, 2, 3]
 const CHECK = new Path2D('M-0.25 0.02l0.17 0.17L0.26 -0.16')
-const DIAMOND = new Path2D()
+/** A branch is round, a set of skills square, and a skill a diamond. `half` is how far each reaches up and down from its middle. */
+const FORMS: Record<Kind, { path: Path2D; half: number }> = { branch: { path: new Path2D(), half: 0.54 }, set: { path: new Path2D(), half: 0.5 }, skill: { path: new Path2D(), half: 0.59 } }
 {
   const square = new Path2D()
   square.roundRect(-0.5, -0.5, 1, 1, 0.28)
-  DIAMOND.addPath(square, new DOMMatrix().rotate(45))
+  FORMS.branch.path.arc(0, 0, 0.54, 0, 7)
+  FORMS.set.path.addPath(square)
+  FORMS.skill.path.addPath(square, new DOMMatrix().rotate(45))
 }
+const KINDS = Object.keys(FORMS) as Kind[]
 
 function put<T>(groups: Map<string, T[]>, key: string, item: T) {
   const group = groups.get(key)
@@ -294,18 +301,35 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
         const size = l.now[SHAPE.size] * overshoot(clamp(l.grown * 1.25)) * (1 + 0.3 * l.lit)
         if (size < 0.05) continue
         const [x, y] = at(l.now, reached(l.now, l.grown)[1]) // rides on the tip as it grows
-        const row = Math.max(0, SIZES.findIndex((s) => s >= size - 0.01))
-        const cell = Math.ceil(SIZES[row] * 16 * dpr * CELL)
-        const box = (cell / k) * (size / SIZES[row])
-        const paste = (column: number) => ctx.drawImage(sheet.canvas, column * sheetCell, row * sheetCell, cell, cell, whole(x - box / 2, left), whole(y - box / 2, top), box, box)
-        ctx.globalAlpha = l.now[SHAPE.alpha]
-        paste(6)
-        ctx.globalAlpha *= solid(l)
-        if (l.turned < 1 && l.was.skill !== l.branch.skill) {
-          paste(l.was.skill)
-          ctx.globalAlpha *= l.turned
+        /** From one height of the picture to another, 0 to 1. The cut falls on a whole dot, or a line would show there. */
+        const paste = (kind: Kind, picture: number, from = 0, to = 1) => {
+          const found = SIZES[kind].findIndex((s) => s >= size - 0.01)
+          const row = found < 0 ? 2 : found
+          const cell = Math.ceil(SIZES[kind][row] * 16 * dpr * CELL)
+          const box = (cell / k) * (size / SIZES[kind][row])
+          const start = whole(y - box / 2, top)
+          const [a, b] = [from, to].map((n) => (n % 1 ? ((Math.round((start + n * box) * k + top) - top) / k - start) / box : n))
+          if (b > a) ctx.drawImage(sheet.canvas, (KINDS.indexOf(kind) * 4 + picture) * sheetCell, row * sheetCell + a * cell, cell, (b - a) * cell, whole(x - box / 2, left), start + a * box, box, (b - a) * box)
         }
-        paste(l.branch.skill)
+        const { was, branch, turned } = l
+        const filled = was.part + (branch.part - was.part) * turned
+        const done = +(was.part === 1) + (+(branch.part === 1) - +(was.part === 1)) * turned
+        const node = (kind: Kind, alpha: number) => {
+          ctx.globalAlpha = l.now[SHAPE.alpha] * alpha
+          paste(kind, RIM)
+          ctx.globalAlpha *= solid(l)
+          // Filled from the bottom up.
+          const line = filled <= 0 ? 1 : filled >= 1 ? 0 : 0.5 + (FORMS[kind].half * (1 - 2 * filled)) / CELL
+          if (done < 1) {
+            paste(kind, EMPTY, 0, line)
+            paste(kind, FULL, line)
+          }
+          ctx.globalAlpha *= done
+          if (done) paste(kind, DONE)
+        }
+        // The new kind comes in over the old one, which only then goes, or the wood would show through both.
+        if (was.kind !== branch.kind && turned < 1) node(was.kind, Math.min(1, 2 - 2 * turned))
+        node(branch.kind, was.kind === branch.kind ? 1 : Math.min(1, 2 * turned))
       }
     }
 
@@ -335,22 +359,22 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
     ctx.globalAlpha = 1
   }
 
-  /** One picture of each kind of node in each size: levels 0 to 5, then the dark rim that goes under them. */
+  /** The four pictures of each kind of node, in each of its sizes. */
   function drawSheet() {
     const { dpr } = view
-    sheetCell = Math.ceil(SIZES[SIZES.length - 1] * 16 * dpr * CELL) + 2
-    sheet.canvas.width = sheetCell * 7
-    sheet.canvas.height = sheetCell * SIZES.length
-    SIZES.forEach((rems, row) => {
+    sheetCell = Math.ceil(LARGEST * 16 * dpr * CELL) + 2
+    sheet.canvas.width = sheetCell * KINDS.length * 4
+    sheet.canvas.height = sheetCell * 3
+    KINDS.forEach((kind, k) => SIZES[kind].forEach((rems, row) => {
       const size = rems * 16 * dpr
       const middle = Math.ceil(size * CELL) / 2
-      for (let skill = 0; skill <= 6; skill++) {
-        const place = (by: number, down = 0) => sheet.setTransform(size * by, 0, 0, size * by, skill * sheetCell + middle, row * sheetCell + middle + size * down)
+      for (const picture of [EMPTY, FULL, DONE, RIM]) {
+        const place = (by: number, down = 0) => sheet.setTransform(size * by, 0, 0, size * by, (k * 4 + picture) * sheetCell + middle, row * sheetCell + middle + size * down)
         const fill = (name: (typeof TOKENS)[number]) => {
           sheet.fillStyle = css(colours[name])
-          sheet.fill(DIAMOND)
+          sheet.fill(FORMS[kind].path)
         }
-        if (skill === 6) {
+        if (picture === RIM) {
           place(1.22)
           fill('wall')
           continue
@@ -358,22 +382,14 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
         place(1, 0.1)
         fill('low')
         place(1)
-        fill(skill === 5 ? 'metal' : 'rest')
-        if (skill === 5) {
-          sheet.strokeStyle = css(colours['lit-ink'])
-          sheet.lineWidth = 0.07
-          sheet.lineCap = 'round'
-          sheet.stroke(CHECK)
-        } else if (skill) {
-          // Filled from the bottom up to its level.
-          sheet.save()
-          sheet.clip(DIAMOND)
-          sheet.fillStyle = css(colours.lamp)
-          sheet.fillRect(-1, 0.59 - (1.18 * skill) / 5, 2, 2)
-          sheet.restore()
-        }
+        fill(picture === EMPTY ? 'rest' : picture === FULL ? 'lamp' : 'metal')
+        if (picture !== DONE) continue
+        sheet.strokeStyle = css(colours['lit-ink'])
+        sheet.lineWidth = 0.07
+        sheet.lineCap = 'round'
+        sheet.stroke(CHECK)
       }
-    })
+    }))
   }
 
   /** Adds one strand of a branch to the path, up to a share of its length. */
@@ -458,7 +474,7 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
       const firstNew = Math.min(...branches.filter((b) => !was.has(b.id)).map((b) => b.depth))
       const staying = branches.map((branch): Live => {
         const old = was.get(branch.id)
-        const changed = old && (old.branch.name !== branch.name || old.branch.skill !== branch.skill)
+        const changed = old && (old.branch.name !== branch.name || old.branch.kind !== branch.kind || old.branch.part !== branch.part)
         const motion = old
           ? { grown: old.grown, growFrom: old.grown, growTo: 1, growStart: now, growTime: 400 }
           : way === 'in'

@@ -1,4 +1,4 @@
-import { originAt, parentOf, pathTo, type Skill, type Skills, type TreeData } from './rules.ts'
+import { originAt, parentOf, pathTo, type Kind, type Skill, type Skills, type TreeData } from './rules.ts'
 
 /** The id of a skill. '' is the main root, which has those at the top. */
 export type Id = string
@@ -9,8 +9,9 @@ export type Branch = Point & {
   parent: Id
   /** Shortened when it is long. The card has all of it. */
   name: string
-  /** Skill level, 0 to 5. */
-  skill: number
+  kind: Kind
+  /** How far it is, from 0 to 1. */
+  part: number
   /** Steps from the branch being looked at. */
   depth: number
   labelled: boolean
@@ -30,6 +31,8 @@ export const hash = (text: string) => [...text].reduce((n, c) => (Math.imul(n, 3
 
 /** How many levels show, wherever you are. They keep their size and fade with depth. */
 export const LEVELS = 3
+/** How large each kind is, in rems: among the others, and when it is the one being looked at. */
+export const REMS: Record<Kind, [among: number, entered: number]> = { branch: [2.875, 3.875], set: [2.25, 3.5], skill: [1.875, 3.25] }
 /** The most letters of a name on the tree. */
 const LETTERS = 32
 const FADE = [1, 0.85, 0.5, 0.24]
@@ -78,7 +81,7 @@ export function layout(tree: Skills, focus: Id, origin: TreeData['origin']): Bra
     const share = (to - from) / shares.reduce((n, s) => n + s, 0)
     // Neighbours sit nearer and further in turn, which leaves room for their names. Many side by side take more than two turns, further out when nothing follows there.
     const free = depth + 1 < LEVELS && !group.some((s) => inside(s.id).length)
-    const turns = Math.min(Math.max(2, Math.ceil((free ? 110 : 52) / ((share / 2) * length * far[depth + 1]))), free ? Math.floor((1.02 - far[depth + 1]) / 0.07) + 1 : 3)
+    const turns = Math.min(Math.max(2, Math.ceil((free ? 110 : 28 * REMS[tree.standing.get(group[0]?.id)?.kind ?? 'skill'][0]) / ((share / 2) * length * far[depth + 1]))), free ? Math.floor((1.02 - far[depth + 1]) / 0.07) + 1 : 3)
     const outside = depth + 1 === LEVELS ? turns - 2 : 0
     let start = from
     group.forEach((s, i) => {
@@ -90,7 +93,7 @@ export function layout(tree: Skills, focus: Id, origin: TreeData['origin']): Bra
     })
   }
   visit(tree.byId.get(focus), 0, -1, 1, 0, 0, [])
-  const rems = sizes(all)
+  const rems = sizes(all, tree)
 
   const taken: { left: number; right: number; top: number; bottom: number }[] = []
   const claim = (x: number, y: number, w: number, h: number, force = false) => {
@@ -105,6 +108,7 @@ export function layout(tree: Skills, focus: Id, origin: TreeData['origin']): Bra
   /** Many boughs stand closer together, or the trunk would be as wide as the screen. */
   const dense = Math.min(1, 4 / (boughs.length - 1 || 1))
   const branches = all.map(({ skill, depth, spot, up }, n): Branch => {
+    const { kind, part } = tree.standing.get(skill.id)!
     let curves: Point[][]
     let spread = [0, 0, 0]
     if (up.length) {
@@ -124,9 +128,9 @@ export function layout(tree: Skills, focus: Id, origin: TreeData['origin']): Bra
     return {
       id: skill.id, parent: skill.parent ?? '', depth, ...mirror(spot),
       name: skill.name.length > LETTERS ? `${skill.name.slice(0, LETTERS - 1).trimEnd()}…` : skill.name,
-      skill: skill.level,
+      kind, part,
       labelled: false,
-      shape: [...points.flatMap((p) => [p.x, p.y]), ...spread, rems[n], FADE[depth], depth === 1 || depth === 2 ? rems[n] / 1.875 : 0, 1],
+      shape: [...points.flatMap((p) => [p.x, p.y]), ...spread, rems[n], FADE[depth], depth === 1 || depth === 2 ? rems[n] / REMS[kind][0] : 0, 1],
       along: [0.25, 0.4, 0.55, 0.7, 0.85, 1].map((t) => pointOn(curves[1], t)),
     }
   })
@@ -144,18 +148,32 @@ export function layout(tree: Skills, focus: Id, origin: TreeData['origin']): Bra
 /** The middle of a name, so that none of it is off the side. */
 export const within = (x: number, width: number) => Math.min(Math.max(x, width / 2), 1600 - width / 2)
 
-/** How large each is, in rems. Those side by side in the same branch are alike, and small enough to stay apart from the nearest. */
-function sizes(all: { skill: Skill; depth: number; spot: Point }[]): number[] {
-  const across = [...all].sort((a, b) => a.spot.x - b.spot.x)
-  const room = new Map<string | undefined, number>()
+/**
+ * How large each is, in rems: small enough to stay apart from the nearest. Skills side by side in the same place are alike, and so are all sets and all branches.
+ * However crowded it is, a branch stays larger than its sets, and a set larger than its skills.
+ */
+function sizes(all: { skill: Skill; depth: number; spot: Point }[], tree: Skills): number[] {
+  const kindOf = (skill: Skill) => tree.standing.get(skill.id)!.kind
+  const groupOf = (skill: Skill) => (kindOf(skill) === 'skill' ? skill.parent! : kindOf(skill) === 'set' ? 'all sets' : 'all branches') // no id has a space in it
+  const across = all.filter((a) => a.depth).sort((a, b) => a.spot.x - b.spot.x)
+  const room = new Map<string, number>()
   across.forEach((a, i) => {
-    for (let j = i + 1; j < across.length && across[j].spot.x - a.spot.x < 45; j++) {
+    for (let j = i + 1; j < across.length && across[j].spot.x - a.spot.x < 24 * REMS.branch[0]; j++) {
       const b = across[j]
-      const away = Math.hypot(b.spot.x - a.spot.x, b.spot.y - a.spot.y)
-      for (const { skill } of [a, b]) room.set(skill.parent, Math.min(room.get(skill.parent) ?? Infinity, away))
+      const share = Math.hypot(b.spot.x - a.spot.x, b.spot.y - a.spot.y) / (12 * (REMS[kindOf(a.skill)][0] + REMS[kindOf(b.skill)][0]))
+      for (const { skill } of [a, b]) room.set(groupOf(skill), Math.min(room.get(groupOf(skill)) ?? 1, share))
     }
   })
-  return all.map(({ skill, depth }) => (depth ? Math.min(1.875, Math.max(0.5, (room.get(skill.parent) ?? 45) / 24)) : 3.25))
+  /** How large the branches and sets came out. */
+  const above = new Map<string, number>()
+  return all.map(({ skill, depth }) => {
+    const kind = kindOf(skill)
+    if (!depth) return REMS[kind][1]
+    const least = { branch: 1.375, set: 1, skill: 0.5 }[kind]
+    const size = Math.min(Math.max(REMS[kind][0] * (room.get(groupOf(skill)) ?? 1), least), (above.get(skill.parent ?? '') ?? Infinity) * 0.84)
+    if (kind !== 'skill') above.set(skill.id, size)
+    return size
+  })
 }
 
 function pointOn([a, p, q, b]: Point[], t: number): Point {
