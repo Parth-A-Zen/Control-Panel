@@ -1,5 +1,4 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
-import { Invite } from '../../storage/StorageParts.tsx'
 import { follow } from '../../ui/followPointer.ts'
 import { CLOSE, Icon, PLUS } from '../../ui/icons.tsx'
 import { Moves, calm } from '../../ui/moves.ts'
@@ -255,7 +254,6 @@ export function Home({ app, widgets }: { app: App; widgets: readonly Widget[] })
     <main className="home" data-editing={editing}>
       <Moves when={JSON.stringify([editing, adding, columns, trial?.id, [...placed.values()]])} />
       <h1 className="sr-only">Home</h1>
-      <Invite />
       <div ref={grid} className="widgets" data-first={first} data-holding={!!held}>
         {order.map(widget)}
         {held && <i className="dock-here" data-glide style={place(held)} />}
