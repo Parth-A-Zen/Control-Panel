@@ -269,13 +269,6 @@ input[type='checkbox']:checked { background: var(--lamp); border-color: var(--la
 .tree button { position: absolute; width: 2.5rem; height: 2.5rem; min-height: 0; margin: -1.25rem; padding: 0; border-radius: 0.75rem; background: none; box-shadow: none; }
 .tree button[data-depth='0'] { width: 4rem; height: 4rem; margin: -2rem; }
 .tree button:active { transform: none; }
-.skill-card { position: fixed; z-index: 2; inset: auto 0 1.5rem; margin: 0 auto; width: min(17rem, 100vw - 2rem); padding: 0.75rem 1.25rem 1rem; display: grid; gap: 0.25rem; border-radius: var(--round); background: var(--plate); box-shadow: var(--sheets); }
-.skill-card nav { display: flex; margin-left: -0.625rem; }
-.skill-card nav button { min-width: 0; min-height: 2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pips { display: flex; gap: 0.75rem; padding: 0.25rem; }
-.pips i { width: 1.125rem; height: 1.125rem; rotate: 45deg; border-radius: 28%; background: var(--low); }
-.pips i { transition: background-color 0.2s, box-shadow 0.2s; }
-.pips [data-on='true'] { background: var(--lamp); box-shadow: 0.125rem 0.125rem 0 var(--lamp-low); }
 
 .side { display: none; }
 .dock {
@@ -316,10 +309,6 @@ input[type='checkbox']:checked { background: var(--lamp); border-color: var(--la
   .dock nav > * { flex: 1; display: flex; align-items: center; gap: 0.75rem; padding: 0 1rem; border-radius: 1.375rem; font-weight: 500; text-decoration: none; }
   .dock nav span { all: unset; }
   .skills canvas { left: 3.75rem; width: calc(100% - 3.75rem); }
-  .skill-card { left: 3.75rem; }
-  .skill-card[data-down='top'] { top: var(--top); bottom: auto; }
-  .skill-card[data-across='right'] { left: auto; right: 1rem; }
-  .skill-card[data-across='left'] { left: 4.75rem; right: auto; }
   .toast { left: 5rem; }
   /* A thin rail on the edge. It widens over the page, so nothing underneath moves. */
   .side { position: fixed; z-index: 3; inset: 1rem auto 1rem 0; width: 3.75rem; overflow: hidden auto; scrollbar-width: none; display: flex; flex-direction: column; padding: 0.5rem; border-radius: 0 1.5rem 1.5rem 0; background: var(--band); color: var(--band-ink); white-space: nowrap; transition: width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }

@@ -1,5 +1,5 @@
-import { SHAPE, hash, isWithin, parentOf, spreadOf, stepsTo, travel, type Branch, type Id } from './branches.ts'
-import type { TreeData } from './rules.ts'
+import { SHAPE, hash, parentsFirst, spreadOf, travel, wayOf, within, type Branch, type Id } from './branches.ts'
+import type { Skills, TreeData } from './rules.ts'
 
 /** A branch on screen, on its way from one shape to another. */
 type Live = {
@@ -18,6 +18,9 @@ type Live = {
   lit: number
   sap: number
   named: number
+  /** What it was before its name or level changed, and how far it has turned into what it is now. */
+  was: Branch
+  turned: number
 }
 type Colour = [number, number, number]
 
@@ -77,7 +80,7 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
   let ctx = screen
   let live: Live[] = []
   let byId = new Map<Id, Live>()
-  let parentsFirst: Live[] = []
+  let ordered: Live[] = []
   let look: TreeData = { leaves: 'few', growth: 'quick', origin: 'bottom-left' }
   let near: Id | null = null
   let focus: Id = ''
@@ -134,22 +137,30 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
       return next
     }
 
-    for (const l of parentsFirst) {
+    // The way from the root to the branch that is pointed at.
+    const onWay = new Set<Id>()
+    for (let id = near; id !== null && byId.has(id) && !onWay.has(id); id = id === focus ? null : byId.get(id)!.branch.parent) onWay.add(id)
+    const lit = new Set<Id>()
+    for (const l of ordered) {
       for (let i = 0; i < l.now.length; i++) l.now[i] = l.from[i] + (l.to[i] - l.from[i]) * eased
       const g = calm.matches ? 1 : clamp((time - l.growStart) / l.growTime)
       l.grown = l.growFrom + (l.growTo - l.growFrom) * (1 - (1 - g) ** 3)
       if (g < 1) busy = true
       // Nothing hangs in the air: a branch shows only once its parent reaches all the way to it.
-      const holder = l.branch.id ? byId.get(parentOf(l.branch.id)) : undefined
+      const holder = byId.get(l.branch.parent)
       if (holder) l.grown *= clamp((holder.grown - 0.97) / 0.03)
-      const { id, depth, labelled } = l.branch
-      const awake = near !== null && near !== focus && !l.leaving && isWithin(id, near)
+      const { id, parent, depth, labelled } = l.branch
+      const awake = near !== null && near !== focus && !l.leaving && (id === near || lit.has(parent))
+      if (awake) lit.add(id)
+      if (l.turned < 1) {
+        l.turned = calm.matches ? 1 : Math.min(1, l.turned + pass / 250)
+        busy = true
+      }
       l.lit = towards(l.lit, awake ? 1 : 0)
       l.named = towards(l.named, l.leaving || l.grown < 0.9 ? 0 : id === near || (awake && labelled) ? 1 : labelled ? NAMED[depth] : 0)
       // Light runs from the root to the branch, one stretch after another.
-      const onWay = near !== null && !l.leaving && isWithin(near, id)
-      const before = byId.get(parentOf(id))
-      if (!onWay) l.sap = towards(l.sap, 0)
+      const before = byId.get(parent)
+      if (l.leaving || !onWay.has(id)) l.sap = towards(l.sap, 0)
       else if (l.sap < 1) {
         if (calm.matches) l.sap = 1
         else if (!before || before.sap >= 1) l.sap = Math.min(1, l.sap + pass / 170)
@@ -157,7 +168,7 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
       }
     }
     if (t === 1 && live.some((l) => l.leaving && (l.grown === 0 || l.now[SHAPE.alpha] === 0))) show(live.filter((l) => !l.leaving))
-    if (t === 1 && live.every((l) => l.grown === 1 && !l.leaving)) drawAwake()
+    if (t === 1 && live.every((l) => l.grown === 1 && l.turned === 1 && !l.leaving)) drawAwake()
     else {
       rested = false
       clear()
@@ -169,7 +180,7 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
   const show = (next: Live[]) => {
     live = next
     byId = new Map(live.map((l) => [l.branch.id, l]))
-    parentsFirst = [...live].sort((a, b) => stepsTo(a.branch.id) - stepsTo(b.branch.id))
+    ordered = parentsFirst(byId.keys(), (id) => byId.get(id)?.branch.parent ?? '').map((id) => byId.get(id)!)
   }
 
   const clear = () => {
@@ -290,6 +301,10 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
         ctx.globalAlpha = l.now[SHAPE.alpha]
         paste(6)
         ctx.globalAlpha *= solid(l)
+        if (l.turned < 1 && l.was.skill !== l.branch.skill) {
+          paste(l.was.skill)
+          ctx.globalAlpha *= l.turned
+        }
         paste(l.branch.skill)
       }
     }
@@ -300,16 +315,19 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
     for (const layer of layers) {
       for (const l of layer) {
         if (l.named < 0.02) continue
-        const { name } = l.branch
+        // The old name fades out before the new one fades in.
+        const changing = l.was.name !== l.branch.name
+        const { name } = changing && l.turned < 0.5 ? l.was : l.branch
+        const named = l.named * (changing ? Math.abs(1 - 2 * l.turned) : 1)
         let width = widths.get(name)
         if (width === undefined) widths.set(name, (width = ctx.measureText(name).width / rem))
-        const [x, y] = [l.now[12], l.now[13] + (l.now[SHAPE.size] * (0.75 + 0.12 * l.lit) + 0.75) * rem]
-        ctx.globalAlpha = l.now[SHAPE.alpha] * Math.min(1, l.named * 1.6)
+        const [x, y] = [within(l.now[12], (width + 1) * rem), l.now[13] + (l.now[SHAPE.size] * (0.75 + 0.12 * l.lit) + 0.75) * rem]
+        ctx.globalAlpha = l.now[SHAPE.alpha] * Math.min(1, named * 1.6)
         ctx.fillStyle = css(colours.wall)
         ctx.beginPath()
         ctx.roundRect(x - (width / 2 + 0.5) * rem, y - 0.625 * rem, (width + 1) * rem, 1.25 * rem, 0.625 * rem)
         ctx.fill()
-        ctx.globalAlpha = l.now[SHAPE.alpha] * l.named
+        ctx.globalAlpha = l.now[SHAPE.alpha] * named
         ctx.fillStyle = css(mix(colours.muted, colours.ink, l.lit))
         ctx.fillText(name, x, y)
       }
@@ -407,7 +425,7 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
     return { grown: instant ? 1 : 0, growFrom: instant ? 1 : 0, growTo: 1, growStart: performance.now() + delay * pace, growTime: time * pace }
   }
   const settled = { grown: 1, growFrom: 1, growTo: 1, growStart: 0, growTime: 1 }
-  const asleep = { leaving: false, lit: 0, sap: 0, named: 0 }
+  const asleep = { leaving: false, lit: 0, sap: 0, named: 0, turned: 1 }
 
   const observer = new ResizeObserver(refresh)
   observer.observe(canvas)
@@ -423,34 +441,47 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
   return {
     scrolled,
     /** Grows the whole tree from nothing. */
-    open(branches: Branch[], next: typeof look) {
+    open(branches: Branch[], at: Id, next: typeof look) {
       look = next
-      focus = ''
+      focus = at
       near = null
       moveStart = -Infinity
-      show(branches.map((branch) => ({ branch, from: branch.shape, to: branch.shape, now: [...branch.shape], ...asleep, ...grows((branch.depth - 1) * 560, 700) })))
+      show(branches.map((branch) => ({ branch, was: branch, from: branch.shape, to: branch.shape, now: [...branch.shape], ...asleep, ...grows((branch.depth - 1) * 560, 700) })))
       refresh()
     },
-    /** Moves to another branch, keeping everything attached to its parent all the way. */
-    zoom(branches: Branch[], nextFocus: Id) {
-      const inwards = isWithin(nextFocus, focus)
+    /** Moves to another branch, or to other skills in the same one, keeping everything attached to its parent all the way. */
+    turn(branches: Branch[], nextFocus: Id, tree: Skills) {
+      const way = wayOf(tree, focus, nextFocus)
       const was = byId
-      const { from, to } = travel(new Map(live.map((l) => [l.branch.id, l.now])), branches, focus, nextFocus)
+      const { from, to } = travel(new Map(live.map((l) => [l.branch.id, l.now])), branches, focus, nextFocus, tree, (id) => was.get(id)?.branch.parent ?? '')
       const now = performance.now()
       const firstNew = Math.min(...branches.filter((b) => !was.has(b.id)).map((b) => b.depth))
       const staying = branches.map((branch): Live => {
         const old = was.get(branch.id)
-        const motion = old ? { grown: old.grown, growFrom: old.grown, growTo: 1, growStart: now, growTime: 400 } : inwards ? grows(180 + (branch.depth - firstNew) * 260, 320) : settled
+        const changed = old && (old.branch.name !== branch.name || old.branch.skill !== branch.skill)
+        const motion = old
+          ? { grown: old.grown, growFrom: old.grown, growTo: 1, growStart: now, growTime: 400 }
+          : way === 'in'
+            ? grows(180 + (branch.depth - firstNew) * 260, 320)
+            : way === 'same'
+              ? { grown: 0, growFrom: 0, growTo: 1, growStart: now + 180 + (branch.depth - firstNew) * 260, growTime: 420 }
+              : settled
         const start = from.get(branch.id)!
-        return { ...asleep, ...(old && { lit: old.lit, sap: old.sap, named: old.named }), branch, from: start, to: branch.shape, now: [...start], ...motion }
+        return {
+          ...asleep, was: branch, ...(old && { lit: old.lit, sap: old.sap, named: old.named, was: old.was, turned: old.turned }),
+          ...(changed && { was: old.turned < 0.5 ? old.was : old.branch, turned: 0 }), branch, from: start, to: branch.shape, now: [...start], ...motion,
+        }
       })
       const kept = new Set(branches.map((b) => b.id))
-      const leaving = live
-        .filter((l) => !kept.has(l.branch.id))
-        .map((l): Live => ({ ...l, from: [...l.now], to: to.get(l.branch.id)!, leaving: true, growFrom: l.grown, growTo: inwards ? l.grown : 0, growStart: now + (inwards ? 0 : (3 - l.branch.depth) * 150), growTime: 380 }))
+      const gone = live.filter((l) => !kept.has(l.branch.id))
+      const last = Math.max(...gone.map((l) => l.branch.depth))
+      const leaving = gone.map((l): Live => {
+        if (way === 'same' && l.leaving && l.growTo) return { ...l, from: [...l.now] } // still swinging out of view
+        return { ...l, from: [...l.now], to: to.get(l.branch.id)!, leaving: true, growFrom: l.grown, growTo: way === 'in' ? l.grown : 0, growStart: now + (way === 'in' ? 0 : (last - l.branch.depth) * 150), growTime: 380 }
+      })
 
+      if (way !== 'same' || !kept.has(near ?? '')) near = null
       focus = nextFocus
-      near = null
       moveStart = now
       rested = false
       show([...leaving, ...staying])

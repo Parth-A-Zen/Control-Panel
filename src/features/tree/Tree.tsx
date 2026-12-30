@@ -1,28 +1,61 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
-import { Moves } from '../../ui/moves.ts'
-import { layout, nameOf, parentOf, type Id } from './branches.ts'
+import type { State } from '../../core/state.ts'
+import { Moves, calm } from '../../ui/moves.ts'
+import type { Course } from '../lms/rules.ts'
+import { SkillCard, type EditSkills, type Open } from './SkillCard.tsx'
+import { layout, type Branch, type Id } from './branches.ts'
 import { painter } from './canvas.ts'
-import { originAt, type TreeData } from './rules.ts'
+import { originAt, parentOf, pathTo, treeOf, type Skill, type TreeData } from './rules.ts'
+import './tree.css'
+
+type Edit = (state: State) => State
+type Props = TreeData & {
+  skills?: Skill[]
+  courses?: Course[]
+  /** Makes a change and offers to undo it. */
+  change: (what: string, change: Edit) => void
+  update: (change: Edit) => void
+}
+const NONE: never[] = []
 
 /** A tree to travel through: any branch can be entered, and then has the whole screen. The canvas shows it; the unseen buttons make it work with a keyboard and a screen reader. */
-export function Tree({ leaves, growth, origin }: TreeData) {
-  const [focus, setFocus] = useState<Id>('')
+export function Tree({ leaves, growth, origin, skills = NONE, courses = NONE, change, update }: Props) {
+  const [wanted, setFocus] = useState<Id>('')
   const [times, setTimes] = useState(0)
+  /** What is open on the card, for the skill it was opened on. */
+  const [opened, setOpened] = useState<{ id: Id; what: Open }>({ id: '', what: null })
   const main = useRef<HTMLElement>(null)
   const tree = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const paint = useRef<ReturnType<typeof painter>>(null)
-  const shown = useRef<Id | null>(null)
+  const shown = useRef<{ branches: Branch[]; look: string } | null>(null)
   const lastWheel = useRef(0)
   const from = originAt(origin)
-  const branches = useMemo(() => layout(focus, origin), [focus, origin])
+  const all = useMemo(() => treeOf(skills), [skills])
+
+  // When the skill being looked at is gone, the nearest one that remains takes over.
+  const path = useRef<Id[]>([])
+  const focus = !wanted || all.byId.has(wanted) ? wanted : path.current.findLast((id) => all.byId.has(id)) ?? ''
+  if (focus !== wanted) setFocus(focus)
+  useLayoutEffect(() => {
+    path.current = pathTo(all, focus)
+  }, [all, focus])
+  const here = all.byId.get(focus)
+  const open = opened.id === focus ? opened.what : null
+  const setOpen = (what: Open) => setOpened({ id: focus, what })
+
+  // Only what is drawn counts, so that writing a note does not redraw the tree.
+  const drawn = useMemo(() => JSON.stringify(skills.map((s) => [s.id, s.parent, s.name, s.level])), [skills])
+  const branches = useMemo(() => layout(all, focus, origin), [drawn, focus, origin])
 
   // When the tree is wider than the screen, start where it is rooted.
   useLayoutEffect(() => {
     if (matchMedia('(min-width: 75rem)').matches) return // it always fits here, and measuring would hold up the zoom
     const el = main.current!
-    el.scrollLeft = (el.scrollWidth - el.clientWidth) * from.x
-  }, [from.x, focus])
+    // The card covers the foot of the tree here, so what is entered is lifted above it.
+    const top = focus && from.y === 1 ? el.scrollHeight : 0
+    el.scrollTo({ left: (el.scrollWidth - el.clientWidth) * from.x, top, behavior: shown.current && !calm() ? 'smooth' : 'instant' })
+  }, [from.x, from.y, focus])
 
   useLayoutEffect(() => {
     paint.current = painter(canvas.current!, tree.current!)
@@ -30,10 +63,11 @@ export function Tree({ leaves, growth, origin }: TreeData) {
     return () => paint.current?.stop()
   }, [])
   useLayoutEffect(() => {
-    if (shown.current === null) paint.current!.open(branches, { leaves, growth, origin })
-    else if (shown.current !== focus) paint.current!.zoom(branches, focus)
-    shown.current = focus
-  }, [branches, focus, times, leaves, growth, origin])
+    const look = [leaves, growth, origin].join()
+    if (shown.current?.look !== look) paint.current!.open(branches, focus, { leaves, growth, origin })
+    else if (shown.current.branches !== branches) paint.current!.turn(branches, focus, all)
+    shown.current = { branches, look }
+  }, [branches, times, leaves, growth, origin])
 
   useEffect(() => {
     // Choosing the tree again while it is showing grows it afresh.
@@ -42,16 +76,25 @@ export function Tree({ leaves, growth, origin }: TreeData) {
       setFocus('')
       setTimes((n) => n + 1)
     }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setFocus(parentOf)
-    }
     addEventListener('popstate', regrow)
-    addEventListener('keydown', onKey)
-    return () => {
-      removeEventListener('popstate', regrow)
-      removeEventListener('keydown', onKey)
-    }
+    return () => removeEventListener('popstate', regrow)
   }, [])
+  const above = parentOf(all, focus)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (open) setOpened({ id: focus, what: null })
+      else setFocus(above)
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [open, focus, above])
+
+  const edit: EditSkills = (what, how) => {
+    const on: Edit = (s) => ({ ...s, skills: how(s.skills ?? []) })
+    if (what) change(what, on)
+    else update(on)
+  }
 
   const pointed = useRef<Id | null>(null)
   const point = (id: Id | null) => {
@@ -61,8 +104,8 @@ export function Tree({ leaves, growth, origin }: TreeData) {
     main.current!.style.cursor = id === null ? '' : 'pointer'
   }
   /** Goes into a branch. Choosing the one you are already in steps back out of it. */
-  const go = (id: Id) => setFocus((now) => (id === now ? parentOf(id) : id))
-  const out = () => setFocus(parentOf)
+  const go = (id: Id) => setFocus(id === focus ? above : id)
+  const out = () => setFocus(above)
 
   /** The branch under the mouse. Close is enough. */
   const under = (e: MouseEvent): Id | null => {
@@ -78,9 +121,6 @@ export function Tree({ leaves, growth, origin }: TreeData) {
     return best
   }
 
-  const trail = focus ? ['', ...focus.split('.').map((_, i, all) => all.slice(0, i + 1).join('.'))] : []
-  const here = branches.find((b) => b.id === focus)
-
   return (
     <main
       ref={main}
@@ -89,9 +129,11 @@ export function Tree({ leaves, growth, origin }: TreeData) {
       onPointerLeave={() => point(null)}
       onScroll={() => paint.current!.scrolled()}
       onWheel={(e) => {
+        const el = e.currentTarget
         const quiet = e.timeStamp - lastWheel.current > 200 // one step for each flick, however long it coasts
         lastWheel.current = e.timeStamp
-        if (!quiet || Math.abs(e.deltaY) < 4 || tree.current!.clientHeight > e.currentTarget.clientHeight) return
+        if (!quiet || Math.abs(e.deltaY) < 4 || tree.current!.clientHeight > el.clientHeight) return
+        if (e.deltaY > 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 1) return // there is more to see first
         const target = under(e)
         if (e.deltaY > 0) out()
         else if (target !== null && target !== focus) go(target)
@@ -99,10 +141,19 @@ export function Tree({ leaves, growth, origin }: TreeData) {
     >
       <Moves />
       <h1 className="sr-only">Tree</h1>
+      <p className="sr-only" role="status">{here && `${here.name}, level ${here.level} of 5`}</p>
+      <SkillCard
+        {...{ tree: all, skills, courses, here, open, setOpen, go, edit }}
+        // Kept to the part of the screen the branches leave free.
+        across={from.x === 0.5 ? (from.y ? 'left' : 'right') : (from.x === 1) === (from.y !== 0.5) ? 'left' : 'right'}
+        down={from.y === 1 ? 'top' : 'bottom'}
+      />
+      {!skills.length && <label className="start" data-glide htmlFor="new-skill">Add your first skill</label>}
       <canvas ref={canvas} aria-hidden="true" />
       <div
         ref={tree}
         className="tree"
+        data-whole
         style={{ margin: `${from.y ? 'auto' : 0} ${from.x === 1 ? 0 : 'auto'} ${from.y === 1 ? 0 : 'auto'} ${from.x ? 'auto' : 0}` }}
         onClick={(e) => {
           const target = under(e)
@@ -113,6 +164,7 @@ export function Tree({ leaves, growth, origin }: TreeData) {
         {branches.map((b) => (
           <button
             key={b.id}
+            id={`skill-${b.id}`}
             data-depth={b.depth}
             style={{ left: `${b.x / 16}%`, top: `${b.y / 9}%` }}
             // The faintest ones are reached by going into a branch first, or there would be too many stops.
@@ -121,27 +173,10 @@ export function Tree({ leaves, growth, origin }: TreeData) {
             onFocus={(e) => e.currentTarget.matches(':focus-visible') && point(b.id)}
             onClick={(e) => {
               e.stopPropagation()
-              go(b.id)
+              go((e.detail && under(e)) || b.id) // with a mouse the nearest one, as these lie over one another where there are many
             }}
           />
         ))}
-      </div>
-      <div role="status">
-        {here && (
-          <section
-            className="skill-card"
-            // Kept to the part of the screen the branches leave free.
-            data-across={from.x === 0.5 ? (from.y ? 'left' : 'right') : (from.x === 1) === (from.y !== 0.5) ? 'left' : 'right'}
-            data-down={from.y === 1 ? 'top' : 'bottom'}
-          >
-            <nav aria-label="Way back">
-              {/* Deep down, only the start and the nearest steps fit. */}
-              {trail.slice(0, -1).filter((_, i, all) => i === 0 || i > all.length - 3).map((id) => <button key={id} data-glide className="quiet" onClick={() => go(id)}>{nameOf(id)}</button>)}
-            </nav>
-            <h2><span key={here.id} data-glide>{here.name}</span></h2>
-            <p className="pips" role="img" aria-label={`Level ${here.skill} of 5`}>{[1, 2, 3, 4, 5].map((n) => <i key={n} data-on={n <= here.skill} />)}</p>
-          </section>
-        )}
       </div>
     </main>
   )

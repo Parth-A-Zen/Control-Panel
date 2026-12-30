@@ -1,10 +1,13 @@
-import { originAt, type TreeData } from './rules.ts'
+import { originAt, parentOf, pathTo, type Skill, type Skills, type TreeData } from './rules.ts'
 
-/** A branch is named by the turns taken to reach it: '' is the main root, '2.0' the first branch of its third branch. */
+/** The id of a skill. '' is the main root, which has those at the top. */
 export type Id = string
 type Point = { x: number; y: number }
 export type Branch = Point & {
   id: Id
+  /** What it grows from, or ''. */
+  parent: Id
+  /** Shortened when it is long. The card has all of it. */
   name: string
   /** Skill level, 0 to 5. */
   skill: number
@@ -23,38 +26,12 @@ export type Branch = Point & {
  */
 export const SHAPE = { spread: 14, size: 17, fade: 18, leaf: 19, alpha: 20 } as const
 
-export const parentOf = (id: Id) => id.split('.').slice(0, -1).join('.')
-export const isWithin = (id: Id, branch: Id) => !branch || id === branch || id.startsWith(`${branch}.`)
-
-/** Sample branches, to design with. Past these, made-up ones carry on without end. */
-const SAMPLE = [
-  ['Health', 'Strength', 'Sleep', 'Running'],
-  ['Learning', 'Reading', 'Memory', 'Writing'],
-  ['Code', 'HTML and CSS', 'JavaScript', 'Databases'],
-  ['People', 'Speaking', 'Teaching'],
-  ['Money', 'Saving', 'Investing', 'Budgeting'],
-]
-const FILLER = ['Basics', 'Practice', 'Tools', 'Theory', 'Projects', 'Habits', 'Review', 'Drills', 'Notes', 'People to ask', 'Goals', 'Ideas']
 export const hash = (text: string) => [...text].reduce((n, c) => (Math.imul(n, 31) + c.charCodeAt(0)) >>> 0, 7)
-
-export function childrenOf(id: Id): Id[] {
-  const turns = id ? id.split('.').map(Number) : []
-  const count = turns.length === 0 ? SAMPLE.length : turns.length === 1 ? SAMPLE[turns[0]].length - 1 : 2 + (hash(id) % 5 === 0 ? 1 : 0)
-  return Array.from({ length: count }, (_, i) => (id ? `${id}.${i}` : `${i}`))
-}
-
-export function nameOf(id: Id): string {
-  if (!id) return 'Tree'
-  const turns = id.split('.').map(Number)
-  if (turns.length < 3) return SAMPLE[turns[0]][turns.length === 1 ? 0 : turns[1] + 1]
-  // Starting from the parent keeps neighbours from sharing a name.
-  return FILLER[(hash(parentOf(id)) + turns[turns.length - 1]) % FILLER.length]
-}
-
-const skillOf = (id: Id) => (hash(`${id}!`) >>> 3) % 6
 
 /** How many levels show, wherever you are. They keep their size and fade with depth. */
 export const LEVELS = 3
+/** The most letters of a name on the tree. */
+const LETTERS = 32
 const FADE = [1, 0.85, 0.5, 0.24]
 /** Distance from the start for each depth. The first entry is the branch being looked at. */
 const FAR_FROM_ROOT = [0, 0.4, 0.71, 0.95]
@@ -80,33 +57,40 @@ export const spreadOf = (origin: TreeData['origin']): Point => {
 }
 
 /** Lays out everything visible from one branch. That branch always starts at the edge and has the whole screen. */
-export function layout(focus: Id, origin: TreeData['origin']): Branch[] {
+export function layout(tree: Skills, focus: Id, origin: TreeData['origin']): Branch[] {
+  const inside = (id: Id): Skill[] => tree.inside.get(id) ?? []
   const { x: ox, y: oy } = originAt(origin)
   const shape = shapeFor(origin)
   const far = focus ? FAR_FROM_BRANCH : FAR_FROM_ROOT
   const mirror = (p: Point): Point => ({ x: ox === 1 ? 1600 - p.x : p.x, y: oy === 0 ? 900 - p.y : p.y })
   const shifted = (p: readonly number[], by: number): Point => ({ x: p[0] + shape.spread[0] * by, y: p[1] + shape.spread[1] * by })
 
-  // Share the width out by how many tips each branch ends in.
-  const tips = (id: Id, depth: number): number => (depth === LEVELS ? 1 : childrenOf(id).reduce((n, c) => n + tips(c, depth + 1), 0))
-  const even = evenly(shape.spot)
-  const all: { id: Id; depth: number; spot: Point; up: Point[] }[] = []
-  const visit = (id: Id, depth: number, from: number, to: number, index: number, up: Point[]) => {
-    // Neighbours sit nearer and further in turn, which leaves room for their names, and no two tips quite line up.
-    const stagger = depth === 0 ? 0 : (index % 2 ? 0.035 : -0.035) + (depth > 2 ? ((hash(id) % 7) - 3) * 0.006 : 0)
-    const spot = shape.spot(far[depth] + stagger, even((from + to) / 2))
-    const shown = depth > 0 || !!focus
-    if (shown) all.push({ id, depth, spot, up })
+  // Share the width out by how many tips each branch ends in. One with nothing in it is a tip itself.
+  const tips = (id: Id, depth: number): number => (depth === LEVELS ? 1 : Math.max(1, inside(id).reduce((n, c) => n + tips(c.id, depth + 1), 0)))
+  const { even, length } = evenly(shape.spot)
+  const all: { skill: Skill; depth: number; spot: Point; up: Point[] }[] = []
+  const visit = (skill: Skill | undefined, depth: number, from: number, to: number, off: number, index: number, up: Point[]) => {
+    const spot = shape.spot(far[depth] + off, even((from + to) / 2))
+    if (skill) all.push({ skill, depth, spot, up })
     if (depth === LEVELS) return
-    const total = tips(id, depth)
+    const group = inside(skill?.id ?? '')
+    const shares = group.map((s) => tips(s.id, depth + 1))
+    const share = (to - from) / shares.reduce((n, s) => n + s, 0)
+    // Neighbours sit nearer and further in turn, which leaves room for their names. Many side by side take more than two turns, further out when nothing follows there.
+    const free = depth + 1 < LEVELS && !group.some((s) => inside(s.id).length)
+    const turns = Math.min(Math.max(2, Math.ceil((free ? 110 : 52) / ((share / 2) * length * far[depth + 1]))), free ? Math.floor((1.02 - far[depth + 1]) / 0.07) + 1 : 3)
+    const outside = depth + 1 === LEVELS ? turns - 2 : 0
     let start = from
-    childrenOf(id).forEach((child, i) => {
-      const end = start + ((to - from) * tips(child, depth + 1)) / total
-      visit(child, depth + 1, start, end, i, shown ? [...up, spot] : up)
+    group.forEach((s, i) => {
+      const end = start + share * shares[i]
+      const turn = ((turns > 2 ? i + index : i) % turns) - outside
+      // No two tips quite line up.
+      visit(s, depth + 1, start, end, turn * 0.07 - 0.035 + (depth + 1 === LEVELS ? ((hash(s.id) % 7) - 3) * 0.006 : 0), i, skill ? [...up, spot] : up)
       start = end
     })
   }
-  visit(focus, 0, -1, 1, 0, [])
+  visit(tree.byId.get(focus), 0, -1, 1, 0, 0, [])
+  const rems = sizes(all)
 
   const taken: { left: number; right: number; top: number; bottom: number }[] = []
   const claim = (x: number, y: number, w: number, h: number, force = false) => {
@@ -117,8 +101,10 @@ export function layout(focus: Id, origin: TreeData['origin']): Branch[] {
   }
   const unit = 16 / 0.8 // a rem, in drawing units, on a laptop screen
 
-  const boughs = childrenOf('').length
-  const branches = all.map(({ id, depth, spot, up }): Branch => {
+  const boughs = inside('')
+  /** Many boughs stand closer together, or the trunk would be as wide as the screen. */
+  const dense = Math.min(1, 4 / (boughs.length - 1 || 1))
+  const branches = all.map(({ skill, depth, spot, up }, n): Branch => {
     let curves: Point[][]
     let spread = [0, 0, 0]
     if (up.length) {
@@ -129,29 +115,47 @@ export function layout(focus: Id, origin: TreeData['origin']): Branch[] {
       if (depth === 1) spread = [3, 3, 1.5]
     } else {
       // Comes in from the edge of the screen. From the main root, the boughs lie side by side and make up the trunk.
-      const place = focus ? 0 : Number(id) - (boughs - 1) / 2
+      const place = focus ? 0 : (boughs.indexOf(skill) - (boughs.length - 1) / 2) * dense
       const straight = { x: shape.heading[0] * (ox === 1 ? -1 : 1), y: shape.heading[1] * (oy === 0 ? -1 : 1) }
       curves = curve([shifted(shape.base, place * 75), shifted(shape.waist, place * 32), spot].map(mirror), straight, 2)
       spread = focus ? [24, 9, 2] : [15, 6.5, 2]
     }
     const points = [curves[0][0], ...curves.flatMap((c) => c.slice(1))]
     return {
-      id, depth, ...mirror(spot),
-      name: nameOf(id),
-      skill: skillOf(id),
+      id: skill.id, parent: skill.parent ?? '', depth, ...mirror(spot),
+      name: skill.name.length > LETTERS ? `${skill.name.slice(0, LETTERS - 1).trimEnd()}…` : skill.name,
+      skill: skill.level,
       labelled: false,
-      shape: [...points.flatMap((p) => [p.x, p.y]), ...spread, depth ? 1.875 : 3.25, FADE[depth], depth === 1 || depth === 2 ? 1 : 0, 1],
+      shape: [...points.flatMap((p) => [p.x, p.y]), ...spread, rems[n], FADE[depth], depth === 1 || depth === 2 ? rems[n] / 1.875 : 0, 1],
       along: [0.25, 0.4, 0.55, 0.7, 0.85, 1].map((t) => pointOn(curves[1], t)),
     }
   })
 
   // Names go to the nearest branches first, and only where there is room.
-  const size = (b: Branch) => (b.depth ? 1.875 : 3.25) * unit
+  const size = (b: Branch) => b.shape[SHAPE.size] * unit
   for (const b of branches) claim(b.x, b.y, size(b) * 1.1, size(b) * 1.1, true)
   for (const b of [...branches].sort((m, n) => m.depth - n.depth)) {
-    b.labelled = claim(b.x, b.y + size(b) * 0.75 + 0.75 * unit, (b.name.length * 0.5 + 1) * unit, 1.3 * unit)
+    const width = (b.name.length * 0.5 + 1) * unit
+    b.labelled = claim(within(b.x, width), b.y + size(b) * 0.75 + 0.75 * unit, width, 1.3 * unit)
   }
   return branches
+}
+
+/** The middle of a name, so that none of it is off the side. */
+export const within = (x: number, width: number) => Math.min(Math.max(x, width / 2), 1600 - width / 2)
+
+/** How large each is, in rems. Those side by side in the same branch are alike, and small enough to stay apart from the nearest. */
+function sizes(all: { skill: Skill; depth: number; spot: Point }[]): number[] {
+  const across = [...all].sort((a, b) => a.spot.x - b.spot.x)
+  const room = new Map<string | undefined, number>()
+  across.forEach((a, i) => {
+    for (let j = i + 1; j < across.length && across[j].spot.x - a.spot.x < 45; j++) {
+      const b = across[j]
+      const away = Math.hypot(b.spot.x - a.spot.x, b.spot.y - a.spot.y)
+      for (const { skill } of [a, b]) room.set(skill.parent, Math.min(room.get(skill.parent) ?? Infinity, away))
+    }
+  })
+  return all.map(({ skill, depth }) => (depth ? Math.min(1.875, Math.max(0.5, (room.get(skill.parent) ?? 45) / 24)) : 3.25))
 }
 
 function pointOn([a, p, q, b]: Point[], t: number): Point {
@@ -170,11 +174,12 @@ function evenly(spot: (r: number, t: number) => Point) {
   const steps = Array.from({ length: 65 }, (_, i) => spot(1, i / 32 - 1))
   const run = [0]
   for (let i = 1; i < steps.length; i++) run.push(run[i - 1] + Math.hypot(steps[i].x - steps[i - 1].x, steps[i].y - steps[i - 1].y))
-  return (t: number) => {
+  const even = (t: number) => {
     const want = ((t + 1) / 2) * run[64]
     const i = Math.max(1, run.findIndex((r) => r >= want))
     return (i - 1 + (want - run[i - 1]) / (run[i] - run[i - 1])) / 32 - 1
   }
+  return { even, length: run[64] }
 }
 
 /** A smooth line through the points: at each one it heads from the point before towards the point after. */
@@ -189,8 +194,18 @@ function curve(points: Point[], first: Point, straight: number) {
   })
 }
 
-/** How many steps a branch is from the main root. */
-export const stepsTo = (id: Id) => (id ? id.split('.').length : 0)
+/** Every id after what it grows from. Things on their way out can still say they grow from what is now in them, which must not go around for ever. */
+export function parentsFirst(ids: Iterable<Id>, parent: (id: Id) => Id): Id[] {
+  const left = new Set(ids)
+  const done: Id[] = []
+  const add = (id: Id) => {
+    if (!left.delete(id)) return
+    add(parent(id))
+    done.push(id)
+  }
+  for (const id of [...left]) add(id)
+  return done
+}
 
 const startOf = (shape: number[]) => [shape[0], shape[1]]
 const tipOf = (shape: number[]) => [shape[12], shape[13]]
@@ -199,46 +214,55 @@ const carried = (shape: number[], a: number[], b: number[], by: number, alpha: n
   shape.map((n, i) => (i < SHAPE.spread ? b[i % 2] + (n - a[i % 2]) * by : i < SHAPE.size ? n * Math.min(by, 1) : i === SHAPE.alpha ? alpha : n))
 
 /**
- * Where every branch comes from and goes to when the view changes.
+ * Where every branch comes from and goes to when the view, the skills or both change. `old` says what a branch grew from before.
  * All move in step, so a branch that starts and ends on its parent's tip is joined to it all the way.
  */
-export function travel(now: Map<Id, number[]>, next: Branch[], focus: Id, nextFocus: Id) {
-  const inwards = isWithin(nextFocus, focus)
+export function travel(now: Map<Id, number[]>, next: Branch[], focus: Id, nextFocus: Id, tree: Skills, old: (id: Id) => Id) {
+  const way = wayOf(tree, focus, nextFocus)
   const target = new Map(next.map((b) => [b.id, b.shape]))
   const from = new Map<Id, number[]>()
   const to = new Map(target)
-  const gone = [...now.keys()].filter((id) => !target.has(id)).sort((a, b) => stepsTo(a) - stepsTo(b))
+  const above = (id: Id) => (tree.byId.has(id) ? parentOf(tree, id) : old(id))
+  const gone = parentsFirst([...now.keys()].filter((id) => !target.has(id)), above)
 
   // Everything outside the closer view swings around the foot of the branch that fills it.
-  const inner = inwards ? nextFocus : focus
-  let pivot = inner
-  while (pivot && !target.has(pivot)) pivot = parentOf(pivot)
-  const footNow = startOf(now.get(inner) ?? target.get(pivot) ?? next[0].shape)
-  const end = target.get(pivot) ?? next[0].shape
-  const footNext = pivot === inner ? startOf(end) : tipOf(end)
+  const inner = way === 'in' ? nextFocus : focus
   // What leads to that branch stays solid until it is off the screen. The rest fades.
-  const alpha = (id: Id) => (isWithin(inner, id) ? 1 : 0)
+  const leads = new Set<Id>()
+  for (let id = inner; id && !leads.has(id); id = above(id)) leads.add(id)
+  const pivot = [...leads].find((id) => target.has(id)) ?? ''
+  const foot = startOf(target.get(pivot) ?? next[0]?.shape ?? now.get(inner) ?? [])
+  const footNow = now.has(inner) ? startOf(now.get(inner)!) : foot
+  const footNext = !pivot || pivot === inner ? foot : tipOf(target.get(pivot)!)
+  const alpha = (id: Id) => (leads.has(id) ? 1 : 0)
 
-  for (const { id, shape } of next) {
-    const parent = parentOf(id)
+  for (const { id, parent, shape } of next) {
+    const joined = from.get(parent)
     from.set(
       id,
       now.has(id)
         ? [...now.get(id)!]
-        : from.has(parent) && id
-          ? carried(shape, startOf(shape), tipOf(from.get(parent)!), inwards ? 0.4 : 3, inwards ? 1 : alpha(id)) // sprouts from its parent, or comes back in with it
-          : carried(shape, footNext, footNow, 3, alpha(id)), // comes back in from outside
+        : joined
+          ? carried(shape, startOf(shape), tipOf(joined), way === 'out' ? 3 : 0.4, way === 'out' ? alpha(id) : 1) // sprouts from its parent, or comes back in with it
+          : way === 'same'
+            ? [...shape] // a new bough grows where it belongs
+            : carried(shape, footNext, footNow, 3, alpha(id)), // comes back in from outside
     )
   }
   for (const id of gone) {
     const shape = now.get(id)!
-    const parent = to.get(parentOf(id))
+    const parent = to.get(above(id)) ?? to.get(old(id))
     to.set(
       id,
-      inwards
+      way === 'in'
         ? carried(shape, footNow, footNext, 3, alpha(id)) // swings out of view
-        : carried(shape, startOf(shape), parent && parentOf(id) !== id ? tipOf(parent) : footNext, 0.4, shape[SHAPE.alpha]), // draws back into its parent
+        : parent || way === 'out'
+          ? carried(shape, startOf(shape), parent ? tipOf(parent) : footNext, 0.4, shape[SHAPE.alpha]) // draws back into its parent
+          : [...shape],
     )
   }
   return { from, to }
 }
+
+/** Whether the next view is closer, further out, or the same with other skills in it. */
+export const wayOf = (tree: Skills, focus: Id, nextFocus: Id) => (focus === nextFocus ? 'same' : !focus || (tree.byId.has(focus) && pathTo(tree, nextFocus).includes(focus)) ? 'in' : 'out')

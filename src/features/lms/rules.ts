@@ -186,18 +186,18 @@ export function visit(courses: Course[], id: string, lecture: string, at: number
 
 const damaged = () => new Error('The courses are damaged')
 /** Empty places in a list held nothing. Anything else that does not belong there did, so then all of it is set aside. */
-function listOf<T>(list: unknown, read: (one: any, i: number) => T): T[] {
+export function listOf<T>(list: unknown, read: (one: any, i: number) => T): T[] {
   if (!Array.isArray(list ?? [])) throw damaged()
   return ((list ?? []) as unknown[]).filter((one) => one !== null).map((one, i) => {
     if (typeof one !== 'object' || Array.isArray(one)) throw damaged()
     return read(one, i)
   })
 }
-function textOf(v: unknown, or = ''): string {
+export function textOf(v: unknown, or = ''): string {
   if (typeof v === 'object' && v) throw damaged()
   return String(v ?? '').trim() ? String(v) : or
 }
-const numberOf = (v: unknown) => {
+export const numberOf = (v: unknown) => {
   const n = typeof v === 'number' || typeof v === 'string' ? Math.round(Number(v)) : 0
   return n > 0 ? Math.min(n, MOST) : undefined
 }
@@ -205,13 +205,13 @@ const numberOf = (v: unknown) => {
 const dayOf = (v: unknown) => (v === undefined || v === null || v === false ? undefined : isDay(v) ? (v as string) : '')
 const linkOf = (l: any): Link => ({ ...l, name: textOf(l.name), url: textOf(l.url) })
 /** One that is missing, cannot be in an address or is there twice gets another, always the same one. */
-function idOf(ids: Set<string>, id: unknown, or: string) {
+export function idOf(ids: Set<string>, id: unknown, or: string) {
   let own = typeof id === 'string' && /^[\w-]+$/.test(id) ? id : or
   while (ids.has(own)) own += '-'
   ids.add(own)
   return own
 }
-const clean = <T extends object>(all: T): T => Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined)) as T
+export const clean = <T extends object>(all: T): T => Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined)) as T
 
 /** Repairs what it can, and throws when something that was written would be lost. */
 export function readCourses(saved: unknown): Course[] {

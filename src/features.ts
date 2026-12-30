@@ -6,7 +6,7 @@ import { lms } from './features/lms/feature.ts'
 import { tasks } from './features/tasks/feature.ts'
 import { today } from './features/today/feature.ts'
 import { tools } from './features/tools/feature.ts'
-import { tree } from './features/tree/feature.ts'
+import { skills, tree } from './features/tree/feature.ts'
 
 /** Every feature that saves something with the rest. What one saved stays in the data when it is taken off this list. */
-export const FEATURES = [today, tasks, habits, finance, calendar, files, tools, lms, tree] as const
+export const FEATURES = [today, tasks, habits, finance, calendar, files, tools, lms, tree, skills] as const

@@ -454,7 +454,7 @@ export function lengthText(minutes: number): string {
   return minutes < 60 ? `${minutes} min` : `${(minutes - rest) / 60} h${rest ? ` ${rest}` : ''}`
 }
 
-const withInside = (verb: string, title: string, inside: number) => `${verb} “${title}”${inside ? ` and ${inside} inside` : ''}`
+export const withInside = (verb: string, title: string, inside: number) => `${verb} “${title}”${inside ? ` and ${inside} inside` : ''}`
 /** What ticking a task is about to do, for the undo message. */
 export function toggled(task: Task, tasks: Task[]): string {
   if (task.done) return withInside('Reopened', task.title, 0)

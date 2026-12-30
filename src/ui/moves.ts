@@ -12,7 +12,7 @@ const PIECES = '.page main:not(.skills) > *, .plate, .plate > *, .band, .band > 
 /** Nothing in these is a piece, which saves looking. */
 const WHOLE = 'svg, .chip, .block, [data-whole]'
 /** These have a background of their own in ::before, which can change size without stretching what is on it. */
-const BOXES = '.plate, .band, .dock, .week > *, .note, .book, .card, .calendar, .day-panel, .timeline-head, .storage-card, .ask, .panel'
+const BOXES = '.plate, .band, .dock, .week > *, .note, .book, .card, .calendar, .day-panel, .timeline-head, .storage-card, .ask, .panel, .skill-card'
 /** Small pictures, which can be stretched a little. */
 const PICTURES = '.choice > *, .tool'
 /** What has nothing around it to push, so that its real size can follow. */
