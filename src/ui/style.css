@@ -264,7 +264,7 @@ input[type='checkbox']:checked { background: var(--lamp); border-color: var(--la
 
 /* The tree is painted on a canvas (canvas.ts), which reads its colours from here. The buttons over it are unseen. */
 .skills { height: 100dvh; overflow: auto; scrollbar-width: none; display: flex; }
-.skills canvas { --bark: light-dark(#a3834f, #465079); --bark-lit: light-dark(#8a6a3c, #6673a6); --rest: light-dark(#fdf8ea, #6a77a8); position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.skills canvas { --bark: light-dark(#a3834f, #465079); --bark-lit: light-dark(#8a6a3c, #6673a6); --rest: light-dark(#fdf8ea, #6a77a8); --branch: light-dark(#6f9c4f, #7fb36b); position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .tree { position: relative; flex: none; width: max(70rem, min(100%, 100dvh * 16 / 9)); aspect-ratio: 16 / 9; }
 .tree button { position: absolute; width: 2.5rem; height: 2.5rem; min-height: 0; margin: -1.25rem; padding: 0; border-radius: 0.75rem; background: none; box-shadow: none; }
 .tree button[data-depth='0'] { width: 4rem; height: 4rem; margin: -2rem; }

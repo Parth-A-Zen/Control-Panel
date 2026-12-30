@@ -33,7 +33,7 @@ const NAMED = [1, 1, 0.8, 0.55]
 const LEAF_AT = [0.4, 0.55, 0.7, 0.62, 0.47, 0.78]
 /** Which of the three spreads each of the seven points of a branch uses. */
 const SPREAD_AT = [0, 0, 1, 1, 1, 2, 2]
-const TOKENS = ['wall', 'bark', 'bark-lit', 'low', 'lamp', 'metal', 'rest', 'ink', 'muted', 'lit-ink'] as const
+const TOKENS = ['wall', 'bark', 'bark-lit', 'low', 'lamp', 'metal', 'rest', 'branch', 'ink', 'muted', 'lit-ink'] as const
 
 const clamp = (n: number) => Math.min(Math.max(n, 0), 1)
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
@@ -383,7 +383,7 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
         place(1, 0.1)
         fill('low')
         place(1)
-        fill(kind === 'branch' ? 'bark' : picture === EMPTY ? 'rest' : picture === FULL ? 'lamp' : 'metal')
+        fill(kind === 'branch' ? 'branch' : picture === EMPTY ? 'rest' : picture === FULL ? 'lamp' : 'metal')
         if (picture !== DONE) continue
         sheet.strokeStyle = css(colours['lit-ink'])
         sheet.lineWidth = 0.07

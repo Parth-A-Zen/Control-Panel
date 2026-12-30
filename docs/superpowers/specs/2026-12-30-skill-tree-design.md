@@ -29,7 +29,7 @@ Decided by the user: skills level up from evidence plus the user's confirmation.
 - The width is shared out by tips, and a skill with nothing in it is one tip.
 - Many side by side stand in more than two rows, and are drawn smaller where they would touch. Names go where there is room. The rest show on pointing, and the card has the full name.
 - A change to the skills moves the tree in place (`travel` with the same view before and after): new ones grow from their parent, removed ones draw back into it, the others glide. A new name or level fades in.
-- Branches are round and largest, in the plain colour of the wood, sets rounded squares, skills diamonds. The order in size holds in a crowded tree too. Sets and skills fill from the bottom up. A new type fades in over the old one.
+- Branches are round and largest, in one plain leaf green, sets rounded squares, skills diamonds. The order in size holds in a crowded tree too. Sets and skills fill from the bottom up. A new type fades in over the old one.
 - Types and progress are worked out in `treeOf`, once per change, in one pass over the skills.
 - Only ids, parents, names, levels and order reach the canvas, so a note or a course redraws nothing.
 - If the skill being looked at is gone, the nearest one above it that remains takes over.
