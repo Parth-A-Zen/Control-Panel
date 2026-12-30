@@ -2,17 +2,19 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type P
 import { BIN, PEN } from '../../ui/TileMenu.tsx'
 import { follow } from '../../ui/followPointer.ts'
 import { format } from '../../ui/format.ts'
-import { Icon } from '../../ui/icons.tsx'
+import { Icon, PLUS } from '../../ui/icons.tsx'
 import { Moves } from '../../ui/moves.ts'
-import { PageLink } from '../../ui/nav.tsx'
+import { PAGES, PageLink } from '../../ui/nav.tsx'
 import { openable, siteOf } from '../lms/links.ts'
 import { countOf, percent, type Course } from '../lms/rules.ts'
 import { GRIP, dayText } from '../tasks/TaskParts.tsx'
+import type { Task } from '../tasks/rules.ts'
 import { addressOf } from '../tools/rules.ts'
 import type { EditSkills } from './SkillCard.tsx'
 import { DIFFICULTIES, addTo, changeIn, changeList, changeSkill, dropFrom, isLate, percentOf, putIn, timelineOf, wayOn, linesOf, filled, type Direction, type Resource, type Skill, type Step } from './rules.ts'
 
 const OUT = 'M8 16L17 7M9.500 7H17v7.500'
+const TASK = PAGES.find((p) => p.path === '/tasks')!.icon
 const NOTHING = { current: null }
 const DAYS = { type: 'date', min: '2000-01-01', max: '2999-12-31' }
 const NAME = { maxLength: 200, required: true, pattern: '.*\\S.*', autoComplete: 'off' }
@@ -63,7 +65,7 @@ export function NextStep({ steps, today, open }: { steps: Step[]; today: string;
 }
 
 /** All that a skill can have beside its name, level and note, to be changed in one place. */
-export function SkillDetails({ skill, courses, today, edit }: { skill: Skill; courses: Course[]; today: string; edit: EditSkills }) {
+export function SkillDetails({ skill, courses, tasks, today, edit, toTasks }: { skill: Skill; courses: Course[]; tasks: Task[]; today: string; edit: EditSkills; toTasks: (id: string, step: Step) => void }) {
   const { id, steps = [], links = [], start, finish, difficulty } = skill
   /** Whose form is open: the id of a link, or 'plan' or 'link'. */
   const [open, setOpen] = useState('')
@@ -79,6 +81,7 @@ export function SkillDetails({ skill, courses, today, edit }: { skill: Skill; co
     setOpen('')
   }
   const line = timelineOf(skill, today)
+  const inTasks = new Set(tasks.map((t) => t.id))
   const shown = asLine && line.length > 0
 
   const linkForm = (link?: Resource) => (
@@ -137,7 +140,7 @@ export function SkillDetails({ skill, courses, today, edit }: { skill: Skill; co
             })}
           </ol>
         ) : (
-          <PathList key="steps" what="step" list={steps} today={today} change={(how, what = '') => edit(what, (all) => changeList(all, id, 'steps', how))} />
+          <PathList key="steps" what="step" list={steps} today={today} change={(how, what = '') => edit(what, (all) => changeList(all, id, 'steps', how))} inTasks={inTasks} toTasks={(step) => toTasks(id, step)} />
         )}
         {open === 'plan' ? (
           <Form key="plan" label="Start and finish" close={close} check={({ elements }) => {
@@ -218,9 +221,12 @@ type ListProps<T> = {
   about?: (one: T) => ReactNode
   open?: string
   setOpen?: (id: string) => void
+  /** The ids of all tasks, for steps that can be added to them. */
+  inTasks?: Set<string>
+  toTasks?: (step: Step) => void
 }
 /** Steps, milestones or directions: add, rename, move and delete, and for the first two a tick and a day. */
-function PathList<T extends Step | Direction>({ what, list, today, change, inside, about, open = '', setOpen }: ListProps<T>) {
+function PathList<T extends Step | Direction>({ what, list, today, change, inside, about, open = '', setOpen, inTasks, toTasks }: ListProps<T>) {
   /** Whose form is open. */
   const [form, setForm] = useState('')
   const [drag, setDrag] = useState<{ id: string; before: string | null } | null>(null)
@@ -289,13 +295,13 @@ function PathList<T extends Step | Direction>({ what, list, today, change, insid
       <ol>
         {(drag ? putIn(list, drag.id, drag.before) : list).map((one) => {
           const step = inside ? undefined : (one as Step)
+          const linked = !!step?.task && !!inTasks?.has(step.task)
           const edits = { id: `edit-${one.id}`, 'aria-expanded': form === one.id, onClick: () => (form === one.id ? close() : setForm(one.id)) }
           return (
             <li key={one.id} data-id={one.id} data-glide data-held={drag?.id === one.id}>
-              {/* Room is left at the end for one more small button. */}
               <div className="skill-step">
                 <span className="skill-grip" aria-hidden="true" onPointerDown={(e) => hold(e, one.id)}><Icon path={GRIP} /></span>
-                {step && <input type="checkbox" checked={!!step.done} aria-label={what === 'step' ? step.name : `Reached ${step.name}`} onChange={() => change((all) => changeIn(all, one.id, { done: step.done ? undefined : today } as unknown as Partial<T>))} />}
+                {step && <input type="checkbox" checked={!!step.done} aria-label={what === 'step' ? step.name : `Reached ${step.name}`} onChange={() => change((all) => changeIn(all, one.id, { done: step.done ? undefined : today } as unknown as Partial<T>), linked ? `${step.done ? 'Reopened' : 'Finished'} “${step.name}”` : '')} />}
                 <button className="skill-row" data-done={!!step?.done} {...(step ? { ...edits, 'aria-description': 'Edit' } : { 'aria-expanded': open === one.id, onClick: () => setOpen!(open === one.id ? '' : one.id) })}>
                   <span key={one.name} data-glide>{one.name}</span>
                   {step?.day && (what === 'step' || !step.done) && <small key={byDay(step, today)} data-glide data-late={isLate(step, today)}>{byDay(step, today)}</small>}
@@ -303,6 +309,11 @@ function PathList<T extends Step | Direction>({ what, list, today, change, insid
                   {about?.(one)}
                 </button>
                 {inside && <button className="quiet" aria-label={`Edit ${one.name}`} title="Edit" {...edits}><Icon path={PEN} /></button>}
+                {linked ? <PageLink key="open" id={`task-${one.id}`} className="skill-task" href={`/tasks#${step!.task}`} aria-label={`Open ${one.name} in Tasks`} title="Open in Tasks"><Icon path={TASK} /></PageLink>
+                  : toTasks && !step!.done && <button key="add" id={`task-${one.id}`} className="quiet" aria-label={`Add ${one.name} to Tasks`} title="Add to Tasks" onClick={() => {
+                    next.current = `task-${one.id}`
+                    toTasks(step!)
+                  }}><Icon path={PLUS} /></button>}
               </div>
               {form === one.id && formOf(one)}
               {open === one.id && inside?.(one)}

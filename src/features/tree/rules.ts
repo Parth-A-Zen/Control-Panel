@@ -1,6 +1,7 @@
 import { dayNumber, isDay } from '../../core/dates.ts'
+import type { State } from '../../core/state.ts'
 import { clean, idOf, listOf, numberOf, percent, textOf, type Link } from '../lms/rules.ts'
-import { withInside } from '../tasks/rules.ts'
+import { addTask, editTask, finishTasks, isFinished, toggleTask, withInside, type Task } from '../tasks/rules.ts'
 import { swap } from '../tools/rules.ts'
 
 export const LEAVES = ['none', 'few', 'many'] as const
@@ -24,7 +25,7 @@ export const originAt = (origin: TreeData['origin']) => ({
 export const PIPS = [1, 2, 3, 4, 5]
 export const DIFFICULTIES = { easy: 'Easy', medium: 'Medium', hard: 'Hard' }
 /** One step of the way to learn a skill. Its id is never used again, so that other things can point to it. */
-export type Step = { id: string; name: string; /** The day it was ticked, or only that it was. */ done?: string | true; /** To be done by. */ day?: string }
+export type Step = { id: string; name: string; /** The day it was ticked, or only that it was. */ done?: string | true; /** To be done by. */ day?: string; /** The id of its task. While that is there, it has the tick and the day. */ task?: string }
 /** Where a branch is to grow, with milestones on the way. It has no end, so nothing says how much of it is done. */
 export type Direction = { id: string; name: string; steps?: Step[] }
 /** A page of the skill's own. As in the LMS, the address is checked again where it opens. */
@@ -187,6 +188,47 @@ export function timelineOf({ start, finish, steps = [] }: Skill, today: string):
   return all.map((m, i) => ({ ...m, gap: i ? (dayNumber(m.day) - dayNumber(all[i - 1].day)) / days : 0 }))
 }
 
+/** The skills with the tick and the day of each step that is in Tasks taken from its task. What the step has saved itself is for when the task is gone. The same skills when nothing differs. */
+export function withTasks(skills: Skill[], tasks: Task[]): Skill[] {
+  if (!skills.some((s) => s.steps?.some((step) => step.task))) return skills
+  const byId = new Map(tasks.map((t) => [t.id, t]))
+  let same = true
+  const all = skills.map((s) => {
+    const steps = s.steps?.map((step) => {
+      const task = byId.get(step.task!)
+      const [done, day] = task ? [isFinished(task) ? task.done! : undefined, task.day || undefined] : [step.done, step.day]
+      return step.done === done && step.day === day ? step : clean({ ...step, done, day })
+    })
+    if (!steps?.some((step, i) => step !== s.steps![i])) return s
+    same = false
+    return { ...s, steps }
+  })
+  return same ? skills : all
+}
+/** Changes the skills. Where that ticks or plans a step that is in Tasks, its task is changed. */
+export function editSkills(state: State, how: (skills: Skill[]) => Skill[], today: string): State {
+  const before = withTasks(state.skills ?? [], state.tasks)
+  const skills = how(before)
+  const was = new Map(before.flatMap((s) => s.steps ?? []).map((step) => [step.id, step]))
+  let next: State = { ...state, skills }
+  for (const step of skills.flatMap((s) => s.steps ?? [])) {
+    const task = step.task && was.get(step.id) !== step && was.get(step.id)?.task === step.task && next.tasks.find((t) => t.id === step.task)
+    if (!task) continue
+    // A cancelled one is closed, but not finished.
+    if (step.done && !isFinished(task)) next = finishTasks(task.done ? toggleTask(next, task.id, today) : next, task.id, today)
+    if (!step.done && isFinished(task)) next = toggleTask(next, task.id, today)
+    if ((step.day ?? '') !== task.day) next = editTask(next, task.id, { day: step.day ?? '' })
+  }
+  return { ...next, skills: withTasks(skills, next.tasks) }
+}
+/** Makes a task of a step. Without a day it is in the Inbox. */
+export function addStepTask(state: State, id: string, step: string, task: string): State {
+  const skill = state.skills?.find((s) => s.id === id)
+  const { name, day = '', task: old } = skill?.steps?.find((s) => s.id === step) ?? {}
+  if (!name || state.tasks.some((t) => t.id === old)) return state
+  return { ...addTask(state, { id: task, title: name, day, time: '', notes: `Skill: ${skill!.name}` }), skills: changeList(state.skills!, id, 'steps', (list) => changeIn(list, step, { task })) }
+}
+
 /** How far a direction got: what was reached last, and what comes next. */
 export function wayOn({ steps = [] }: Direction): { reached?: Step; next?: Step } {
   const dayOf = ({ done }: Step) => (typeof done === 'string' ? done : '')
@@ -230,7 +272,7 @@ const wordsOf = (v: unknown) => (typeof v === 'string' || typeof v === 'number' 
 const dayOf = (v: unknown) => (isDay(v) ? (v as string) : undefined)
 /** What can still be read of a list. A text alone becomes the `main` field of one. */
 const partsOf = (list: unknown, main: string): any[] => (Array.isArray(list) ? list : []).flatMap((one) => (wordsOf(one) ? { [main]: one } : typeof one === 'object' && one && !Array.isArray(one) ? one : []))
-const readSteps = (list: unknown, id: string, ids: Set<string>) => filled(partsOf(list, 'name').map((one, i): Step => clean({ ...one, id: idOf(ids, one.id, `${id}-step-${i + 1}`), name: wordsOf(one.name) || 'Untitled', done: dayOf(one.done) ?? (one.done ? true : undefined), day: dayOf(one.day) })))
+const readSteps = (list: unknown, id: string, ids: Set<string>) => filled(partsOf(list, 'name').map((one, i): Step => clean({ ...one, id: idOf(ids, one.id, `${id}-step-${i + 1}`), name: wordsOf(one.name) || 'Untitled', done: dayOf(one.done) ?? (one.done ? true : undefined), day: dayOf(one.day), task: typeof one.task === 'string' && one.task ? one.task : undefined })))
 /** The details of a skill or a branch. Damage in one is no reason to set all the skills aside, so each is repaired by itself, or left out. */
 const readDetails = (s: any, id: string, ids: Set<string>) => ({
   difficulty: typeof s.difficulty === 'string' && Object.hasOwn(DIFFICULTIES, s.difficulty) ? s.difficulty : undefined,

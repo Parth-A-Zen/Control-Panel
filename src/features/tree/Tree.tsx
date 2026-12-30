@@ -2,16 +2,18 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent 
 import type { State } from '../../core/state.ts'
 import { Moves, calm } from '../../ui/moves.ts'
 import type { Course } from '../lms/rules.ts'
+import type { Task } from '../tasks/rules.ts'
 import { SkillCard, type EditSkills, type Open } from './SkillCard.tsx'
 import { layout, type Branch, type Id } from './branches.ts'
 import { painter } from './canvas.ts'
-import { originAt, parentOf, pathTo, saidOf, treeOf, type Skill, type TreeData } from './rules.ts'
+import { addStepTask, editSkills, originAt, parentOf, pathTo, saidOf, treeOf, withTasks, type Skill, type TreeData } from './rules.ts'
 import './tree.css'
 
 type Edit = (state: State) => State
 type Props = TreeData & {
   skills?: Skill[]
   courses?: Course[]
+  tasks: Task[]
   today: string
   /** Makes a change and offers to undo it. */
   change: (what: string, change: Edit) => void
@@ -20,7 +22,7 @@ type Props = TreeData & {
 const NONE: never[] = []
 
 /** A tree to travel through: any branch can be entered, and then has the whole screen. The canvas shows it; the unseen buttons make it work with a keyboard and a screen reader. */
-export function Tree({ leaves, growth, origin, skills = NONE, courses = NONE, today, change, update }: Props) {
+export function Tree({ leaves, growth, origin, skills: saved = NONE, courses = NONE, tasks, today, change, update }: Props) {
   const [wanted, setFocus] = useState<Id>('')
   const [times, setTimes] = useState(0)
   /** What is open on the card, for the skill it was opened on. */
@@ -32,6 +34,11 @@ export function Tree({ leaves, growth, origin, skills = NONE, courses = NONE, to
   const shown = useRef<{ branches: Branch[]; look: string } | null>(null)
   const lastWheel = useRef(0)
   const from = originAt(origin)
+  const skills = useMemo(() => withTasks(saved, tasks), [saved, tasks])
+  // shortcut: a step learns what became of its task only when the tree is open, so a task that is ticked and deleted before that leaves its step as it was. Upgrade when Tasks can tell others of a deletion.
+  useEffect(() => {
+    if (skills !== saved) update((s) => editSkills(s, (all) => all, today))
+  }, [skills, saved])
   const all = useMemo(() => treeOf(skills), [skills])
 
   // When the skill being looked at is gone, the nearest one that remains takes over.
@@ -92,7 +99,7 @@ export function Tree({ leaves, growth, origin, skills = NONE, courses = NONE, to
   }, [open, focus, above])
 
   const edit: EditSkills = (what, how) => {
-    const on: Edit = (s) => ({ ...s, skills: how(s.skills ?? []) })
+    const on: Edit = (s) => editSkills(s, how, today)
     if (what) change(what, on)
     else update(on)
   }
@@ -144,7 +151,11 @@ export function Tree({ leaves, growth, origin, skills = NONE, courses = NONE, to
       <h1 className="sr-only">Tree</h1>
       <p className="sr-only" role="status">{here && `${here.name}, ${saidOf(all, here.id)}`}</p>
       <SkillCard
-        {...{ tree: all, skills, courses, today, here, open, setOpen, go, edit }}
+        {...{ tree: all, skills, courses, tasks, today, here, open, setOpen, go, edit }}
+        toTasks={(id, step) => {
+          const task = crypto.randomUUID()
+          change(`Added “${step.name}” to Tasks`, (s) => addStepTask(s, id, step.id, task))
+        }}
         // Kept to the part of the screen the branches leave free.
         across={from.x === 0.5 ? (from.y ? 'left' : 'right') : (from.x === 1) === (from.y !== 0.5) ? 'left' : 'right'}
         down={from.y === 1 ? 'top' : 'bottom'}
