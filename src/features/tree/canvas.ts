@@ -1,4 +1,4 @@
-import { REMS, SHAPE, hash, parentsFirst, spreadOf, travel, wayOf, within, type Branch, type Id } from './branches.ts'
+import { REMS, SHAPE, hash, nameAt, parentsFirst, spreadOf, travel, wayOf, within, type Branch, type Id } from './branches.ts'
 import type { Kind, Skills, TreeData } from './rules.ts'
 
 /** A branch on screen, on its way from one shape to another. */
@@ -346,7 +346,8 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
         const named = l.named * (changing ? Math.abs(1 - 2 * l.turned) : 1)
         let width = widths.get(name)
         if (width === undefined) widths.set(name, (width = ctx.measureText(name).width / rem))
-        const [x, y] = [within(l.now[12], (width + 1) * rem), l.now[13] + (l.now[SHAPE.size] * (0.75 + 0.12 * l.lit) + 0.75) * rem]
+        const at = nameAt(l.now[SHAPE.side], l.now[SHAPE.side + 1], l.now[SHAPE.size] * (1 + 0.16 * l.lit) * rem, (width + 1) * rem, rem)
+        const [x, y] = [within(l.now[12] + at.x, (width + 1) * rem), l.now[13] + at.y]
         ctx.globalAlpha = l.now[SHAPE.alpha] * Math.min(1, named * 1.6)
         ctx.fillStyle = css(colours.wall)
         ctx.beginPath()
@@ -400,7 +401,9 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
       const by = strand * shape[SHAPE.spread + SPREAD_AT[i]]
       p.push(shape[i * 2] + side.x * by, shape[i * 2 + 1] + side.y * by)
     }
-    ctx.moveTo(p[0], p[1])
+    // The trunk goes on below its foot, which shows where the tree is lifted above the card.
+    ctx.moveTo(p[0] - 5 * (p[2] - p[0]), p[1] - 5 * (p[3] - p[1]))
+    ctx.lineTo(p[0], p[1])
     const [first, second] = reached(shape, share)
     if (Math.hypot(p[6] - p[0], p[7] - p[1]) > 1) curveTo(p, 0, first)
     if (second > 0) curveTo(p, 6, second)

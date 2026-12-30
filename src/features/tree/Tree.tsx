@@ -52,8 +52,8 @@ export function Tree({ leaves, growth, origin, skills = NONE, courses = NONE, ch
   useLayoutEffect(() => {
     if (matchMedia('(min-width: 75rem)').matches) return // it always fits here, and measuring would hold up the zoom
     const el = main.current!
-    // The card covers the foot of the tree here, so what is entered is lifted above it.
-    const top = focus && from.y === 1 ? el.scrollHeight : 0
+    // The card covers the foot of the tree here, so what grows there is lifted above it.
+    const top = from.y < 1 ? 0 : focus ? el.scrollHeight : el.querySelector<HTMLElement>('.skill-card')!.offsetHeight
     el.scrollTo({ left: (el.scrollWidth - el.clientWidth) * from.x, top, behavior: shown.current && !calm() ? 'smooth' : 'instant' })
   }, [from.x, from.y, focus])
 
@@ -169,7 +169,7 @@ export function Tree({ leaves, growth, origin, skills = NONE, courses = NONE, ch
             style={{ left: `${b.x / 16}%`, top: `${b.y / 9}%` }}
             // The faintest ones are reached by going into a branch first, or there would be too many stops.
             tabIndex={b.depth === 3 ? -1 : undefined}
-            aria-label={b.id === focus ? `Back out of ${b.name}` : `${b.name}, ${saidOf(all, b.id)}`}
+            aria-label={b.id === focus ? `Back out of ${all.byId.get(b.id)?.name}` : `${all.byId.get(b.id)?.name}, ${saidOf(all, b.id)}`}
             onFocus={(e) => e.currentTarget.matches(':focus-visible') && point(b.id)}
             onClick={(e) => {
               e.stopPropagation()
