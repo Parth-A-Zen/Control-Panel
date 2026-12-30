@@ -44,31 +44,36 @@ export function Amount({ value, label, zero, save, after }: { value: number; lab
 
 /** What a habit asks for: how much, and when. */
 export function Target({ habit, today, edit }: { habit: Habit; today: string; edit: Edit }) {
-  const { days, times, amount } = targetOf(habit)
+  const { days, times, amount, avoid } = targetOf(habit)
   /** Shown before there is anything to save, as an amount needs a goal first. */
   const [counting, setCounting] = useState(false)
   const set = (change: Partial<Asks>) => edit(`Changed the target of “${habit.name}”`, (h) => replan(h, (t) => ({ ...t, ...change }), today))
   const kind = (name: string, on: boolean, choose: () => void) => <button className="quiet" aria-pressed={on} onClick={() => on || choose()}>{name}</button>
   const goal = (n: number) => {
     setCounting(false)
-    set({ amount: { goal: n, unit: amount?.unit ?? '', step: amount?.step ?? 1 } })
+    set({ amount: { goal: n, unit: amount?.unit ?? '', step: amount?.step ?? 1 }, avoid: undefined })
   }
   return (
     <>
       <Moves when={counting} />
       <div className="habit-asks">
         <div className="habit-kinds" role="group" aria-label="How much">
-          {kind('Yes or no', !amount && !counting, () => {
+          {kind('Yes or no', !amount && !counting && !avoid, () => {
             setCounting(false)
-            if (amount) set({ amount: undefined })
+            if (amount || avoid) set({ amount: undefined, avoid: undefined })
           })}
           {kind('An amount', !!amount || counting, () => setCounting(true))}
+          {kind('Avoid', !!avoid && !counting, () => {
+            setCounting(false)
+            set({ avoid: true, amount: undefined, times: undefined })
+          })}
         </div>
-        <div className="habit-kinds" role="group" aria-label="When">
+        {!avoid && <div className="habit-kinds" data-glide role="group" aria-label="When">
           {kind('On days', !times, () => set({ times: undefined }))}
           {kind('Times a week', !!times, () => set({ times: 3 }))}
-        </div>
+        </div>}
       </div>
+      {avoid && !counting && <p key="avoid" className="habit-hint" data-glide>Every day counts as kept, unless you slip. For the flame, tick it today.</p>}
       {(amount || counting) && (
         <div key="amount" className="habit-asks" data-glide>
           <Amount value={amount?.goal ?? 0} label="Goal for a day" save={goal} />

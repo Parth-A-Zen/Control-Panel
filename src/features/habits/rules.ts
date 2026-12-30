@@ -11,6 +11,8 @@ export type Habit = {
   done: string[]
   /** How much it was on a day, where that was counted. Whether it was enough is in `done`. */
   amounts?: Record<string, number>
+  /** The days on which it was not avoided, oldest first. None of them is in `done`. */
+  slips?: string[]
   /** Days on which it asks for nothing. `until` is the last one, and is absent until it is taken up again. They can overlap. */
   pauses?: Pause[]
   /** The day it was put away. It asks for nothing from then on. */
@@ -27,6 +29,8 @@ export type Target = {
   /** So many times a week, on any days. */
   times?: number
   amount?: Amount
+  /** Something not to do, so without `times` or `amount`. A day that is over was kept, unless it is in `slips`. */
+  avoid?: true
 }
 /** `step` is what one press adds. */
 export type Amount = { goal: number; unit: string; step: number }
@@ -82,11 +86,12 @@ export const daysOf = (habit: Habit) => targetOf(habit).days
 /** Changes what it asks for from today on. An amount already counted today is held against the new goal. */
 export function replan(habit: Habit, edit: (target: Target) => Partial<Target>, today: string): Habit {
   const { from: _, ...now } = habit.plans.at(-1)!
-  const { days = now.days, times, amount } = edit(now)
-  const target: Target = { days, ...(times && { times }), ...(amount && { amount }) }
+  const { days = now.days, times, amount, avoid } = edit(now)
+  const target: Target = { days, ...(times && { times }), ...(amount && { amount }), ...(avoid && { avoid }) }
   const past = habit.plans.filter((p) => p.from < today)
   const { from: __, ...last } = past.at(-1) ?? { from: '' }
   const next = { ...habit, plans: JSON.stringify(last) === JSON.stringify(target) ? past : [...past, { from: today, ...target }] }
+  if (!avoid && habit.slips?.includes(today)) return withDay(next, today, false)
   const counted = habit.amounts?.[today]
   return amount && counted ? setAmount(next, today, counted, today) : next
 }
@@ -99,11 +104,12 @@ export function toggleWeekday(habit: Habit, weekday: number, today: string): Hab
 }
 
 function withDay(habit: Habit, day: string, kept: boolean, amount = 0): Habit {
-  const { amounts, ...rest } = habit
+  const { amounts, slips = [], ...rest } = habit
+  const slipped = slips.filter((d) => d !== day)
   const { [day]: _, ...others } = amounts ?? {}
   if (amount) others[day] = amount
   const done = habit.done.filter((d) => d !== day)
-  return { ...rest, done: kept ? [...done, day].sort() : done, ...(Object.keys(others).length && { amounts: others }) }
+  return { ...rest, done: kept ? [...done, day].sort() : done, ...(Object.keys(others).length && { amounts: others }), ...(slipped.length && { slips: slipped }) }
 }
 
 /** Ticks or unticks a day. Days to come cannot be ticked. */
@@ -121,9 +127,20 @@ export function setAmount(habit: Habit, day: string, amount: number, today: stri
   return withDay(habit, day, exact >= goal, exact)
 }
 
-/** What a press on a day does: it ticks, or adds a step to the amount. */
+/** Marks a day on which something to avoid was done after all. */
+export function slip(habit: Habit, day: string): Habit {
+  const rest = withDay(habit, day, false)
+  return { ...rest, slips: [...(rest.slips ?? []), day].sort() }
+}
+
+/**
+ * What a press on a day does: it ticks, or adds a step to the amount. For something to avoid, a press on a past day that was kept
+ * marks a slip, and today it is ticked. A press on a slip takes it back.
+ */
 export function press(habit: Habit, day: string, today: string): Habit {
-  const { amount } = targetOn(habit, day)
+  const { amount, avoid } = targetOn(habit, day)
+  if (avoid && habit.slips?.includes(day)) return withDay(habit, day, false)
+  if (avoid && day < today && marksNow(habit, today)[dayNumber(today) - dayNumber(day)] === 'kept') return slip(habit, day)
   return amount ? setAmount(habit, day, amountOf(habit, day) + amount.step, today) : toggleDay(habit, day, today)
 }
 
@@ -136,18 +153,23 @@ export function marksOf(habit: Habit, today: string): Mark[] {
   const now = dayNumber(today)
   const plans = habit.plans.map((p) => ({ ...p, from: dayNumber(p.from) }))
   const done = new Set(habit.done.map(dayNumber))
-  const first = Math.min(now, plans[0].from, ...(habit.done.length ? [dayNumber(habit.done[0])] : []))
+  const slips = new Set(habit.slips?.map(dayNumber))
+  const first = Math.min(now, plans[0].from, ...[habit.done[0], habit.slips?.[0]].flatMap((d) => (d ? dayNumber(d) : [])))
   const pauses = [...(habit.pauses ?? []), ...(habit.archived ? [{ from: habit.archived, until: undefined }] : [])].map((p) => [dayNumber(p.from), p.until ? dayNumber(p.until) : Infinity])
   const marks: Mark[] = []
   let week = { asks: 7, days: 0, kept: 0 }
   for (let day = now, plan = plans.length - 1; day >= first; day--) {
     while (plan > 0 && plans[plan].from > day) plan--
-    const { days, times } = plans[plan]
+    const { days, times, avoid } = plans[plan]
     const weekday = weekdayOf(day)
     if (weekday === 0) week = { asks: 7, days: 0, kept: 0 }
     if (done.has(day)) week.kept++
     const paused = pauses.some(([from, until]) => day >= from && day <= until)
     if (times && !paused) week = { ...week, asks: Math.min(week.asks, times), days: week.days + 1 }
+    if (avoid && !done.has(day) && !paused && (slips.has(day) || (days.includes(weekday) && day < now))) {
+      marks.push(slips.has(day) ? 'missed' : day < plans[0].from ? 'rest' : 'kept')
+      continue
+    }
     marks.push(done.has(day) ? 'kept' : paused ? 'rest' : times ? (day === now ? 'free' : 'rest') : !days.includes(weekday) ? 'rest' : day === now ? 'open' : 'missed')
     if (weekday !== 1 || week.days < 7 || now - day < 7) continue
     for (let ago = now - day - 6, short = week.asks - week.kept; short > 0; ago++) {
@@ -194,6 +216,14 @@ export function shareOf(all: Mark[][], ago: number): number | null {
   return marks.length ? marks.filter((m) => m === 'kept').length / marks.length : null
 }
 
+/** The marks of a habit as the streak of all takes them. Something avoided counts only where it was ticked, or the flame would be lit by itself. A slip is rest. */
+export function streakMarks(habit: Habit, today: string): Mark[] {
+  const marks = marksNow(habit, today)
+  if (!habit.plans.some((p) => p.avoid)) return marks
+  const [now, done, slips] = [dayNumber(today), new Set(habit.done.map(dayNumber)), new Set(habit.slips?.map(dayNumber))]
+  return marks.map((mark, ago) => ((mark === 'kept' && !done.has(now - ago)) || (mark === 'missed' && slips.has(now - ago)) ? 'rest' : mark))
+}
+
 /** A missed day that a freeze covered is `frozen`. */
 export type StreakMark = Exclude<Mark, 'free'> | 'frozen'
 /** Every so many days in a row earn a freeze. */
@@ -230,13 +260,15 @@ const isAmount = (v: unknown) => Number.isFinite(v) && (v as number) > 0
 const isTarget = (t: Target) =>
   Array.isArray(t.days) && t.days.length > 0 && t.days.every((d, i) => Number.isInteger(d) && d >= 0 && d < 7 && t.days.indexOf(d) === i) &&
   (t.times === undefined || (Number.isInteger(t.times) && t.times >= 1 && t.times <= 7)) &&
-  (t.amount === undefined || (!!t.amount && isAmount(t.amount.goal) && isAmount(t.amount.step) && typeof t.amount.unit === 'string'))
+  (t.amount === undefined || (!!t.amount && isAmount(t.amount.goal) && isAmount(t.amount.step) && typeof t.amount.unit === 'string')) &&
+  (t.avoid === undefined || t.avoid === true)
 const rising = (days: string[]) => days.every((d, i) => isDay(d) && (!i || days[i - 1] < d))
 
 export function isHabit(h: Habit | null): boolean {
   return (
     !!h && typeof h.id === 'string' && typeof h.name === 'string' &&
     Array.isArray(h.done) && rising(h.done) &&
+    (h.slips === undefined || (Array.isArray(h.slips) && rising(h.slips))) &&
     Array.isArray(h.plans) && h.plans.length > 0 &&
     h.plans.every((p) => p && isTarget(p)) && rising(h.plans.map((p) => p.from)) &&
     (h.amounts === undefined || (!!h.amounts && !Array.isArray(h.amounts) && Object.entries(h.amounts).every(([day, amount]) => isDay(day) && isAmount(amount)))) &&

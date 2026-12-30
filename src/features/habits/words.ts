@@ -15,10 +15,13 @@ export function timesText(habit: Habit, marks: Mark[], today: string): string {
   return times ? `${keptThisWeek(marks, today)} of ${times} this week` : ''
 }
 
+export const slipText = (habit: Habit, on = '') => `Marked a slip for “${habit.name}”${on}`
+
 /** What a press on a day did, for the undo. */
 export function pressText(habit: Habit, day: string, today: string): string {
   const after = press(habit, day, today)
   const on = day === today ? '' : ` on ${format(day, day > addDays(today, -7) ? { weekday: 'long' } : { day: 'numeric', month: 'long' })}`
   const amount = amountText(after, day)
+  if (after.slips?.includes(day)) return slipText(habit, on)
   return amount ? `“${habit.name}”${on}: ${amount}` : `${after.done.includes(day) ? 'Kept' : 'Cleared'} “${habit.name}”${on}`
 }

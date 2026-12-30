@@ -83,7 +83,7 @@ function Month({ habit, marks, today, edit }: { habit: Habit; marks: Mark[]; tod
                 disabled={day > today}
                 tabIndex={day === stop ? 0 : -1}
                 aria-pressed={goal ? day === picked : mark === 'kept'}
-                aria-label={`${longDate(day)}, ${goal ? `${amountText(habit, day)}, ` : ''}${day > today ? 'to come' : SAY[mark]}`}
+                aria-label={`${longDate(day)}, ${goal ? `${amountText(habit, day)}, ` : ''}${day > today ? 'to come' : targetOn(habit, day).avoid && mark === 'missed' ? 'slipped' : SAY[mark]}`}
                 style={goal && mark !== 'kept' ? { '--part': Math.min(1, amountOf(habit, day) / goal) } as CSSProperties : undefined}
                 onClick={() => (goal ? setPicked(day === picked ? '' : day) : edit(pressText(habit, day, today), (h) => press(h, day, today)))}
               >

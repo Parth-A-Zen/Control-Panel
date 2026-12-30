@@ -6,14 +6,14 @@ import { Icon } from '../../ui/icons.tsx'
 import { Moves } from '../../ui/moves.ts'
 import { PageLink } from '../../ui/nav.tsx'
 import {
-  addHabit, amountOf, changeHabit, linksOf, marksNow, moveHabit, press, runOf, setAmount, shareOf, targetOf, targetOn,
+  addHabit, amountOf, changeHabit, linksOf, marksNow, moveHabit, press, runOf, setAmount, shareOf, slip, streakMarks, targetOf, targetOn,
   type Habit, type Mark,
 } from './rules.ts'
 import { HabitPage } from './HabitPage.tsx'
 import { AllAway, Away, BIN, pauseText } from './Pauses.tsx'
 import { Streak } from './Streak.tsx'
 import { Amount, Target, type Edit } from './Target.tsx'
-import { amountText, pressText, timesText } from './words.ts'
+import { amountText, pressText, slipText, timesText } from './words.ts'
 import './habits.css'
 
 /** Makes a change and offers to undo it. */
@@ -86,7 +86,7 @@ function All({ habits, today, change }: { habits: Habit[]; today: string; change
           </div>
         )}
       </header>
-      {habits.length > 0 && <Streak all={all} today={today} />}
+      {habits.length > 0 && <Streak all={habits.map((h) => streakMarks(h, today))} today={today} />}
       <AddHabit add={(name) => change(`Added “${name}”`, (s) => addHabit(s, { id: crypto.randomUUID(), name }, today))} />
 
       {habits.length ? (
@@ -165,7 +165,9 @@ function Row({ habit, marks, today, open, toggle, close, first, last, change, re
   const run = runOf(marks)
   const links = linksOf(marks)
   const edit: Edit = (what, how) => change(what, (s) => changeHabit(s, habit.id, how))
-  const { amount } = targetOf(habit)
+  const { amount, avoid } = targetOf(habit)
+  const slipped = !!avoid && !!habit.slips?.includes(today)
+  const canSlip = slipped || (!!avoid && marks[0] !== 'rest')
   const times = timesText(habit, marks, today)
   const paused = pauseText(habit, today)
   // Tab stops only at today, and the arrow keys go to the days before it.
@@ -182,7 +184,7 @@ function Row({ habit, marks, today, open, toggle, close, first, last, change, re
         <button id={`habit-${habit.id}`} className="habit-name" aria-expanded={open} aria-description="Edit" onClick={toggle}>
           <span key={habit.name} data-glide>{habit.name}</span><Icon path="M7 10l5 5 5-5" />
         </button>
-        {(amount || times || paused) && (
+        {(amount || times || paused || canSlip) && (
           <p className="habit-note" data-glide>
             {amount && (
               <span key="amount" data-glide>
@@ -196,6 +198,9 @@ function Row({ habit, marks, today, open, toggle, close, first, last, change, re
                 <span key={amountText(habit, today).replace(/^\S+ /, '')} data-glide>of {amount.goal} {amount.unit}</span>
               </span>
             )}
+            {canSlip && (
+              <button key="slip" className="quiet" data-glide aria-pressed={slipped} aria-label={`${habit.name}, I slipped today`} onClick={() => (slipped ? edit(pressText(habit, today, today), (h) => press(h, today, today)) : edit(slipText(habit), (h) => slip(h, today)))}>I slipped</button>
+            )}
             {times && <span key={times} data-glide>{times}</span>}
             {paused && <span key={paused} data-glide>{paused}</span>}
           </p>
@@ -206,8 +211,9 @@ function Row({ habit, marks, today, open, toggle, close, first, last, change, re
         {SEVEN.map((ago) => {
           const mark = marks[ago] ?? 'rest'
           const day = addDays(today, -ago)
-          const goal = targetOn(habit, day).amount?.goal
-          const text = goal ? `, ${amountText(habit, day)}` : mark === 'rest' ? ', day of rest' : ''
+          const target = targetOn(habit, day)
+          const goal = target.amount?.goal
+          const text = target.avoid && mark === 'missed' ? ', slipped' : goal ? `, ${amountText(habit, day)}` : mark === 'rest' ? ', day of rest' : ''
           return (
             <button key={ago} tabIndex={ago ? -1 : 0} data-mark={mark} data-link={links[ago] ?? false} data-today={!ago} aria-pressed={mark === 'kept'} aria-label={`${ago ? longDate(day) : 'Today'}${text}`} onClick={() => edit(pressText(habit, day, today), (h) => press(h, day, today))}>
               <i style={goal && mark !== 'kept' ? { '--part': Math.min(1, amountOf(habit, day) / goal) } as CSSProperties : undefined} />

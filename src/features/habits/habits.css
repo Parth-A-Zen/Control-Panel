@@ -125,6 +125,8 @@
 /* What a habit asks for. */
 .habit-kinds { display: flex; padding: 0.1875rem; border-radius: 1.25rem; background: var(--plate); }
 .habits .habit-kinds button { flex: none; min-height: 2.375rem; padding: 0 0.875rem; }
+.habit-hint { flex-basis: 100%; color: var(--muted); }
+.habits .habit-note button { min-height: 2.125rem; margin-left: -0.625rem; }
 .habit-asks { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .habit-asks input { min-height: 2.75rem; padding: 0 0.875rem; border: 1px solid var(--line); border-radius: 1.25rem; background: var(--plate); }
 .habit-asks .habit-amount { width: 4.5rem; }

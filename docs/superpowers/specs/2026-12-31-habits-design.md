@@ -68,3 +68,26 @@ Any number of times a day, on the page of the habit. A reminder comes only while
 Saved: `reminders: ["08:00"]` on the habit, absent until used. What was dealt with is kept in this browser only. Other tabs hear of it, other computers do not.
 
 Outside the folder: `HabitReminders` in `app/App.tsx`, one line and its import, as it has to be there on every page.
+
+## Habits to avoid
+
+"Avoid" is a third choice beside yes or no and an amount, for chosen weekdays.
+
+- **A past day with nothing marked** was kept. **Today** with nothing marked is open until it is over, so nothing is claimed early.
+- **A slip** is marked with "I slipped" in the row today, or with a press on a past day. Another press takes it back. It is a missed day for the run of the habit, its share, the half year and Analytics.
+- **The flame** is lit only by a tick today, as with any habit. A past day with nothing marked neither counts for the streak nor breaks it, or the flame would burn by itself. A slip does not break it either: that already ends the run of the habit.
+- Days before the habit began are rest.
+
+Saved: `avoid: true` in the newest of `plans`, and `slips`, the days. A day is never in both `slips` and `done`.
+
+## Safety
+
+Everything new on a habit is absent until used, so habits saved before load with the same text. Loading repairs nothing: a habit with anything damaged on it still refuses all the data, which the app then keeps aside, so no tick is lost silently.
+
+## Left out
+
+- A goal for a month, several goals for one habit, and an amount for a whole week.
+- "At most so much a day". Avoid is all or nothing.
+- "In 10 minutes" on reminders, and reminders while the app is closed.
+- Buying freezes, points, and sharing.
+- Showing the streak on Home. It was asked for on the page of the habits.
