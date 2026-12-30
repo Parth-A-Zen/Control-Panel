@@ -21,7 +21,7 @@ export const habits: Widget = {
         </PageLink>
       )
     }
-    const due = all.filter(({ marks }) => marks[0] !== 'rest')
+    const due = all.filter(({ habit, marks }) => !habit.archived && marks[0] !== 'rest')
     const shown = [...due.filter(({ marks }) => marks[0] !== 'kept'), ...due.filter(({ marks }) => marks[0] === 'kept')].slice(0, h === 2 ? 3 : 6)
     return (
       <>

@@ -1,6 +1,8 @@
 import { format } from '../../ui/format.ts'
 import { amountOf, keptThisWeek, press, targetOf, targetOn, type Habit, type Mark } from './rules.ts'
 
+export const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
+
 /** “3 of 8 glasses” */
 export function amountText(habit: Habit, day: string): string {
   const { amount } = targetOn(habit, day)

@@ -8,6 +8,7 @@ import {
   addHabit, amountOf, changeHabit, linksOf, marksNow, moveHabit, press, runOf, setAmount, shareOf, targetOf, targetOn,
   type Habit, type Mark,
 } from './rules.ts'
+import { AllAway, Away, BIN, pauseText } from './Pauses.tsx'
 import { Streak } from './Streak.tsx'
 import { Amount, Target, type Edit } from './Target.tsx'
 import { amountText, pressText, timesText } from './words.ts'
@@ -36,6 +37,7 @@ export function Habits({ habits, today, change: changeState }: { habits: Habit[]
   })
   const change: Change = (what, edit) => changeState(what, (s) => ({ ...s, habits: edit(s.habits) }))
   const all = habits.map((h) => marksNow(h, today))
+  const active = habits.filter((h) => !h.archived)
   const share = shareOf(all, 0)
 
   return (
@@ -55,15 +57,15 @@ export function Habits({ habits, today, change: changeState }: { habits: Habit[]
       {habits.length ? (
         <>
           <section className="plate" aria-label="Last seven days">
-            <div className="habit-days" aria-hidden="true">
+            {active.length > 0 && <div className="habit-days" aria-hidden="true">
               {SEVEN.map((ago) => <span key={ago} data-today={!ago}>{format(addDays(today, -ago), { weekday: 'narrow' })}</span>)}
-            </div>
+            </div>}
             <ul>
-              {habits.map((h, i) => (
+              {active.map((h, i) => (
                 <Row
                   key={h.id}
                   habit={h}
-                  marks={all[i]}
+                  marks={marksNow(h, today)}
                   today={today}
                   open={open === h.id}
                   toggle={() => setOpen(open === h.id ? null : h.id)}
@@ -72,15 +74,16 @@ export function Habits({ habits, today, change: changeState }: { habits: Habit[]
                     setOpen(null)
                   }}
                   first={i === 0}
-                  last={i === habits.length - 1}
+                  last={i === active.length - 1}
                   change={change}
                   remove={() => {
-                    focusNext.current = (habits[i + 1] ?? habits[i - 1])?.id ?? ''
+                    focusNext.current = (active[i + 1] ?? active[i - 1])?.id ?? ''
                     change(`Deleted “${h.name}”`, (s) => s.filter((x) => x.id !== h.id))
                   }}
                 />
               ))}
             </ul>
+            <AllAway habits={habits} today={today} change={change} />
           </section>
           <Weeks all={all} today={today} />
         </>
@@ -129,6 +132,7 @@ function Row({ habit, marks, today, open, toggle, close, first, last, change, re
   const edit: Edit = (what, how) => change(what, (s) => changeHabit(s, habit.id, how))
   const { amount } = targetOf(habit)
   const times = timesText(habit, marks, today)
+  const paused = pauseText(habit, today)
   // Tab stops only at today, and the arrow keys go to the days before it.
   const walk = (e: KeyboardEvent) => {
     const next = { ArrowLeft: 'previousElementSibling', ArrowRight: 'nextElementSibling' }[e.key] as 'nextElementSibling' | undefined
@@ -143,7 +147,7 @@ function Row({ habit, marks, today, open, toggle, close, first, last, change, re
         <button id={`habit-${habit.id}`} className="habit-name" aria-expanded={open} aria-description="Edit" onClick={toggle}>
           <span key={habit.name} data-glide>{habit.name}</span><Icon path="M7 10l5 5 5-5" />
         </button>
-        {(amount || times) && (
+        {(amount || times || paused) && (
           <p className="habit-note" data-glide>
             {amount && (
               <span key="amount" data-glide>
@@ -158,6 +162,7 @@ function Row({ habit, marks, today, open, toggle, close, first, last, change, re
               </span>
             )}
             {times && <span key={times} data-glide>{times}</span>}
+            {paused && <span key={paused} data-glide>{paused}</span>}
           </p>
         )}
       </div>
@@ -217,9 +222,10 @@ function Editor({ habit, today, edit, close, first, last, change, remove }: Omit
       <div className="habit-steps">
         {step(-1, 'Move up', 'M12 19V5M6 11l6-6 6 6', first)}
         {step(1, 'Move down', 'M12 5v14M6 13l6 6 6-6', last)}
-        <button className="quiet" aria-label="Delete" title="Delete" onClick={remove}><Icon path="M5 7h14M10 4h4M7 7l1 13h8l1-13" /></button>
+        <button className="quiet" aria-label="Delete" title="Delete, with all its days" onClick={remove}><Icon path={BIN} /></button>
       </div>
       <Target habit={habit} today={today} edit={edit} />
+      <Away habit={habit} today={today} edit={edit} />
     </div>
   )
 }
