@@ -22,9 +22,11 @@ const FILLS = '.day-panel ul'
 /** An area of the matrix with all its tasks shown. */
 const LONG = '.rows[data-long="true"]'
 /** This cuts off only what does not fit. When all of it does, nothing on its way is cut off. */
-const FITS = '.book-list, .new-fields'
+const FITS = '.book-list, .new-fields, .skill-body'
 /** These cut off what is in them, also what is on its way out. */
-const SCROLLERS = `.timeline, .cal-side, .cal-fold > .panel, .day-panel ul, .files-pane, .book-list, .new-fields, ${LONG}`
+const SCROLLERS = `.timeline, .cal-side, .cal-fold > .panel, .day-panel ul, .files-pane, .book-list, .new-fields, .skill-body, ${LONG}`
+/** What is in these shows only as far as the box around them has grown, and goes under its edge as that shrinks. */
+const EDGES = '.skill-body'
 /** What only goes along to where the thing it is on turns up when it is the same there. If not, the old one fades out and the new one in. */
 const PARTS = '.panel, .sort-now, .left-acts, .row-end [data-glide], .tasks li > :not(label)'
 /** What changes colour or fades by itself. That stops at once when the list around it changes, or when it leaves, so there it is done here. */
@@ -50,6 +52,9 @@ const faded = ([el, old]: [Element, string[]]) => {
   const is = looksOf(el)
   return [el as HTMLElement, Object.fromEntries(LOOKS.flatMap((name, i) => (is[i] === old[i] ? [] : [[name, old[i]]])))] as const
 }
+
+/** How much of its foot is cut off. */
+const cut = (px: number) => ({ clipPath: `inset(0px 0px ${px}px 0px)` })
 
 /** How everything in TINTS looked before the change. */
 const tints = new Map<Element, string[]>()
@@ -102,7 +107,7 @@ function look() {
     const style = getComputedStyle(el)
     // The box of something turned, such as a diamond, is larger than the thing itself.
     const size = seen.moving && el.matches(BOXES) ? getComputedStyle(el, '::before') : style
-    return [el, { ...seen, width: parseFloat(size.width) || width, height: parseFloat(size.height) || height, opacity: style.opacity, padding: style.padding, from: style.getPropertyValue('--from'), scroll: el.matches(SCROLLERS) ? el.scrollTop : 0 }]
+    return [el, { ...seen, width: parseFloat(size.width) || width, height: (parseFloat(size.height) || height) - (seen.moving && el.matches(EDGES) ? parseFloat(style.clipPath.split(' ')[2]) || 0 : 0), opacity: style.opacity, padding: style.padding, from: style.getPropertyValue('--from'), scroll: el.matches(SCROLLERS) ? el.scrollTop : 0 }]
   }))
 }
 
@@ -180,6 +185,7 @@ function glide(was: Map<HTMLElement, Seen>) {
   }
   const come = [...spots].filter(([el, spot]) => !was.has(el) && (near(spot, innerHeight) || starting(el, spot)) && outermost(el)).map(([el]) => el)
   const gone = [...was].filter(([el, old]) => !leaving.has(el) && !el.parentNode && old.parent.isConnected && near(old, innerHeight) && !held(old.parent))
+  const grown = (el: Element | null) => (spots.get(el as HTMLElement)?.height ?? 0) - (was.get(el as HTMLElement)?.height ?? 0)
   const begun: Animation[] = []
   const start = (el: Element, frames: Keyframe[], options: KeyframeAnimationOptions) => {
     const one = el.animate(frames, options)
@@ -213,13 +219,15 @@ function glide(was: Map<HTMLElement, Seen>) {
     const [last, next] = outer && !loose(outer) ? [was.get(outer), spots.get(outer)] : []
     const { x, y } = shift(old, is, last && next && shift(last, next))
     const moves = Math.abs(x) > 0.5 || Math.abs(y) > 0.5
-    const fits = el.matches(FITS) && el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth
+    // Where the edge comes in from further down, what it goes over is there until then, with room kept for the scrollbar that comes after.
+    const wide = el.matches(EDGES) && is.height < old.height && !el.scrollTop && { overflow: 'visible', paddingRight: `calc(${getComputedStyle(el).paddingRight} + ${el.offsetWidth - el.clientWidth}px)` }
+    const fits = wide || (el.matches(FITS) && el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth && { overflow: 'visible' })
     // Adding to a place of its own is something only the processor can do, so that is kept for those that have one.
     return { el, is, old, x, y, moves, fits, composite: moves && getComputedStyle(el).translate !== 'none' ? 'add' as const : 'replace' as const }
   })
 
   for (const { el, is, old, x, y, moves, fits, composite } of stay) {
-    if (fits) play(el, [{ overflow: 'visible' }, { overflow: 'visible' }])
+    if (fits) play(el, [fits, fits])
     if (moves && el.matches(SIZES)) play(el, [{ zIndex: 1 }, { zIndex: 1 }]) // over the other days on its way
     if (moves && heirs.has(el) && el.matches(PICTURES)) play(el, [{ zIndex: 1 }, { zIndex: 1 }]) // over what it passes
     if (moves && heirs.has(el) && el.matches('.row, .tasks li')) play(el, [{ zIndex: 1, backgroundColor: 'transparent', borderRadius: '1rem' }, { backgroundColor: 'var(--plate)', offset: 0.3 }, { backgroundColor: 'var(--plate)', offset: 0.9 }, { zIndex: 1, backgroundColor: 'transparent', borderRadius: '1rem' }]) // or its words would run through those it passes
@@ -236,11 +244,13 @@ function glide(was: Map<HTMLElement, Seen>) {
     const [w, h] = [is.width - old.width, is.height - old.height]
     if (el.matches(PICTURES) && Math.abs(w) > 0.5) play(el, [{ scale: `${old.width / is.width} ${old.height / is.height}`, transformOrigin: '0 0' }, { scale: '1', transformOrigin: '0 0' }])
     if (el.matches(BOXES) && (Math.abs(w) > 0.5 || Math.abs(h) > 0.5)) play(el, [{ inset: `0px ${w}px ${h}px 0px` }, { inset: '0px' }], { pseudoElement: '::before' })
+    if (el.matches(EDGES) && Math.abs(h) > 0.5) play(el, [cut(h), cut(0)])
     if (el.matches(FILLS) && Math.abs(h) > 0.5) play(el, [{ marginBottom: `${h}px`, offset: 0 }])
     if (el.matches(`${SIZES}, .new-when > *`) && (Math.abs(w) > 0.5 || Math.abs(h) > 0.5)) play(el, [{ width: `${old.width}px`, height: `${old.height}px`, offset: 0 }])
   }
   for (const [el, place, own] of starts) {
     play(el, [{ ...(!own && place), opacity: 0, offset: 0 }])
+    if (el.matches(EDGES)) play(el, [cut(grown(el.parentElement)), cut(0)])
     if (own && place) play(el, [{ ...place, offset: 0 }], { composite: 'add' }) // from its own place, which may be half its width to the left
   }
   for (const [el, old] of gone) {
@@ -253,6 +263,7 @@ function glide(was: Map<HTMLElement, Seen>) {
   for (const [el, old, place] of ends) {
     const one = start(el, [{ ...(place && { translate: '0px' }), opacity: old.opacity }, { ...place, opacity: 0 }], LEAVE)
     leaving.set(el, one)
+    if (el.matches(EDGES)) start(el, [cut(0), cut(-grown(old.parent))], MOVE)
     one.onfinish = () => {
       leaving.delete(el)
       el.remove()

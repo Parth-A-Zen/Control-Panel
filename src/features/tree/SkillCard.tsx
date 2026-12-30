@@ -57,7 +57,7 @@ export function SkillCard({ tree, skills, courses, here, open, setOpen, go, edit
       }}
     >
       {here && (
-        <header className="tile">
+        <header className="tile" data-glide>
           <nav aria-label="Way back">
             {/* Deep down, only the start and the nearest steps fit. */}
             {['', ...pathTo(tree, here.id).slice(0, -1)].filter((_, i, all) => i === 0 || i > all.length - 3).map((id) => <button key={id} data-glide className="quiet" onClick={() => go(id)}>{tree.byId.get(id)?.name ?? 'Tree'}</button>)}
@@ -75,23 +75,21 @@ export function SkillCard({ tree, skills, courses, here, open, setOpen, go, edit
           </TileMenu>
         </header>
       )}
-      <div className="skill-body">
-        {here && (open === 'name' ? (
+      {here && <div className="skill-body" data-glide>
+        {open === 'name' ? (
           <Form key="name" label={`Rename ${here.name}`} close={close} save={(data) => {
             const name = String(data.get('name')).trim()
             if (name && name !== here.name) edit(`Renamed “${name}”`, (all) => changeSkill(all, here.id, { name }))
           }}>
             <input name="name" autoFocus onFocus={(e) => e.target.select()} defaultValue={here.name} maxLength={200} required pattern=".*\S.*" autoComplete="off" aria-label="Name" />
           </Form>
-        ) : <h2 key="title"><span key={here.id + here.name} data-glide>{here.name}</span></h2>)}
-        {here && (
-          <div key="level" className="pips" data-glide role="group" aria-label={`Level ${here.level} of 5`}>
-            {PIPS.map((n) => (
-              <button key={n} data-on={n <= here.level} aria-pressed={n === here.level} aria-label={`Level ${n}`} title={n === here.level ? 'One down' : `Level ${n}`} onClick={() => edit('', (all) => changeSkill(all, here.id, { level: levelAt(here.level, n) }))}><i /></button>
-            ))}
-          </div>
-        )}
-        {here && (open === 'courses' ? (
+        ) : <h2 key="title" data-glide><span key={here.id + here.name} data-glide>{here.name}</span></h2>}
+        <div key="level" className="pips" data-glide role="group" aria-label={`Level ${here.level} of 5`}>
+          {PIPS.map((n) => (
+            <button key={n} data-on={n <= here.level} aria-pressed={n === here.level} aria-label={`Level ${n}`} title={n === here.level ? 'One down' : `Level ${n}`} onClick={() => edit('', (all) => changeSkill(all, here.id, { level: levelAt(here.level, n) }))}><i /></button>
+          ))}
+        </div>
+        {open === 'courses' ? (
           <Form key="courses" label="Courses" close={close}>
             <ul>
               {offered.map((c, i) => (
@@ -111,14 +109,14 @@ export function SkillCard({ tree, skills, courses, here, open, setOpen, go, edit
               return <li key={c.id} data-glide><PageLink href={`/lms#${c.id}`}><span>{c.title}</span><b>{percent(done, all)}%</b></PageLink></li>
             })}
           </ul>
-        ))}
-        {here && (open === 'note' ? (
+        )}
+        {open === 'note' ? (
           <Form key="note" label="Note" close={close}>
             {/* Saved as it is typed, like the note on Today. */}
             <textarea rows={5} autoFocus onFocus={(e) => e.target.setSelectionRange(e.target.value.length, e.target.value.length)} value={here.note ?? ''} onChange={(e) => { const note = e.target.value || undefined; edit('', (all) => changeSkill(all, here.id, { note })) }} placeholder="Note" aria-label="Note" />
           </Form>
-        ) : here.note && <button key="words" className="skill-note" data-glide title="Edit note" onClick={() => setOpen('note')}>{here.note}</button>)}
-        {here && open === 'move' && (
+        ) : here.note && <button key="words" className="skill-note" data-glide title="Edit note" onClick={() => setOpen('note')}>{here.note}</button>}
+        {open === 'move' && (
           <Form key="move" label={`Move ${here.name}`} button="Move" close={close} save={(data) => {
             const to = String(data.get('to'))
             if (to !== (here.parent ?? '')) edit(`Moved “${here.name}” to ${to ? `“${tree.byId.get(to)?.name}”` : 'the top'}`, (all) => moveSkill(all, here.id, to))
@@ -130,7 +128,7 @@ export function SkillCard({ tree, skills, courses, here, open, setOpen, go, edit
             </select>
           </Form>
         )}
-      </div>
+      </div>}
       {(!open || open === 'menu') && <AddSkill key="add" to={here} add={(name) => {
         const id = crypto.randomUUID()
         edit(`Added “${name}”`, (all) => addSkill(all, { id, name, parent: here?.id }))
