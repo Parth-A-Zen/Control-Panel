@@ -2,11 +2,12 @@ import { useState, type ClipboardEvent, type CSSProperties, type FormEvent } fro
 import { addDays, dayNumber } from '../../core/dates.ts'
 import { BIN, PEN, TileMenu } from '../../ui/TileMenu.tsx'
 import { format, longDate, sameYear } from '../../ui/format.ts'
-import { DOWN, Icon } from '../../ui/icons.tsx'
+import { DOWN, Icon, PLUS } from '../../ui/icons.tsx'
 import { Moves } from '../../ui/moves.ts'
 import { PageLink } from '../../ui/nav.tsx'
 import { BOX, RETURN, weekText } from './Courses.tsx'
-import { lecturesFrom, openable } from './links.ts'
+import { Playlist } from './Playlist.tsx'
+import { LISTED, lecturesFrom, lecturesOfList, openable, playlistOf } from './links.ts'
 import { BACK, Bar, CHECK, CourseForm, Emblem, LOWER, LectureForm, NEXT, NOTE, OUT, SectionForm, Track, UP, linkName, plural, useFocusNext, verb } from './parts.tsx'
 import {
   addLectures, changeLecture, changeSection, countIn, countOf, currentIn, deleteLecture, deleteSection, guessText, isArchived, isFinished, keyOf, lecturesOf, moveSection, paceOf, percent, planOf, putLecture, questionsIn, sizeOf, roomIn, stepLecture, timeOf, timeText, toggleLecture, weeksOf,
@@ -126,9 +127,9 @@ export function CoursePage({ course, to, now, today, edit, archive, remove }: Pr
             {count.all > count.here && <Missing key="missing" count={count.all - count.here} />}
           </ol>
         )}
-        {shown && <AddLectures key="add" id={`add-${s.id}`} section={s.title} count={lectures.length} add={(made) => {
+        {shown && <AddLectures key="add" id={`add-${s.id}`} section={s.title} count={lectures.length} add={(made, more = '') => {
           const added = made.map((l) => ({ ...l, id: crypto.randomUUID() }))
-          edit(`Added ${added.length === 1 ? `“${added[0].title}”` : plural(added.length, 'lecture')}`, (c) => addLectures(c, s.id, added))
+          edit(`Added ${added.length === 1 ? `“${added[0].title}”` : plural(added.length, 'lecture')}${more}`, (c) => addLectures(c, s.id, added))
         }} />}
       </section>
     )
@@ -260,16 +261,33 @@ function AddLine({ id, label, hint = label, button, add, typed, paste }: { id: s
   )
 }
 
-function AddLectures({ id, section, count, add }: { id: string; section: string; count: number; add: (made: ReturnType<typeof lecturesFrom>) => void }) {
+function AddLectures({ id, section, count, add }: { id: string; section: string; count: number; add: (made: ReturnType<typeof lecturesFrom>, more?: string) => void }) {
   const [many, setMany] = useState(1)
+  /** The playlist that the link typed here is to, and the one that is being read. */
+  const [list, setList] = useState<string | null>(null)
+  const [reading, setReading] = useState<string | null>(null)
+  const typed = (text: string) => {
+    const made = lecturesFrom(text, count)
+    setMany(made.length)
+    setList(made.length === 1 && made[0].links?.length === 1 ? playlistOf(made[0].links[0].url) : null)
+  }
+  /** Goes up to empty the field. */
+  const [round, setRound] = useState(0)
+  const focusNext = useFocusNext()
+  const stop = () => {
+    focusNext.current = id
+    setReading(null)
+  }
   return (
+    <>
     <AddLine
+      key={`line ${round}`}
       id={id}
       label={`New lecture in ${section}`}
       hint="New lecture, or Lecture 1 to 24"
       // Says it before it happens.
       button={many > 1 ? `Add ${many}` : 'Add'}
-      typed={(text) => setMany(lecturesFrom(text, count).length)}
+      typed={typed}
       add={(text) => add(lecturesFrom(text, count))}
       paste={(e) => {
         const text = e.clipboardData.getData('text')
@@ -278,5 +296,18 @@ function AddLectures({ id, section, count, add }: { id: string; section: string;
         add(lecturesFrom(text, count))
       }}
     />
+    {/* Nothing is asked of YouTube until this is pressed. */}
+    {list && !reading && <button type="button" className="quiet lms-more" data-glide onClick={() => setReading(list)}><Icon path={PLUS} />Add every video of the playlist</button>}
+    {reading && (
+      <Playlist key={reading} list={reading} close={stop} done={(videos, titles) => {
+        const made = lecturesOfList(videos, titles, count)
+        if (made.length) add(made, videos.length >= LISTED ? `, YouTube tells only the first ${LISTED}` : '')
+        setMany(1)
+        setList(null)
+        setRound(round + 1)
+        stop()
+      }} />
+    )}
+    </>
   )
 }

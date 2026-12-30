@@ -34,6 +34,18 @@ export function playerOf(url: string): string | null {
   return list && /^[\w-]+$/.test(list) && (['playlist', 'watch'].includes(first) || second === 'videoseries') ? `${player}videoseries?list=${list}&autoplay=1` : null
 }
 
+/** The id of the playlist that a link on YouTube is to, or that its video is played from. */
+export function playlistOf(url: string): string | null {
+  const player = playerOf(url)
+  const list = player && new URL(url).searchParams.get('list')
+  return list && /^[\w-]+$/.test(list) ? list : null
+}
+/** The most of a playlist that the player tells. */
+export const LISTED = 200
+/** The lectures for the videos of a playlist. One without a known title is named by its number. */
+export const lecturesOfList = (videos: string[], titles: Map<string, string>, count: number): Pick<Lecture, 'title' | 'links'>[] =>
+  videos.filter(isVideo).map((id, i) => ({ title: titles.get(id)?.trim().slice(0, 300) || `Lecture ${count + i + 1}`, links: [{ name: '', url: `https://www.youtube.com/watch?v=${id}` }] }))
+
 /** The site that the player is on, which is the only one that is listened to and spoken with. */
 export const PLAYER = 'https://www.youtube-nocookie.com'
 /** Where a video starts: a moment, and in a playlist also which one of it. */

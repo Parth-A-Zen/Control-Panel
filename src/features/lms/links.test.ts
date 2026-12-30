@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { lecturesFrom, momentText, momentsIn, noteMoment, openable, placeIn, playerOf, siteOf, tellingOf, tellsOf } from './links.ts'
+import { lecturesFrom, lecturesOfList, momentText, momentsIn, noteMoment, openable, placeIn, playerOf, playlistOf, siteOf, tellingOf, tellsOf } from './links.ts'
 
 const ID = 'abcDEF_-123'
 const at = (rest: string) => `https://www.youtube-nocookie.com/embed/${rest}`
@@ -49,6 +49,15 @@ test('a video goes on where it was stopped, and near its end from the start', ()
   assert.match(tellingOf(player, 'http://a.b', { at: 9, video: '../x' }), /videoseries/)
   for (const other of ['', 'x', 'null', '5', '{"event":"onReady"}', undefined, { a: 1 }]) assert.equal(tellsOf(other), undefined)
   assert.equal(tellsOf('{"info":{"currentTime":5}}')!.currentTime, 5)
+})
+
+test('a playlist becomes a lecture for each video', () => {
+  assert.deepEqual(['https://youtube.com/playlist?list=PL_1-a', `https://www.youtube.com/watch?v=${ID}&list=PL2`, `https://youtu.be/${ID}?list=PL3`].map(playlistOf), ['PL_1-a', 'PL2', 'PL3'])
+  assert.deepEqual([`https://youtu.be/${ID}`, 'https://a.b/playlist?list=PL1', 'https://youtube.com/playlist?list=a/b'].map(playlistOf), [null, null, null])
+  assert.deepEqual(lecturesOfList([ID, '../x', 'aaaaaaaaaaa'], new Map([[ID, ' Vectors ']]), 4), [
+    { title: 'Vectors', links: [{ name: '', url: `https://www.youtube.com/watch?v=${ID}` }] },
+    { title: 'Lecture 6', links: [{ name: '', url: 'https://www.youtube.com/watch?v=aaaaaaaaaaa' }] },
+  ])
 })
 
 test('the moments in a note are found, and nothing of it is lost', () => {
