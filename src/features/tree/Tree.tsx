@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import type { State } from '../../core/state.ts'
 import { Moves, calm } from '../../ui/moves.ts'
+import type { StoredFile } from '../files/rules.ts'
 import type { Course } from '../lms/rules.ts'
 import type { Task } from '../tasks/rules.ts'
 import { SkillCard, type EditSkills, type Open } from './SkillCard.tsx'
@@ -14,6 +15,7 @@ type Props = TreeData & {
   skills?: Skill[]
   courses?: Course[]
   tasks: Task[]
+  files: StoredFile[]
   today: string
   /** Makes a change and offers to undo it. */
   change: (what: string, change: Edit) => void
@@ -22,7 +24,7 @@ type Props = TreeData & {
 const NONE: never[] = []
 
 /** A tree to travel through: any branch can be entered, and then has the whole screen. The canvas shows it; the unseen buttons make it work with a keyboard and a screen reader. */
-export function Tree({ leaves, growth, origin, skills: saved = NONE, courses = NONE, tasks, today, change, update }: Props) {
+export function Tree({ leaves, growth, origin, skills: saved = NONE, courses = NONE, tasks, files, today, change, update }: Props) {
   const [wanted, setFocus] = useState<Id>('')
   const [times, setTimes] = useState(0)
   /** What is open on the card, for the skill it was opened on. */
@@ -161,7 +163,7 @@ export function Tree({ leaves, growth, origin, skills: saved = NONE, courses = N
       <h1 className="sr-only">Tree</h1>
       <p className="sr-only" role="status">{here && `${here.name}, ${saidOf(all, here.id)}`}</p>
       <SkillCard
-        {...{ tree: all, skills, courses, tasks, today, here, open, setOpen, go: goTo, edit }}
+        {...{ tree: all, skills, courses, tasks, files, today, here, open, setOpen, go: goTo, edit }}
         toTasks={(id, step) => {
           const task = crypto.randomUUID()
           change(`Added “${step.name}” to Tasks`, (s) => addStepTask(s, id, step.id, task))

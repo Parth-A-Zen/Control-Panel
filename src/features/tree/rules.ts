@@ -23,6 +23,8 @@ export const originAt = (origin: TreeData['origin']) => ({
 
 /** The levels a skill can have, after 0 for not started. */
 export const PIPS = [1, 2, 3, 4, 5]
+/** What each level means, from 0. */
+export const MEANINGS = ['Not started', 'Trying it out', 'With help', 'On my own', 'Hard cases too', 'Could teach it']
 export const DIFFICULTIES = { easy: 'Easy', medium: 'Medium', hard: 'Hard' }
 /** One step of the way to learn a skill. Its id is never used again, so that other things can point to it. */
 export type Step = { id: string; name: string; /** The day it was ticked, or only that it was. */ done?: string | true; /** To be done by. */ day?: string; /** The id of its task. While that is there, it has the tick and the day. */ task?: string }
@@ -30,6 +32,8 @@ export type Step = { id: string; name: string; /** The day it was ticked, or onl
 export type Direction = { id: string; name: string; steps?: Step[] }
 /** A page of the skill's own. As in the LMS, the address is checked again where it opens. */
 export type Resource = Link & { id: string }
+/** Something that shows a skill: a page, or by its id a file from Files. The name stays when the file is gone. `day` is when it was added. */
+export type Proof = { id: string; name: string; day?: string; url?: string; file?: string }
 export type Skill = {
   id: string
   /** The skill it is in. Not there at the top. */
@@ -45,6 +49,7 @@ export type Skill = {
   // The rest is only shown on a skill too, and waits in the same way.
   difficulty?: keyof typeof DIFFICULTIES
   links?: Resource[]
+  proof?: Proof[]
   /** The learning path, in order. On the tree and in the average of a set, how much of it is done counts instead of the level. */
   steps?: Step[]
   start?: string
@@ -195,7 +200,7 @@ export const toggleCourse = (skills: Skill[], id: string, course: string) => {
 }
 export const filled = <T>(list: T[]) => (list.length ? list : undefined)
 /** Changes one of the lists of a skill. An empty one is not kept. */
-export const changeList = <K extends 'steps' | 'links' | 'directions'>(skills: Skill[], id: string, key: K, how: (list: NonNullable<Skill[K]>) => NonNullable<Skill[K]>) =>
+export const changeList = <K extends 'steps' | 'links' | 'directions' | 'proof'>(skills: Skill[], id: string, key: K, how: (list: NonNullable<Skill[K]>) => NonNullable<Skill[K]>) =>
   skills.map((s) => (s.id === id ? clean({ ...s, [key]: filled<unknown>(how(s[key] ?? [])) }) : s))
 type One = { id: string }
 export const addTo = <T extends One>(list: T[], one: T) => (list.some((o) => o.id === one.id) ? list : [...list, one])
@@ -318,6 +323,7 @@ const readDetails = (s: any, id: string, ids: Set<string>) => ({
   start: dayOf(s.start),
   finish: dayOf(s.finish),
   steps: readSteps(s.steps, id, ids),
+  proof: filled(partsOf(s.proof, 'url').map((one, i): Proof => clean({ ...one, id: idOf(ids, one.id, `${id}-proof-${i + 1}`), name: wordsOf(one.name), day: dayOf(one.day), url: wordsOf(one.url) || undefined, file: wordsOf(one.file) || undefined })).filter((one) => one.name || one.url || one.file)),
   directions: filled(partsOf(s.directions, 'name').map((one, i): Direction => {
     const own = idOf(ids, one.id, `${id}-direction-${i + 1}`)
     return clean({ ...one, id: own, name: wordsOf(one.name) || 'Untitled', steps: readSteps(one.steps, own, ids) })

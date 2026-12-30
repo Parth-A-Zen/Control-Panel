@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { BLANK, aboutState, initialState, parseState, stateText, type State } from '../../core/state.ts'
 import { goBack } from '../files/rules.ts'
 import { cancelTask, deleteTask, editTask, isFinished, isInInbox, toggleTask } from '../tasks/rules.ts'
-import { addSkill, addStepTask, addTo, canMove, changeIn, changeList, changeSkill, deleteSkill, deletedSkill, dropFrom, editSkills, findSkills, isLate, isWaiting, isWithin, kindsFor, kindsIn, levelAt, linesOf, moveSkill, needsOf, parentOf, pathTo, putIn, readSkills, readyIn, saidOf, setKind, stepSkill, timelineOf, toggleCourse, toggleNeed, treeOf, usualIn, wayOn, withTasks, type Direction, type Kind, type Skill, type Step } from './rules.ts'
+import { addSkill, addStepTask, addTo, canMove, changeIn, changeList, changeSkill, deleteSkill, deletedSkill, dropFrom, editSkills, findSkills, isLate, isWaiting, isWithin, kindsFor, kindsIn, levelAt, linesOf, moveSkill, needsOf, parentOf, pathTo, putIn, readSkills, readyIn, saidOf, setKind, stepSkill, timelineOf, toggleCourse, toggleNeed, treeOf, usualIn, wayOn, withTasks, type Direction, type Kind, type Proof, type Skill, type Step } from './rules.ts'
 
 /** 'a b/a c/b' is a, with b in it, and c in that. */
 const make = (text: string): Skill[] => text.split(' ').filter(Boolean).map((one) => {
@@ -242,6 +242,14 @@ test('a skill can need others, never itself or in a circle, and waits until they
   assert.equal(read(['b'], ['c', 'c', 5, null, 'gone', 'b'], ['a', 'd']), 'ab bc cd')
   assert.equal(read('b', 7, {}), '')
   assert.deepEqual(readSkills(skills), skills)
+})
+
+test('proof is read one by one, and keeps its name when its file is gone', () => {
+  const proof: Proof[] = [{ id: 'l', name: 'Site', day: '2026-03-01', url: 'https://example.com/' }, { id: 'f', name: 'Plan.pdf', file: 'gone' }]
+  const read = (list: unknown) => readSkills([{ id: 'a', name: 'A', proof: list }])[0].proof
+  assert.deepEqual(read(proof), proof)
+  assert.deepEqual([read([]), read('x'), read([null, 4, {}, { day: '2026-03-01' }])?.length], [undefined, undefined, 1])
+  assert.deepEqual(read([{ id: 'l', url: 'a.com', day: 'soon' }, { id: 'l', name: 'B', poster: 'p' }]), [{ id: 'l', url: 'a.com', name: '' }, { id: 'l-', name: 'B', poster: 'p' }])
 })
 
 test('a skill is found by its name or note, with all the words, and names come first', () => {

@@ -3,9 +3,10 @@ import { BIN, PEN, TileMenu } from '../../ui/TileMenu.tsx'
 import { FOLDER, Icon, SEARCH } from '../../ui/icons.tsx'
 import { FindSkill } from './FindSkill.tsx'
 import { isArchived, type Course } from '../lms/rules.ts'
-import { Completion, Directions, Form, Needs, NextStep, Resources, SkillDetails, Way } from './SkillDetails.tsx'
+import { Completion, Directions, Form, Needs, NextStep, ProofList, Resources, SkillDetails, Way } from './SkillDetails.tsx'
+import type { StoredFile } from '../files/rules.ts'
 import type { Task } from '../tasks/rules.ts'
-import { DIFFICULTIES, KINDS, PIPS, addSkill, canMove, changeSkill, deleteSkill, deletedSkill, kindsFor, kindsIn, levelAt, missingOf, moveSkill, parentOf, pathTo, progressOf, readyIn, setKind, stepSkill, toggleCourse, usualIn, type Kind, type Skill, type Skills, type Step } from './rules.ts'
+import { DIFFICULTIES, KINDS, MEANINGS, PIPS, addSkill, canMove, changeSkill, deleteSkill, deletedSkill, kindsFor, kindsIn, levelAt, missingOf, moveSkill, parentOf, pathTo, progressOf, readyIn, setKind, stepSkill, toggleCourse, usualIn, type Kind, type Skill, type Skills, type Step } from './rules.ts'
 
 const LINES = 'M5 7h14M5 12h14M5 17h9'
 const STEPS = 'M4 7l1.500 1.500L9 5M4 16l1.500 1.500L9 14M13 7h7M13 16h7'
@@ -15,14 +16,14 @@ const CAP = 'M12 5L2.500 9.500 12 14l9.500-4.500zM6.500 11.500V16c1.500 1.500 3.
 /** Without words for it, there is nothing to undo. */
 export type EditSkills = (what: string, how: (skills: Skill[]) => Skill[]) => void
 /** The parts of the details of a skill. */
-const PARTS = { details: 'Plan', needs: 'Learn first' }
+const PARTS = { details: 'Plan', needs: 'Learn first', proof: 'Proof' }
 const PART = Object.keys(PARTS) as (keyof typeof PARTS)[]
 /** What is open on the card: its menu, or one of the forms that menu leads to. */
 export type Open = 'menu' | 'find' | 'ready' | keyof typeof PARTS | 'name' | 'note' | 'courses' | 'move' | 'kind' | null
-type Props = { tree: Skills; skills: Skill[]; courses: Course[]; tasks: Task[]; today: string; toTasks: (id: string, step: Step) => void; here?: Skill; open: Open; setOpen: (open: Open) => void; go: (id: string) => void; edit: EditSkills; across: string; down: string }
+type Props = { tree: Skills; skills: Skill[]; courses: Course[]; tasks: Task[]; files: StoredFile[]; today: string; toTasks: (id: string, step: Step) => void; here?: Skill; open: Open; setOpen: (open: Open) => void; go: (id: string) => void; edit: EditSkills; across: string; down: string }
 
 /** The branch, set or skill being looked at, and the place to add more to it. From the main root it only adds. */
-export function SkillCard({ tree, skills, courses, tasks, today, toTasks, here, open, setOpen, go, edit, across, down }: Props) {
+export function SkillCard({ tree, skills, courses, tasks, files, today, toTasks, here, open, setOpen, go, edit, across, down }: Props) {
   /** What gets the focus once the page has changed. */
   const next = useRef('')
   // Not a layout effect, as a menu that has just opened takes the focus in its own effect.
@@ -44,7 +45,7 @@ export function SkillCard({ tree, skills, courses, tasks, today, toTasks, here, 
   const linked = here?.courses?.flatMap((id) => courses.find((c) => c.id === id) ?? []) ?? []
   /** Only a skill has more than its level, note and courses, and only a branch has directions. */
   const skill = own?.kind === 'skill' ? here : undefined
-  const { steps = [], links = [] } = skill ?? {}
+  const { steps = [], links = [], proof = [] } = skill ?? {}
   /** Few enough to keep the card small. The rest is in the details. */
   const few = links.slice(0, Math.max(0, 3 - linked.length))
   const branch = own?.kind === 'branch' ? here : undefined
@@ -124,9 +125,14 @@ export function SkillCard({ tree, skills, courses, tasks, today, toTasks, here, 
           <div key="level" className="pips" data-glide role="group" aria-label={`Level ${skill.level} of 5`}>
             {steps.length > 0 && <span key="word" data-glide aria-hidden="true">Level</span>}
             {PIPS.map((n) => (
-              <button key={n} data-on={n <= skill.level} aria-pressed={n === skill.level} aria-label={`Level ${n}`} title={n === skill.level ? 'One down' : `Level ${n}`} onClick={() => edit('', (all) => changeSkill(all, skill.id, { level: levelAt(skill.level, n) }))}><i /></button>
+              <button key={n} data-on={n <= skill.level} aria-pressed={n === skill.level} aria-label={`Level ${n}, ${MEANINGS[n]}`} title={n === skill.level ? 'One down' : MEANINGS[n]} onClick={() => edit('', (all) => changeSkill(all, skill.id, { level: levelAt(skill.level, n) }))}><i /></button>
             ))}
           </div>
+        )}
+        {skill && skill.level > 0 && !detailed && (
+          <button key="meaning" className="skill-row skill-level" data-glide onClick={() => setOpen('proof')}>
+            <span key={skill.level} data-glide>{MEANINGS[skill.level]}</span><small key={proof.length} data-glide>{proof.length ? `${proof.length} proof${proof.length > 1 ? 's' : ''}` : 'No proof yet'}</small>
+          </button>
         )}
         {steps.length > 0 && <Completion key="far" steps={steps} part={own!.part} />}
         {detailed && skill && (
@@ -134,7 +140,7 @@ export function SkillCard({ tree, skills, courses, tasks, today, toTasks, here, 
             {PART.map((one) => <button key={one} autoFocus={one === part} className="quiet" aria-pressed={one === part} onClick={() => setOpen(one)}>{PARTS[one]}</button>)}
           </div>
         )}
-        {detailed && (skill ? part === 'needs' ? <Needs key="needs" {...{ tree, skills, skill, edit, go }} /> : <SkillDetails key="details" {...{ skill, courses: linked, tasks, today, edit, toTasks }} /> : <Directions key="directions" {...{ skill: here!, today, edit }} />)}
+        {detailed && (skill ? part === 'needs' ? <Needs key="needs" {...{ tree, skills, skill, edit, go }} /> : part === 'proof' ? <ProofList key="proof" {...{ skill, files, today, edit }} /> : <SkillDetails key="details" {...{ skill, courses: linked, tasks, today, edit, toTasks }} /> : <Directions key="directions" {...{ skill: here!, today, edit }} />)}
         {!detailed && directions.slice(0, 3).map((one) => (
           <button key={one.id} className="skill-row" data-glide onClick={() => setOpen('details')}><span>{one.name}</span><Way direction={one} today={today} /></button>
         ))}

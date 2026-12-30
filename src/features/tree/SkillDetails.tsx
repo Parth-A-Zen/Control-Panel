@@ -5,6 +5,9 @@ import { format } from '../../ui/format.ts'
 import { CLOSE, Icon, PLUS } from '../../ui/icons.tsx'
 import { Moves } from '../../ui/moves.ts'
 import { PAGES, PageLink } from '../../ui/nav.tsx'
+import { download } from '../../storage/fileStore.ts'
+import { Preview } from '../files/Preview.tsx'
+import { sortItems, type StoredFile } from '../files/rules.ts'
 import { openable, siteOf } from '../lms/links.ts'
 import { countOf, percent, type Course } from '../lms/rules.ts'
 import { GRIP, dayText } from '../tasks/TaskParts.tsx'
@@ -12,7 +15,7 @@ import type { Task } from '../tasks/rules.ts'
 import { addressOf } from '../tools/rules.ts'
 import { FindSkill } from './FindSkill.tsx'
 import type { EditSkills } from './SkillCard.tsx'
-import { DIFFICULTIES, addTo, canNeed, changeIn, changeList, changeSkill, dropFrom, isLate, isLearned, needsOf, percentOf, putIn, timelineOf, toggleNeed, wayOn, linesOf, filled, type Direction, type Resource, type Skill, type Skills, type Step } from './rules.ts'
+import { DIFFICULTIES, addTo, canNeed, changeIn, changeList, changeSkill, dropFrom, isLate, isLearned, needsOf, percentOf, putIn, timelineOf, toggleNeed, wayOn, linesOf, filled, type Direction, type Proof, type Resource, type Skill, type Skills, type Step } from './rules.ts'
 
 const OUT = 'M8 16L17 7M9.500 7H17v7.500'
 const TASK = PAGES.find((p) => p.path === '/tasks')!.icon
@@ -86,20 +89,14 @@ export function SkillDetails({ skill, courses, tasks, today, edit, toTasks }: { 
   const shown = asLine && line.length > 0
 
   const linkForm = (link?: Resource) => (
-    <Form key={link?.id ?? 'link'} label={link ? `Edit ${link.name || link.url}` : 'New link'} close={close} save={(data) => {
-      const saved = { ...link, id: link?.id ?? crypto.randomUUID(), name: textIn(data, 'called'), url: addressOf(textIn(data, 'url'))! }
+    <LinkForm key={link?.id ?? 'link'} link={link} close={close} save={(fields) => {
+      const saved = { ...link, id: link?.id ?? crypto.randomUUID(), ...fields }
       edit('', (all) => changeList(all, id, 'links', (list) => (link ? changeIn(list, link.id, saved) : addTo(list, saved))))
-    }} check={({ elements }) => {
-      const url = elements.namedItem('url') as HTMLInputElement
-      url.setCustomValidity(!url.value.trim() || addressOf(url.value) ? '' : 'Try something like example.com')
-    }} more={link && <button type="button" className="quiet" aria-label="Delete" title="Delete" onClick={() => {
+    }} remove={link && (() => {
       next.current = 'edit-link'
       setOpen('')
       edit(`Deleted “${link.name || link.url}”`, (all) => changeList(all, id, 'links', (list) => dropFrom(list, link.id)))
-    }}><Icon path={BIN} /></button>}>
-      <input name="url" autoFocus defaultValue={link?.url} {...NAME} inputMode="url" autoCapitalize="off" spellCheck={false} maxLength={2000} placeholder="example.com" aria-label="Address" />
-      <input name="called" defaultValue={link?.name} maxLength={200} autoComplete="off" placeholder="Its name, if you like" aria-label="Name" />
-    </Form>
+    })} />
   )
   const changed = links.find((l) => l.id === open)
 
@@ -171,6 +168,85 @@ export function SkillDetails({ skill, courses, tasks, today, edit, toTasks }: { 
         {open === 'link' || changed ? linkForm(changed) : <button key="add" id="edit-link" className="skill-row" data-glide onClick={() => setOpen('link')}>Add a link</button>}
       </section>
     </div>
+  )
+}
+
+function LinkForm({ link, save, remove, close }: { link?: { name: string; url?: string }; save: (fields: { name: string; url: string }) => void; remove?: () => void; close: () => void }) {
+  return (
+    <Form label={link ? `Edit ${link.name || link.url}` : 'New link'} close={close} save={(data) => save({ name: textIn(data, 'called'), url: addressOf(textIn(data, 'url'))! })} check={({ elements }) => {
+      const url = elements.namedItem('url') as HTMLInputElement
+      url.setCustomValidity(!url.value.trim() || addressOf(url.value) ? '' : 'Try something like example.com')
+    }} more={remove && <button type="button" className="quiet" aria-label="Delete" title="Delete" onClick={remove}><Icon path={BIN} /></button>}>
+      <input name="url" autoFocus defaultValue={link?.url} {...NAME} inputMode="url" autoCapitalize="off" spellCheck={false} maxLength={2000} placeholder="example.com" aria-label="Address" />
+      <input name="called" defaultValue={link?.name} maxLength={200} autoComplete="off" placeholder="Its name, if you like" aria-label="Name" />
+    </Form>
+  )
+}
+
+/** What shows that a skill is learned: links, and files from Files, which are only ever read here. */
+export function ProofList({ skill: { id, proof = [] }, files, today, edit }: { skill: Skill; files: StoredFile[]; today: string; edit: EditSkills }) {
+  /** Whose form is open: the id of one, or 'link' or 'file'. */
+  const [open, setOpen] = useState('')
+  const [preview, setPreview] = useState('')
+  const next = useRef('')
+  useEffect(() => {
+    if (next.current) document.getElementById(next.current)?.focus({ preventScroll: true })
+    next.current = ''
+  })
+  const close = () => {
+    next.current = `edit-${open}`
+    setOpen('')
+  }
+  const fileOf = (one: Proof) => files.find((f) => f.id === one.file)
+  const nameOf = (one: Proof) => one.name || fileOf(one)?.name || (one.url && siteOf(openable({ name: '', url: one.url }) ?? 'https://unknown')) || 'Untitled'
+  const save = (one: Proof | undefined, fields: Partial<Proof> & { name: string }) => {
+    const added = { id: crypto.randomUUID(), day: today, ...fields }
+    edit(one ? '' : 'Added proof', (all) => changeList(all, id, 'proof', (list) => (one ? changeIn(list, one.id, fields) : addTo(list, added))))
+  }
+  const remove = (one: Proof) => () => {
+    next.current = 'edit-link'
+    setOpen('')
+    edit(`Deleted “${nameOf(one)}”`, (all) => changeList(all, id, 'proof', (list) => dropFrom(list, one.id)))
+  }
+  const formOf = (one?: Proof) => (one ? one.url : open === 'link') ? <LinkForm key={open} link={one} close={close} save={(fields) => save(one, fields)} remove={one && remove(one)} /> : (
+    <Form key={open} label={one ? `Edit ${nameOf(one)}` : 'New file'} close={close} save={(data) => {
+      const file = one ? one.file : textIn(data, 'file')
+      save(one, { name: textIn(data, 'called') || files.find((f) => f.id === file)?.name || one?.name || '', ...(!one && { file }) })
+    }} more={one && <button type="button" className="quiet" aria-label="Delete" title="Delete" onClick={remove(one)}><Icon path={BIN} /></button>}>
+      {/* A letter chooses here, and is no shortcut. */}
+      {!one && <select name="file" autoFocus aria-label="File" onKeyDown={(e) => e.key.length === 1 && e.stopPropagation()}>{sortItems(files, { by: 'day', down: true }).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select>}
+      <input name="called" autoFocus={!!one} defaultValue={one?.name} maxLength={200} autoComplete="off" placeholder="Its name, if you like" aria-label="Name" />
+    </Form>
+  )
+  const added = (one: Proof) => one.day && <small>Added {dayText(one.day, today)}</small>
+  return (
+    <section className="skill-details" data-glide aria-label="Proof" onKeyDown={(e) => {
+      if (e.key !== 'Escape' || !open) return
+      e.stopPropagation() // or all of the details would close too
+      close()
+    }}>
+      <Moves when={open} />
+      <ul className="skill-courses skill-proof">
+        {proof.map((one) => {
+          const [url, file] = [one.url && openable({ name: '', url: one.url }), fileOf(one)]
+          return open === one.id ? <li key="form" data-glide>{formOf(one)}</li> : (
+            <li key={one.id} data-glide>
+              {url ? <a href={url} target="_blank" rel="noopener noreferrer"><span>{nameOf(one)}<span className="sr-only">, opens a new tab</span>{added(one)}</span><Icon path={OUT} /></a>
+                : file ? <button className="skill-row" onClick={() => setPreview(file.id)}><span>{nameOf(one)}</span>{added(one)}</button>
+                  : <p><span>{nameOf(one)}{one.file && <small>No longer in Files</small>}{added(one)}</span></p>}
+              <button id={`edit-${one.id}`} className="quiet" aria-label={`Edit ${nameOf(one)}`} title="Edit" onClick={() => setOpen(one.id)}><Icon path={PEN} /></button>
+            </li>
+          )
+        })}
+      </ul>
+      {open === 'link' || open === 'file' ? formOf() : (
+        <div key="add" className="skill-choice" data-glide>
+          <button id="edit-link" className="quiet" onClick={() => setOpen('link')}>Add a link</button>
+          {files.length > 0 && <button id="edit-file" className="quiet" onClick={() => setOpen('file')}>Add a file</button>}
+        </div>
+      )}
+      <Preview file={files.find((f) => f.id === preview) ?? null} close={() => setPreview('')} save={(file) => void download(file)} />
+    </section>
   )
 }
 
