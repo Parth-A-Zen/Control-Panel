@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { SHAPE, layout, parentsFirst, travel, type Branch, type Id } from './branches.ts'
+import { SHAPE, layout, nameAt, parentsFirst, travel, within as inside, type Branch, type Id } from './branches.ts'
 import { ORIGINS, addSkill, deleteSkill, isWithin, moveSkill, originAt, parentOf, pathTo, stepSkill, treeOf, type Kind, type Skill } from './rules.ts'
 
 const skill = (id: string, parent = '', name = id): Skill => ({ id, ...(parent && { parent }), name, level: id.length % 6 })
@@ -58,7 +58,7 @@ test('branches stay on screen, joined to their parent, and can turn into one ano
         assert.deepEqual([...byId.keys()].sort(), want.map((s) => s.id).sort(), 'every skill that is near enough is there, once')
         for (const b of shown) {
           assert.ok(b.x > 0 && b.x < 1600 && b.y > 0 && b.y < 900, `${name} ${origin} ${focus} ${b.id}`)
-          assert.equal(b.shape.length, SHAPE.alpha + 1)
+          assert.equal(b.shape.length, SHAPE.side + 2)
           assert.ok(b.shape.every(Number.isFinite))
           assert.deepEqual(b.shape.slice(12, 14), [b.x, b.y])
           const parent = byId.get(b.parent)
@@ -94,6 +94,32 @@ test('branches, sets and skills are told apart by size, however crowded', () => 
   }
   const entered = (id: string) => layout(treeOf(TREES.even), id, 'left')[0].shape[SHAPE.size]
   assert.ok(entered('0') > entered('0.0') && entered('0.0') > entered('0.0.0') && entered('0.0.0') === entered('0.0.0.0'))
+})
+
+test('what is near always shows its name, whole where it can, and no name covers another or a near node', () => {
+  const names = ['Art', 'Technology and engineering', 'Robotics', 'Very long name for a branch at the top', 'Music', 'Health and strength', 'Go', 'Languages of the world']
+  const kinds: Kind[] = ['branch', 'set', 'skill']
+  let [near, whole] = [0, 0]
+  for (let top = 1; top <= 8; top++) for (const within of [0, 1, 3, 6]) for (const mixed of [0, 1, 2]) {
+    const skills = grown(top, within, 2).map((s, i) => ({ ...s, name: names[(i + mixed) % 8], kind: mixed ? kinds[Math.max(0, s.id.split('.').length - 1, (i * mixed) % 3)] ?? 'skill' : undefined }))
+    for (const origin of ORIGINS) for (const focus of ['', skills[0].id]) {
+      const shown = layout(treeOf(skills), focus, origin)
+      const at = (b: Branch) => ({ ...nameAt(b.shape[SHAPE.side], b.shape[SHAPE.side + 1], b.shape[SHAPE.size], b.name.length / 2 + 1, 1), w: b.name.length / 2 + 1 })
+      const boxes = shown.filter((b) => b.labelled).map((b) => ({ b, x: inside(b.x + at(b).x * 20, at(b).w * 20), y: b.y + at(b).y * 20, w: at(b).w * 20, h: 26 }))
+      const what = `${top} with ${within}, ${mixed}, ${origin}, ${focus}`
+      for (const b of shown) if (b.depth < 2) {
+        near++
+        if (!b.name.endsWith('…') || b.name.length > 30) whole++
+        assert.ok(b.labelled, `${what}: ${b.id} has no name`)
+      }
+      for (const m of boxes) {
+        assert.ok(m.x - m.w / 2 >= 0 && m.x + m.w / 2 <= 1600 && m.y > 0 && m.y < 900, what)
+        for (const n of boxes) if (m !== n) assert.ok(Math.abs(m.x - n.x) >= (m.w + n.w) / 2 - 1e-6 || Math.abs(m.y - n.y) >= 26 - 1e-6, `${what}: ${m.b.name} over ${n.b.name}`)
+        for (const b of shown) if (b.depth < 2) assert.ok(Math.abs(m.x - b.x) >= (m.w + b.shape[SHAPE.size] * 20) / 2 || Math.abs(m.y - b.y) >= (26 + b.shape[SHAPE.size] * 20) / 2, `${what}: ${m.b.name} over ${b.id}`)
+      }
+    }
+  }
+  assert.ok(whole > 0.97 * near, `${whole} of ${near} are whole`)
 })
 
 test('nothing is drawn larger than what it is in, whatever is in what', () => {
@@ -209,7 +235,7 @@ test('moving, and a view whose skill is gone, end in the right place', () => {
     const { from, to } = travel(now, next, focus, nextFocus, tree, (id) => parentOf(old, id))
     assert.equal(from.size, next.length)
     assert.deepEqual(new Set(to.keys()), new Set([...now.keys(), ...from.keys()]))
-    for (const shape of [...from.values(), ...to.values()]) assert.ok(shape.length === SHAPE.alpha + 1 && shape.every(Number.isFinite))
+    for (const shape of [...from.values(), ...to.values()]) assert.ok(shape.length === SHAPE.side + 2 && shape.every(Number.isFinite))
   }
 })
 

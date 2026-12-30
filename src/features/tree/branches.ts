@@ -7,7 +7,7 @@ export type Branch = Point & {
   id: Id
   /** What it grows from, or ''. */
   parent: Id
-  /** Shortened when it is long. The card has all of it. */
+  /** Shortened when it is long or there is little room. The card has all of it. */
   name: string
   kind: Kind
   /** How far it is, from 0 to 1. Always 0 for a branch. */
@@ -23,9 +23,9 @@ export type Branch = Point & {
 
 /**
  * A branch is two joined curves (seven points, x then y), starting exactly where its parent ends.
- * Then: how far its strands spread at the start, middle and end; its size in rem; how solid its colour is; how leafy it is; and how visible.
+ * Then: how far its strands spread at the start, middle and end; its size in rem; how solid its colour is; how leafy it is; how visible; and on which side its name is.
  */
-export const SHAPE = { spread: 14, size: 17, fade: 18, leaf: 19, alpha: 20 } as const
+export const SHAPE = { spread: 14, size: 17, fade: 18, leaf: 19, alpha: 20, side: 21 } as const
 
 export const hash = (text: string) => [...text].reduce((n, c) => (Math.imul(n, 31) + c.charCodeAt(0)) >>> 0, 7)
 
@@ -33,8 +33,13 @@ export const hash = (text: string) => [...text].reduce((n, c) => (Math.imul(n, 3
 export const LEVELS = 3
 /** How large each kind is, in rems: among the others, and when it is the one being looked at. */
 export const REMS: Record<Kind, [among: number, entered: number]> = { branch: [2.875, 3.875], set: [2.25, 3.5], skill: [1.875, 3.25] }
-/** The most letters of a name on the tree. */
-const LETTERS = 32
+/** The most letters of a name on the tree, and what a near one is shortened to where it would not fit. */
+const LETTERS = [32, 20, 14, 9, 6]
+const cut = (name: string, letters: number) => (name.length > letters ? `${name.slice(0, letters - 1).trimEnd()}…` : name)
+/** Where a name can be: below, above, beside, or a little to one side. */
+const SIDES = [[0, 1], [0, -1], [1, 0], [-1, 0], [0.5, 1], [-0.5, 1], [0.5, -1], [-0.5, -1], [1, 0.6], [-1, 0.6], [1, -0.6], [-1, -0.6]]
+/** The middle of a name, from the middle of what it belongs to. */
+export const nameAt = (across: number, down: number, size: number, width: number, unit: number): Point => ({ x: across * (size * 0.75 + width / 2), y: down * (size * 0.75 + 0.75 * unit) })
 const FADE = [1, 0.85, 0.5, 0.24]
 /** Distance from the start for each depth. The first entry is the branch being looked at. */
 const FAR_FROM_ROOT = [0, 0.4, 0.71, 0.95]
@@ -95,13 +100,6 @@ export function layout(tree: Skills, focus: Id, origin: TreeData['origin']): Bra
   visit(tree.byId.get(focus), 0, -1, 1, 0, 0, [])
   const rems = sizes(all, tree)
 
-  const taken: { left: number; right: number; top: number; bottom: number }[] = []
-  const claim = (x: number, y: number, w: number, h: number, force = false) => {
-    const box = { left: x - w / 2, right: x + w / 2, top: y - h / 2, bottom: y + h / 2 }
-    if (!force && taken.some((t) => t.left < box.right && box.left < t.right && t.top < box.bottom && box.top < t.bottom)) return false
-    taken.push(box)
-    return true
-  }
   const unit = 16 / 0.8 // a rem, in drawing units, on a laptop screen
 
   const boughs = inside('')
@@ -127,20 +125,39 @@ export function layout(tree: Skills, focus: Id, origin: TreeData['origin']): Bra
     const points = [curves[0][0], ...curves.flatMap((c) => c.slice(1))]
     return {
       id: skill.id, parent: skill.parent ?? '', depth, ...mirror(spot),
-      name: skill.name.length > LETTERS ? `${skill.name.slice(0, LETTERS - 1).trimEnd()}…` : skill.name,
+      name: cut(skill.name, LETTERS[0]),
       kind, part,
       labelled: false,
-      shape: [...points.flatMap((p) => [p.x, p.y]), ...spread, rems[n], FADE[depth], depth === 1 || depth === 2 ? rems[n] / REMS[kind][0] : 0, 1],
+      shape: [...points.flatMap((p) => [p.x, p.y]), ...spread, rems[n], FADE[depth], depth === 1 || depth === 2 ? rems[n] / REMS[kind][0] : 0, 1, ...SIDES[0]],
       along: [0.25, 0.4, 0.55, 0.7, 0.85, 1].map((t) => pointOn(curves[1], t)),
     }
   })
 
-  // Names go to the nearest branches first, and only where there is room.
+  // Names go to the nearest first, and what is near always gets one. The rest have one only where there is room.
+  type Box = { left: number; right: number; top: number; bottom: number }
+  const boxOf = (x: number, y: number, w: number, h: number): Box => ({ left: x - w / 2, right: x + w / 2, top: y - h / 2, bottom: y + h / 2 })
+  const meets = (box: Box) => (t: Box) => t.left < box.right && box.left < t.right && t.top < box.bottom && box.top < t.bottom
   const size = (b: Branch) => b.shape[SHAPE.size] * unit
-  for (const b of branches) claim(b.x, b.y, size(b) * 1.1, size(b) * 1.1, true)
-  for (const b of [...branches].sort((m, n) => m.depth - n.depth)) {
-    const width = (b.name.length * 0.5 + 1) * unit
-    b.labelled = claim(within(b.x, width), b.y + size(b) * 0.75 + 0.75 * unit, width, 1.3 * unit)
+  const nodes = branches.map((b) => boxOf(b.x, b.y, size(b) * 1.1, size(b) * 1.1))
+  const solid = nodes.filter((_, n) => branches[n].depth < 2 || (branches[n].depth === 2 && branches[n].kind === 'branch'))
+  const names: Box[] = []
+  const rank = (b: Branch) => b.depth * 2 - (b.depth === 2 && b.kind === 'branch' ? 1 : 0)
+  for (const b of [...branches].sort((m, n) => rank(m) - rank(n))) {
+    const name = (among: Box[], sides: number[][], letters: number) => {
+      const short = cut(b.name, letters)
+      const width = (short.length * 0.5 + 1) * unit
+      return sides.some((side) => {
+        const at = nameAt(side[0], side[1], size(b), width, unit)
+        const box = boxOf(within(b.x + at.x, width), b.y + at.y, width, 1.3 * unit)
+        if (box.top < 0 || box.bottom > 900 || names.some(meets(box)) || among.some(meets(box))) return false
+        names.push(box)
+        b.name = short
+        b.shape.splice(SHAPE.side, 2, ...side)
+        return true
+      })
+    }
+    // A near one would rather cover something faint than be cut short.
+    b.labelled = rank(b) > 3 ? name(nodes, SIDES.slice(0, 1), LETTERS[0]) : name(nodes, SIDES, LETTERS[0]) || LETTERS.some((letters) => name(solid, SIDES, letters))
   }
   return branches
 }
