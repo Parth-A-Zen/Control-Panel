@@ -81,7 +81,7 @@ export function layout(tree: Skills, focus: Id, origin: TreeData['origin']): Bra
     const share = (to - from) / shares.reduce((n, s) => n + s, 0)
     // Neighbours sit nearer and further in turn, which leaves room for their names. Many side by side take more than two turns, further out when nothing follows there.
     const free = depth + 1 < LEVELS && !group.some((s) => inside(s.id).length)
-    const turns = Math.min(Math.max(2, Math.ceil((free ? 110 : 28 * REMS[tree.standing.get(group[0]?.id)?.kind ?? 'skill'][0]) / ((share / 2) * length * far[depth + 1]))), free ? Math.floor((1.02 - far[depth + 1]) / 0.07) + 1 : 3)
+    const turns = Math.min(Math.max(2, Math.ceil((free ? 110 : 28 * Math.max(...group.map((s) => REMS[tree.standing.get(s.id)!.kind][0]))) / ((share / 2) * length * far[depth + 1]))), free ? Math.floor((1.02 - far[depth + 1]) / 0.07) + 1 : 3)
     const outside = depth + 1 === LEVELS ? turns - 2 : 0
     let start = from
     group.forEach((s, i) => {
@@ -150,11 +150,11 @@ export const within = (x: number, width: number) => Math.min(Math.max(x, width /
 
 /**
  * How large each is, in rems: small enough to stay apart from the nearest. Skills side by side in the same place are alike, and so are all sets and all branches.
- * However crowded it is, a branch stays larger than its sets, and a set larger than its skills.
+ * However crowded it is, a branch stays larger than a set, a set larger than a skill, and nothing is larger than what it is in.
  */
 function sizes(all: { skill: Skill; depth: number; spot: Point }[], tree: Skills): number[] {
   const kindOf = (skill: Skill) => tree.standing.get(skill.id)!.kind
-  const groupOf = (skill: Skill) => (kindOf(skill) === 'skill' ? skill.parent! : kindOf(skill) === 'set' ? 'all sets' : 'all branches') // no id has a space in it
+  const groupOf = (skill: Skill) => (kindOf(skill) === 'skill' ? `in ${skill.parent}` : kindOf(skill)) // no id has a space in it
   const across = all.filter((a) => a.depth).sort((a, b) => a.spot.x - b.spot.x)
   const room = new Map<string, number>()
   across.forEach((a, i) => {
@@ -164,14 +164,17 @@ function sizes(all: { skill: Skill; depth: number; spot: Point }[], tree: Skills
       for (const { skill } of [a, b]) room.set(groupOf(skill), Math.min(room.get(groupOf(skill)) ?? 1, share))
     }
   })
-  /** How large the branches and sets came out. */
+  const sized = (kind: Kind, group: string, least: number, most: number) => Math.min(Math.max(REMS[kind][0] * (room.get(group) ?? 1), least), most)
+  const branch = sized('branch', 'branch', 1.375, Infinity)
+  const set = sized('set', 'set', 1, branch * 0.84)
+  /** How large the skills came out, for those in them. */
   const above = new Map<string, number>()
   return all.map(({ skill, depth }) => {
     const kind = kindOf(skill)
     if (!depth) return REMS[kind][1]
-    const least = { branch: 1.375, set: 1, skill: 0.5 }[kind]
-    const size = Math.min(Math.max(REMS[kind][0] * (room.get(groupOf(skill)) ?? 1), least), (above.get(skill.parent ?? '') ?? Infinity) * 0.84)
-    if (kind !== 'skill') above.set(skill.id, size)
+    if (kind !== 'skill') return kind === 'set' ? set : branch
+    const size = sized('skill', groupOf(skill), 0.5, Math.min(set * 0.84, above.get(skill.parent ?? '') ?? Infinity))
+    above.set(skill.id, size)
     return size
   })
 }

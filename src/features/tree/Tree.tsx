@@ -45,7 +45,7 @@ export function Tree({ leaves, growth, origin, skills = NONE, courses = NONE, ch
   const setOpen = (what: Open) => setOpened({ id: focus, what })
 
   // Only what is drawn counts, so that writing a note does not redraw the tree.
-  const drawn = useMemo(() => JSON.stringify(skills.map((s) => [s.id, s.parent, s.name, s.level])), [skills])
+  const drawn = useMemo(() => JSON.stringify(skills.map((s) => [s.id, s.parent, s.name, s.level, all.standing.get(s.id)!.kind])), [skills])
   const branches = useMemo(() => layout(all, focus, origin), [drawn, focus, origin])
 
   // When the tree is wider than the screen, start where it is rooted.

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { BLANK, aboutState, initialState, parseState, stateText } from '../../core/state.ts'
 import { goBack } from '../files/rules.ts'
-import { addSkill, changeSkill, deleteSkill, deletedSkill, isWithin, levelAt, moveSkill, parentOf, pathTo, readSkills, saidOf, stepSkill, toggleCourse, treeOf, type Skill } from './rules.ts'
+import { addSkill, canMove, changeSkill, deleteSkill, deletedSkill, isWithin, kindsFor, kindsIn, levelAt, moveSkill, parentOf, pathTo, readSkills, saidOf, setKind, stepSkill, toggleCourse, treeOf, usualIn, type Kind, type Skill } from './rules.ts'
 
 /** 'a b/a c/b' is a, with b in it, and c in that. */
 const make = (text: string): Skill[] => text.split(' ').filter(Boolean).map((one) => {
@@ -110,13 +110,67 @@ const standing = (skills: Skill[], id: string) => {
   return [kind, count, part]
 }
 
-test('what something is follows from its place, and a move changes it with all in it', () => {
-  const kinds = (skills: Skill[]) => [...treeOf(skills).standing].map(([id, { kind }]) => `${id} ${kind}`).sort().join()
-  const all = make('a b/a c/b d/c e/d z')
-  assert.equal(kinds(all), 'a branch,b set,c skill,d skill,e skill,z branch')
-  assert.equal(kinds(moveSkill(all, 'c', '')), 'a branch,b set,c branch,d set,e skill,z branch')
-  assert.equal(kinds(moveSkill(all, 'a', 'z')), 'a set,b skill,c skill,d skill,e skill,z branch')
-  assert.deepEqual(moveSkill(all, 'c', '').find((s) => s.id === 'c'), { id: 'c', name: 'C', level: 0 }, 'it is not saved')
+/** 'a:branch b:skill/a' says what each is. */
+const kinds = (skills: Skill[]) => [...treeOf(skills).standing].map(([id, { kind }]) => `${id}:${kind}`).sort().join(' ')
+const typed = (text: string) => text.split(' ').map((one) => {
+  const [, id, kind, parent] = one.match(/^(\w+)(?::(\w+))?(?:\/(\w+))?$/)!
+  return { id, ...(parent && { parent }), name: id.toUpperCase(), ...(kind && { kind }), level: 0 } as Skill
+})
+
+test('one without a kind is what is usual in its place, and loading does not write that down', () => {
+  const all = make('a b/a c/b d/c z')
+  assert.equal(kinds(all), 'a:branch b:set c:skill d:skill z:branch')
+  assert.deepEqual(readSkills(all), all)
+})
+
+test('a branch holds all three, a set no branch, and a skill only skills', () => {
+  assert.deepEqual([undefined, 'branch', 'set', 'skill'].map((k) => kindsIn(k as Kind)), [['branch', 'set', 'skill'], ['branch', 'set', 'skill'], ['set', 'skill'], ['skill']])
+  assert.deepEqual([undefined, 'branch', 'set', 'skill'].map((k) => usualIn(k as Kind)), ['branch', 'set', 'skill', 'skill'])
+  const all = typed('a:branch b:branch/a c:skill/b d:set/a e:set/d f:skill/e s:skill t:set')
+  assert.equal(kinds(all), 'a:branch b:branch c:skill d:set e:set f:skill s:skill t:set')
+  assert.deepEqual(readSkills(all), all)
+})
+
+test('a kind that cannot be is repaired, and nothing is dropped', () => {
+  assert.equal(shape(readSkills(typed('a:skill b:branch/a c:set/b d:tree/a e:set/gone'))), 'a b/a c/b d/a e')
+  assert.equal(kinds(readSkills(typed('a:skill b:branch/a c:set/b d:tree/a e:set/gone'))), 'a:skill b:skill c:skill d:skill e:set')
+  assert.equal(kinds(readSkills(typed('a:set b:branch/a c:set/b'))), 'a:set b:set c:set')
+  for (const kind of ['tree', '', 5, null, {}]) assert.deepEqual(readSkills([{ ...make('a')[0], kind }]), make('a'))
+  const read = readSkills(typed('a:skill b:branch/a c:branch/b'))
+  assert.deepEqual(readSkills(read), read)
+})
+
+test('one is added as the kind that was chosen, or the largest that still fits', () => {
+  const all = typed('a:branch b:set/a')
+  assert.deepEqual(addSkill(all, { id: 'c', name: 'C', parent: 'a', kind: 'skill' }).at(-1), { id: 'c', parent: 'a', name: 'C', kind: 'skill', level: 0 })
+  assert.equal(addSkill(all, { id: 'c', name: 'C', parent: 'b', kind: 'branch' }).at(-1)!.kind, 'set')
+  assert.equal(addSkill(all, { id: 'c', name: 'C', parent: 'gone', kind: 'skill' }).at(-1)!.kind, 'skill')
+})
+
+test('all that moves stays what it is, also when that was never saved', () => {
+  const all = make('a b/a c/b d/c z')
+  const moved = moveSkill(all, 'b', 'z')
+  assert.equal(kinds(moved), kinds(all))
+  assert.deepEqual(moved.map((s) => s.kind), [undefined, 'skill', 'skill', undefined, 'set'], 'only what moved is written down')
+  assert.equal(kinds(moveSkill(all, 'b', '')), kinds(all))
+  assert.equal(kinds(moveSkill(all, 'c', '')), kinds(all))
+  assert.equal(kinds(moveSkill(all, 'a', 'z')), kinds(all))
+  for (const [id, to] of [['a', 'b'], ['z', 'b'], ['z', 'c'], ['b', 'd']]) assert.equal(moveSkill(all, id, to), all, `${id} is too large for ${to}`)
+  const tree = treeOf(typed('a:branch b:set/a c:skill/b y:set x:skill'))
+  assert.deepEqual(['', 'a', 'b', 'c', 'x', 'y', 'gone'].filter((to) => canMove(tree, 'y', to)), ['a', 'b'])
+  assert.deepEqual(['', 'a', 'b', 'c', 'x', 'y'].filter((to) => canMove(tree, 'x', to)), ['a', 'b', 'c', 'y'])
+})
+
+test('a kind changes to one that fits what is around it and in it, and the rest stays', () => {
+  const all = make('a b/a c/b d/c')
+  const can = (id: string) => kindsFor(treeOf(all), id).join()
+  assert.deepEqual(['a', 'b', 'c', 'd'].map(can), ['branch,set', 'branch,set,skill', 'set,skill', 'skill'])
+  assert.equal(kinds(setKind(all, 'b', 'branch')), 'a:branch b:branch c:skill d:skill')
+  assert.equal(kinds(setKind(all, 'b', 'skill')), 'a:branch b:skill c:skill d:skill')
+  assert.equal(kinds(setKind(all, 'a', 'set')), 'a:set b:set c:skill d:skill')
+  for (const [id, kind] of [['a', 'skill'], ['c', 'branch'], ['d', 'set'], ['b', 'set'], ['gone', 'skill']] as const) assert.equal(setKind(all, id, kind), all)
+  const one: Skill = { id: 'a', name: 'A', level: 3, note: 'n', courses: ['x'] }
+  assert.deepEqual(setKind(setKind([one], 'a', 'set'), 'a', 'skill'), [{ ...one, kind: 'skill' }])
 })
 
 test('a set is as far as all the skills in it, at any depth, and a branch only counts them', () => {
@@ -133,11 +187,14 @@ test('a level left on a branch or a set counts for nothing, and comes back where
   assert.deepEqual(standing(all, 'a'), ['branch', 1, 0])
   assert.deepEqual(standing(all, 'z'), ['branch', 0, 0])
   assert.deepEqual(readSkills(all), all)
-  const moved = moveSkill(all, 'b', 'y')
-  assert.deepEqual(standing(moved, 'b'), ['skill', 2, 0.8])
-  assert.deepEqual(standing(moved, 'y'), ['set', 2, 0.6])
-  assert.deepEqual(standing(moved, 'z'), ['branch', 2, 0])
-  assert.deepEqual(standing(moved, 'a'), ['branch', 0, 0])
+  const now = setKind(all, 'b', 'skill')
+  assert.deepEqual(standing(now, 'b'), ['skill', 2, 0.8])
+  assert.deepEqual(standing(now, 'a'), ['branch', 2, 0])
+})
+
+test('a set counts the skills of the sets in it too, and a branch in a branch only counts', () => {
+  const all = typed('a:branch b:branch/a c:skill/b d:set/a e:set/d f:skill/e g:skill/d').map((s) => ({ ...s, level: { f: 5, g: 1 }[s.id] ?? 0 }))
+  assert.deepEqual(['a', 'b', 'd', 'e'].map((id) => standing(all, id)), [['branch', 3, 0], ['branch', 1, 0], ['set', 2, 0.6], ['set', 1, 1]])
 })
 
 test('courses never change how far anything is', () => {

@@ -26,6 +26,8 @@ export type Skill = {
   /** The skill it is in. Not there at the top. */
   parent?: string
   name: string
+  /** Chosen when it is added. One from before that has none, and is what is usual in its place. */
+  kind?: Kind
   /** Only a skill shows its own. One left from before on a branch or a set stays, for when that is a skill again. */
   level: number
   note?: string
@@ -35,11 +37,16 @@ export type Skill = {
 /** In order, for those with the same parent. Not there until the first skill, so that data without it stays the same. */
 export type SkillData = { skills?: Skill[] }
 
-/** What something is follows from its place, so it is not saved: a branch at the top, a set of skills in a branch, and skills from there on. */
-export type Kind = 'branch' | 'set' | 'skill'
-export const KINDS: Record<Kind, [one: string, more: string]> = { branch: ['branch', 'branches'], set: ['skill set', 'skill sets'], skill: ['skill', 'skills'] }
-/** What is so many steps from the top. */
-export const kindAt = (steps: number): Kind => (['branch', 'set'] as const)[steps] ?? 'skill'
+/** From large to small. Nothing goes in a smaller one: a branch can hold all three, a set of skills no branch, and a skill only skills. */
+export const KINDS = { branch: ['branch', 'branches'], set: ['skill set', 'skill sets'], skill: ['skill', 'skills'] }
+export type Kind = keyof typeof KINDS
+const ORDER = Object.keys(KINDS) as Kind[]
+/** The kinds that something can hold. The top can hold all, as a branch can. */
+export const kindsIn = (parent: Kind = 'branch') => ORDER.slice(ORDER.indexOf(parent))
+/** What goes in it when nothing else is chosen, and what one is that has no kind saved. */
+export const usualIn = (parent?: Kind): Kind => (!parent ? 'branch' : parent === 'branch' ? 'set' : 'skill')
+/** A kind that is too large for its place becomes that of what it is in. */
+const fitting = (kind: Kind | undefined, parent?: Kind) => (!kind ? usualIn(parent) : kindsIn(parent).includes(kind) ? kind : parent!)
 /** `count` is how many skills it has, with itself if it is one. `part` is how far it is, from 0 to 1: its own level, or the average of all the skills in a set. A branch is never finished, so it has none. */
 export type Standing = { kind: Kind; count: number; levels: number; part: number }
 
@@ -52,15 +59,15 @@ export function treeOf(skills: Skill[]): Skills {
     if (group) group.push(s)
     else inside.set(s.parent ?? '', [s])
   }
-  // From the top down to know what each is, and back up to add the skills together.
+  // From the top down, as what each can be depends on what it is in, and back up to add the skills together.
   const standing = new Map<string, Standing>()
-  const order = (inside.get('') ?? []).map((s) => ({ s, steps: 0 }))
-  for (const { s, steps } of order) {
-    const kind = kindAt(steps)
+  const order = [...(inside.get('') ?? [])]
+  for (const s of order) {
+    const kind = fitting(s.kind, standing.get(s.parent ?? '')?.kind)
     standing.set(s.id, { kind, count: +(kind === 'skill'), levels: kind === 'skill' ? s.level : 0, part: kind === 'skill' ? s.level / 5 : 0 })
-    for (const child of inside.get(s.id) ?? []) order.push({ s: child, steps: steps + 1 })
+    for (const child of inside.get(s.id) ?? []) order.push(child)
   }
-  for (const { s } of order.reverse()) {
+  for (const s of order.reverse()) {
     const own = standing.get(s.id)!
     if (own.kind === 'set' && own.count) own.part = own.levels / (own.count * 5)
     const up = standing.get(s.parent ?? '')
@@ -93,10 +100,27 @@ export function branchOf(tree: Skills, id: string): Set<string> {
   return all
 }
 
-/** Last among its neighbours. At the top if what it was meant for is gone by now. */
-export function addSkill(skills: Skill[], { id, name, parent }: Pick<Skill, 'id' | 'name' | 'parent'>): Skill[] {
-  if (skills.some((s) => s.id === id)) return skills
-  return [...skills, { id, ...(skills.some((s) => s.id === parent) && { parent }), name, level: 0 }]
+/** Last among its neighbours. At the top if what it was meant for is gone by now, and smaller if that can no longer hold its kind. */
+export function addSkill(skills: Skill[], { id, name, parent, kind }: Pick<Skill, 'id' | 'name' | 'parent' | 'kind'>): Skill[] {
+  const { standing } = treeOf(skills)
+  if (standing.has(id)) return skills
+  const up = standing.get(parent ?? '')
+  return [...skills, { id, ...(up && { parent }), name, ...(kind && { kind: fitting(kind, up?.kind) }), level: 0 }]
+}
+/** Saves what a skill and all in it are now, so that nothing around them can change that. */
+function keepKinds(skills: Skill[], tree: Skills, id: string) {
+  const branch = branchOf(tree, id)
+  return skills.map((s) => (branch.has(s.id) ? { ...s, kind: tree.standing.get(s.id)!.kind } : s))
+}
+/** What something can be, with what it is in and what is in it. */
+export function kindsFor(tree: Skills, id: string): Kind[] {
+  const inside = (tree.inside.get(id) ?? []).map((s) => tree.standing.get(s.id)!.kind)
+  return kindsIn(tree.standing.get(parentOf(tree, id))?.kind).filter((kind) => inside.every((one) => kindsIn(kind).includes(one)))
+}
+export function setKind(skills: Skill[], id: string, kind: Kind): Skill[] {
+  const tree = treeOf(skills)
+  if (!tree.byId.has(id) || tree.standing.get(id)!.kind === kind || !kindsFor(tree, id).includes(kind)) return skills
+  return changeSkill(keepKinds(skills, tree, id), id, { kind })
 }
 export const changeSkill = (skills: Skill[], id: string, fields: Partial<Omit<Skill, 'id' | 'parent'>>) => skills.map((s) => (s.id === id ? clean({ ...s, ...fields }) : s))
 /** The level after choosing one: that one, or one less when it is there already. */
@@ -106,12 +130,14 @@ export const toggleCourse = (skills: Skill[], id: string, course: string) => {
   const courses = linked.includes(course) ? linked.filter((c) => c !== course) : [...linked, course]
   return changeSkill(skills, id, { courses: courses.length ? courses : undefined })
 }
-/** Moves a skill with everything in it, to the end of another or of the top (''). The same skills if it cannot go there or is there already. */
+/** Whether something can go in another, or to the top (''), where it is not yet. */
+export const canMove = (tree: Skills, id: string, to: string) => tree.byId.has(id) && parentOf(tree, id) !== to && (!to || (tree.byId.has(to) && !isWithin(tree, to, id) && kindsIn(tree.standing.get(to)!.kind).includes(tree.standing.get(id)!.kind)))
+/** Moves a skill with everything in it, to the end of another or of the top (''). All stay the kind they are. The same skills if it cannot go there. */
 export function moveSkill(skills: Skill[], id: string, to: string): Skill[] {
   const tree = treeOf(skills)
-  const skill = tree.byId.get(id)
-  if (!skill || (skill.parent ?? '') === to || (to && (!tree.byId.has(to) || isWithin(tree, to, id)))) return skills
-  return [...skills.filter((s) => s !== skill), clean({ ...skill, parent: to || undefined })]
+  if (!canMove(tree, id, to)) return skills
+  const kept = keepKinds(skills, tree, id)
+  return [...kept.filter((s) => s.id !== id), clean({ ...kept.find((s) => s.id === id)!, parent: to || undefined })]
 }
 /** One step among its neighbours. */
 export function stepSkill(skills: Skill[], id: string, step: -1 | 1): Skill[] {
@@ -127,7 +153,7 @@ export function deleteSkill(skills: Skill[], id: string): Skill[] {
 /** What deleting is about to do, for the undo message. */
 export const deletedSkill = (skills: Skill[], id: string) => withInside('Deleted', skills.find((s) => s.id === id)!.name, branchOf(treeOf(skills), id).size - 1)
 
-/** Repairs what it can, and throws when something that was written would be lost. What is in a missing skill, or in a circle, comes to the top. */
+/** Repairs what it can, and throws when something that was written would be lost. What is in a missing skill, or in a circle, comes to the top. A kind that is not one is left out, and one too large for its place becomes that of what it is in. */
 export function readSkills(saved: unknown): Skill[] {
   if (!Array.isArray(saved)) throw new Error('The skills are damaged')
   const ids = new Set<string>()
@@ -139,6 +165,7 @@ export function readSkills(saved: unknown): Skill[] {
       id: idOf(ids, s.id, `skill-${i + 1}`),
       parent: typeof s.parent === 'string' && s.parent ? s.parent : undefined,
       name: textOf(s.name, 'Untitled'),
+      kind: ORDER.find((k) => k === s.kind),
       level: Math.min(numberOf(s.level) ?? 0, 5),
       note: textOf(s.note) || undefined,
       courses: courses.length ? courses : undefined,
@@ -155,5 +182,7 @@ export function readSkills(saved: unknown): Skill[] {
     }
     for (const id of path) sound.add(id)
   }
+  const { standing } = treeOf(skills)
+  for (const s of skills) if (s.kind) s.kind = standing.get(s.id)!.kind
   return skills
 }
