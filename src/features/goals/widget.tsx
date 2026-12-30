@@ -1,4 +1,4 @@
-import { Icon, PLUS } from '../../ui/icons.tsx'
+import { Icon } from '../../ui/icons.tsx'
 import { PageLink } from '../../ui/nav.tsx'
 import type { App, Widget } from '../home/widget.ts'
 import { Path } from './GoalPath.tsx'
@@ -12,7 +12,6 @@ function flip({ change, today }: App, goal: Goal, id: string) {
 
 const Start = () => (
   <PageLink className="start" href="/goals" data-glide>
-    <span className="start-line" aria-hidden="true"><i /><i /><i /><b><Icon path={PLUS} /></b></span>
     <span data-glide>Where do you want to go?</span>
   </PageLink>
 )

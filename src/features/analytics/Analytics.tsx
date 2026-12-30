@@ -2,7 +2,7 @@ import { useMemo, useState, type CSSProperties } from 'react'
 import { addDays, dateOf } from '../../core/dates.ts'
 import type { State } from '../../core/state.ts'
 import { format, formatter, longDate, sameYear } from '../../ui/format.ts'
-import { Icon, PLUS } from '../../ui/icons.tsx'
+import { Icon } from '../../ui/icons.tsx'
 import { Moves } from '../../ui/moves.ts'
 import { PAGES, PageLink } from '../../ui/nav.tsx'
 import { INSIGHTS } from './insights.ts'
@@ -92,7 +92,6 @@ export function Analytics({ state, today }: { state: State; today: string }) {
       ))}
       {!sections.length && (current ? (
         <PageLink className="start" href="/today">
-          <span className="start-line" aria-hidden="true"><i /><i /><i /><b><Icon path={PLUS} /></b></span>
           Finish one thing, and it shows here
         </PageLink>
       ) : <p key={by} className="empty">Nothing in this {by}</p>)}

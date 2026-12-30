@@ -25,9 +25,9 @@
 .home .widget-add { display: grid; place-items: center; padding: 0; }
 .widget .month button { max-width: 100%; }
 .widget-in > .habit-ring { margin: auto; text-decoration: none; --plate: var(--low); } /* its track, which would not be seen on a plate */
-.widget-body .start { grid-template-columns: minmax(0, 1fr); }
+.widget-body .start { grid-template-columns: minmax(0, 1fr); margin-block: auto; }
 .widget-body .start > :last-child { justify-self: center; }
-.widget-body:not([data-w='4']) .start { font-size: 1.5rem; gap: 1.5rem; }
+.widget-body:not([data-w='4']) .start { font-size: 1.5rem; }
 @media (min-width: 40.01rem) { .home .week[data-days='3'] { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
 /* Edit mode. Every row is as high as the next, so that places are easy to read. */

@@ -222,7 +222,6 @@ export function Finance({ finance, today, change: changeState }: Props) {
         </>
       ) : (
         <label className="start" htmlFor="new-amount">
-          <span className="start-line" aria-hidden="true"><i /><i /><i /><b><Icon path={PLUS} /></b></span>
           Start with today
         </label>
       )}

@@ -82,7 +82,6 @@ export function Habits({ habits, today, change: changeState }: { habits: Habit[]
         </>
       ) : (
         <label className="start" htmlFor="new-habit">
-          <span className="start-line" aria-hidden="true"><i /><i /><i /><b><Icon path="M12 5v14M5 12h14" /></b></span>
           Start small
         </label>
       )}

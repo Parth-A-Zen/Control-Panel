@@ -77,7 +77,7 @@ button {
   min-height: 2.5rem; padding: 0 1.25rem; border: 0; border-radius: 1.25rem;
   background: var(--metal); box-shadow: 0 0.25rem 0 var(--metal-low); color: var(--lit-ink); font-weight: 700; cursor: pointer;
 }
-button, a, .choice label, input[type='checkbox'], .title { transition: background-color 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.2s, text-decoration-color 0.15s, transform 0.1s, translate 0.2s, scale 0.2s; }
+button, a, .start, .choice label, input[type='checkbox'], .title { transition: background-color 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.2s, text-decoration-color 0.15s, transform 0.1s, translate 0.2s, scale 0.2s; }
 button:active { transform: translateY(0.1875rem); }
 button:disabled { opacity: 0.35; cursor: default; }
 .quiet { min-width: 2.5rem; padding: 0 0.625rem; background: none; box-shadow: none; color: var(--muted); }
@@ -282,13 +282,8 @@ input[type='checkbox']:checked { background: var(--lamp); border-color: var(--la
 .tiles .icon { width: 1.875rem; height: 1.875rem; stroke-width: 2.5; }
 .tiles [aria-pressed='false'] .icon { opacity: 0.35; }
 .tiles .tile-add { background: var(--low); color: var(--muted); box-shadow: none; }
-.start { display: grid; gap: 2rem; color: var(--title); text-decoration: none; font-family: 'Marcellus', 'Georgia', serif; font-size: clamp(1.75rem, 4.5vw, 2.75rem); text-align: center; }
-.start-line { display: flex; align-items: center; justify-content: space-between; padding-right: 0.75rem; background: linear-gradient(var(--line), var(--line)) center / 100% 0.75rem no-repeat; }
-.start-line i, .start-line b { rotate: 45deg; border-radius: 28%; }
-.start-line i { width: 1.75rem; height: 1.75rem; background: var(--line); box-shadow: 0.1875rem 0.1875rem 0 var(--low); }
-.start-line b { display: grid; place-items: center; width: 3.75rem; height: 3.75rem; background: var(--lamp); color: var(--lit-ink); box-shadow: 0.25rem 0.25rem 0 var(--lamp-low), 0 0 0 0.5rem color-mix(in srgb, var(--lamp) 28%, var(--wall)); transition: scale 0.2s; }
-.start-line .icon { rotate: -45deg; width: 1.75rem; height: 1.75rem; }
-.start:hover b { scale: 1.1; }
+.start { display: grid; color: var(--title); text-decoration: underline transparent 0.125rem; text-underline-offset: 0.5rem; font-family: 'Marcellus', 'Georgia', serif; font-size: clamp(1.75rem, 4.5vw, 2.75rem); text-align: center; text-wrap: balance; }
+.start:hover { text-decoration-color: currentColor; }
 @property --part { syntax: '<number>'; inherits: false; initial-value: 0; }
 .ring { transition: --part 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); width: 1.375rem; height: 1.375rem; border-radius: 50%; background: conic-gradient(var(--lamp) calc(var(--part) * 1turn), var(--band-idle) 0); mask: radial-gradient(circle, transparent 0.4rem, #000 0.45rem); }
 [data-alert] { position: relative; }

@@ -95,7 +95,6 @@ export function Courses({ courses, today, edit, archive, remove }: Props) {
       )}
       {!courses.length && !adding && (
         <button id="new-course" className="start" onClick={() => open('')}>
-          <span className="start-line" aria-hidden="true"><i /><i /><i /><b><Icon path={PLUS} /></b></span>
           Make your first course
         </button>
       )}

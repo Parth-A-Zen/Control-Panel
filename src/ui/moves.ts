@@ -8,7 +8,7 @@ export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
  * and after it, such as a day: it slides to the side the next one comes from. In style.css, --from says how far.
  * `data-name` is for one that can turn up elsewhere as a new element: it carries on from where the last one with that name was.
  */
-const PIECES = '.page main:not(.skills) > *, .paths > *, .plate, .plate > *, .band, .band > *, .tasks li, .tasks li > :not(label), .widget-more, .tiles li, .tiles li > *, .panels li, .choice > *, .path li, .path i, .start-line, .finance-spent i, .rows-line i, .hours i, .week button > *, .toast, .problem, .dock, .dock-time > *, .week > *, .note, .skill-card, [data-glide], [data-order], [data-name], .calendar, .row, .row > .grip, .row-end, .row-end > *, .books li, .books li > *, .panel, .lms-foot > *, .turn, .day > small, .chip, .timeline-head, .timeline-body, .day-panel > *, .day-panel li, .entry > *, .entry-time > *, .card, .ask, .tool > .tile-more'
+const PIECES = '.page main:not(.skills) > *, .paths > *, .plate, .plate > *, .band, .band > *, .tasks li, .tasks li > :not(label), .widget-more, .tiles li, .tiles li > *, .panels li, .choice > *, .path li, .path i, .finance-spent i, .rows-line i, .hours i, .week button > *, .toast, .problem, .dock, .dock-time > *, .week > *, .note, .skill-card, [data-glide], [data-order], [data-name], .calendar, .row, .row > .grip, .row-end, .row-end > *, .books li, .books li > *, .panel, .lms-foot > *, .turn, .day > small, .chip, .timeline-head, .timeline-body, .day-panel > *, .day-panel li, .entry > *, .entry-time > *, .card, .ask, .tool > .tile-more'
 /** Nothing in these is a piece, which saves looking. */
 const WHOLE = 'svg, .chip, .block, [data-whole]'
 /** These have a background of their own in ::before, which can change size without stretching what is on it. */
@@ -16,7 +16,7 @@ const BOXES = '.plate, .band, .dock, .week > *, .note, .book, .card, .calendar, 
 /** Small pictures, which can be stretched a little. */
 const PICTURES = '.choice > *, .tool'
 /** What has nothing around it to push, so that its real size can follow. */
-const SIZES = '.block, .path i, .start-line, .finance-spent i, .rows-line i'
+const SIZES = '.block, .path i, .finance-spent i, .rows-line i'
 /** These fill what is left over, so that an edge has to follow what makes them smaller. */
 const FILLS = '.day-panel ul'
 /** An area of the matrix with all its tasks shown. */
