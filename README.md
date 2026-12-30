@@ -9,12 +9,23 @@ npm test         # data rules
 npm run build    # type check and production build
 ```
 
+## The Windows app
+
+```
+npm run app      # makes dist-app/Control Panel
+```
+
+It takes some minutes the first time, and needs [Rust](https://rustup.rs) and the C++ part of the Visual Studio Build Tools. Making it again does not touch the `Data` in there.
+
+Put the folder anywhere you can write to and start `Control Panel.exe`. Everything is kept in `Data` beside it, so copying the whole folder, with the app closed, takes everything along. To bring data over from the browser, save it to a folder there, and then choose that folder in the app in Settings, Storage. Or copy what is in it into `Data` before the first start.
+
 ## Where things are in `src`
 
 - `app/`: the frame around every page: start, page switching, side panel, dock, backdrop
 - `features/`: one folder for each page or tool, with its screens, styles, rules (`rules.ts`) and tests together
 - `ui/`: what several features draw with: icons, menus, page links, animations, date texts, shared styles
 - `storage/`: saving in this browser and in your folder. `disk.ts` is all that touches the folder, `sync.ts` keeps it up to date
+- `windows/`: the Windows app around it all, in Rust with Tauri. `storage/windows.ts` is the only place that talks to it
 - `widgets.ts`: the list of widgets that Home can show
 - `core/`: what everything shares: all the saved data as one (`state.ts`) and days (`dates.ts`)
 - `features.ts`: the list of features that save something. `feature.ts` says what each can bring along

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { dayKey } from '../core/dates.ts'
 import type { State } from '../core/state.ts'
 import { freeName, isFolder, safeName, type Item, type StoredFile } from '../features/files/rules.ts'
-import { canUseFolders, openDisk, pickDisk, sameContents, type Disk } from './disk.ts'
+import { HERE, app, canUseFolders, inApp, openDisk, pickDisk, sameContents, type Disk } from './disk.ts'
 import { dropKept, dropPictures, folder, keep, keptIds, readKept, readNote, writeNote } from './fileStore.ts'
 import {
   BACKUPS, FILES, TRASH,
@@ -68,7 +68,7 @@ const marker = (): { id: string; name: string } | null => {
   }
 }
 
-let view: View = { at: canUseFolders() ? 'off' : 'none', name: marker()?.name ?? '', why: '', unsaved: false, busy: '', question: null }
+let view: View = { at: canUseFolders() ? 'off' : 'none', name: marker()?.name ?? (inApp ? 'Data' : ''), why: '', unsaved: false, busy: '', question: null }
 const watchers = new Set<() => void>()
 function show(next: Partial<View>) {
   view = { ...view, ...next }
@@ -117,6 +117,11 @@ folder.read = async (id) => {
   return item ? disk!.read([FILES, ...placeOf(seen, item)]) : null
 }
 
+folder.address = (id) => {
+  const item = disk && seen.get(id)
+  return item && disk!.address?.([FILES, ...placeOf(seen, item)])
+}
+
 /** If the data in this browser was cleared or replaced, nothing may be concluded from what is missing in it. */
 async function readLink(): Promise<Link | null> {
   const link = (await readNote<Link>('link')) ?? null
@@ -141,10 +146,10 @@ export function reason(e: unknown): string {
   switch (nameOf(e)) {
     case 'QuotaExceededError': return 'The disk is full.'
     case 'NotFoundError': return 'It is not there any more.'
-    case 'NotAllowedError': return 'The browser does not allow it.'
+    case 'NotAllowedError': return `${inApp ? 'Windows' : 'The browser'} does not allow it.`
     case 'NoModificationAllowedError': case 'InvalidStateError': case 'NotReadableError': return 'It may be open in another program.'
     case TAKEN: return 'That name is taken.'
-    case 'TypeError': return 'The browser does not allow that name.'
+    case 'TypeError': return `${inApp ? 'Windows' : 'The browser'} does not allow that name.`
     case 'AbortError': return 'The browser refused it.'
     default: return 'The disk did not accept it.'
   }
@@ -193,7 +198,7 @@ async function settleDoc(to: Disk, link: Link, doc: Doc, answer?: Answer, onlyLo
       if (answer?.path !== path || answer.theirs !== theirs) return { doc, theirs: theirs!, mine, saved: file!.lastModified }
       use = answer.use
       if (onlyLook) return null
-      const [other, from] = use === 'mine' ? [raw, 'the folder'] : [mine, 'the browser']
+      const [other, from] = use === 'mine' ? [raw, 'the folder'] : [mine, inApp ? 'the app' : 'the browser']
       await backUp(to, `${name} ${stamp(new Date())} from ${from}.json`, other)
     }
     if (onlyLook) return null
@@ -212,10 +217,10 @@ const when = (time: number) => new Date(time).toLocaleString(undefined, { day: '
 async function askWhich(name: string, { doc, theirs, mine, saved }: Conflict): Promise<Answer | null> {
   const use = await ask({
     title: 'Which data should be used?',
-    text: `“${name}” and this browser are different. The other one is kept in Backups, and files from both are kept.`,
+    text: `“${name}” and ${HERE} are different. The other one is kept in Backups, and files from both are kept.`,
     choices: [
       { id: 'theirs', name: 'The folder’s', note: `${doc.about(theirs)}. Saved ${when(saved)}` },
-      { id: 'mine', name: 'This browser’s', note: doc.about(mine) },
+      { id: 'mine', name: inApp ? 'The app’s' : 'This browser’s', note: doc.about(mine) },
     ],
   })
   return use === null ? null : { path: doc.path.join('/'), theirs, use: use as Answer['use'] }
@@ -389,7 +394,7 @@ async function forget(lost: Item[]) {
 // Keeping up
 
 function trouble(e: unknown) {
-  if (nameOf(e) === 'NotAllowedError') return show({ at: 'locked', unsaved: true })
+  if (nameOf(e) === 'NotAllowedError' && !inApp) return show({ at: 'locked', unsaved: true })
   show({ at: 'stuck', unsaved: true, why: nameOf(e) === 'NotFoundError' ? `“${view.name}” cannot be found. It may have been moved, renamed or unplugged.` : `“${view.name}” cannot be used. ${reason(e)}` })
 }
 function settled(): void {
@@ -466,6 +471,7 @@ async function open() {
     if (!link) {
       localStorage.removeItem(FOLDER_KEY)
       disk = null
+      if (inApp) return host ? await useData() : undefined // a tool waits until the app itself has done this
       return show({ at: 'off', name: '' })
     }
     seen = new Map(link.items.map((i) => [i.id, i]))
@@ -476,6 +482,19 @@ async function open() {
     await measure()
   } catch (e) {
     if (disk) trouble(e)
+  }
+}
+/** The Windows app has a folder from the start, which may have been filled before. */
+async function useData(answer?: Answer): Promise<void> {
+  const data = openDisk('')
+  try {
+    const conflict = await inLock(() => moveInto(data, null, false, answer)).finally(() => show({ busy: '' }))
+    if (!conflict) return settled()
+    show({ at: 'asking', unsaved: true })
+    const given = await askWhich(data.name, conflict)
+    if (given) await useData(given)
+  } catch (e) {
+    trouble(e)
   }
 }
 const start = () => void (started ??= open())
@@ -513,7 +532,7 @@ export const lookAgain = (files: boolean) => {
 
 /** Call this from a click, as the browser may have to ask. */
 export async function reconnect() {
-  if (!disk) return
+  if (!disk) return inApp ? open() : undefined
   if (!(await disk.allowed(true).catch(() => false))) return
   refused.clear()
   await run(true)
@@ -601,7 +620,7 @@ async function moveInto(next: Disk, old: Disk | null, had: boolean, answer?: Ans
 }
 
 /** Stores files, some at a time. They are on the list only once they are safe. */
-export async function addFiles(all: { file: File; entry: StoredFile }[], ready: (files: StoredFile[]) => Promise<void>, fail: (file: StoredFile, why: unknown) => void) {
+async function storeFiles(all: { file: File; entry: StoredFile }[], ready: (files: StoredFile[]) => Promise<void>, fail: (file: StoredFile, why: unknown) => void) {
   const rest = [...all]
   await saved()
   const some = async (atOnce: number, one: (next: (typeof all)[number]) => Promise<StoredFile>) => {
@@ -658,6 +677,21 @@ export async function addFiles(all: { file: File; entry: StoredFile }[], ready: 
     }
   }
 }
+
+let adding: Promise<unknown> = Promise.resolve()
+export function addFiles(...what: Parameters<typeof storeFiles>) {
+  const done = storeFiles(...what)
+  adding = Promise.allSettled([adding, done])
+  return done
+}
+
+app?.onClose(async () => {
+  document.dispatchEvent(new Event('visibilitychange')) // what is being typed is saved then
+  await adding
+  await saved()
+  await Promise.allSettled([...docs.values()].map((doc) => doc.read())) // the notes and the whiteboard save on reading
+  if (view.at === 'on') await run()
+})
 
 /** How much is in the trash. */
 export async function trashSize() {

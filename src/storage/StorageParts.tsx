@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Icon, CLOSE, FOLDER } from '../ui/icons.tsx'
 import { Moves } from '../ui/moves.ts'
 import { PageLink } from '../ui/nav.tsx'
+import { HERE } from './disk.ts'
 import { chooseFolder, reconnect, useStorage, type Question } from './sync.ts'
 import './storage.css'
 
@@ -10,8 +11,8 @@ export function StorageNotice({ alone = false }: { alone?: boolean }) {
   const { at, name, why, unsaved } = useStorage()
   const [text, button] = {
     locked: [unsaved ? 'Your last changes are only in this browser, not in the folder yet.' : 'The folder is not connected.', 'Reconnect'],
-    stuck: [`${why} Changes are kept in this browser.`, 'Try again'],
-    asking: ['The folder and this browser have different data. Changes are only kept in this browser.', 'Choose'],
+    stuck: [`${why} Changes are kept in ${HERE}.`, 'Try again'],
+    asking: [`The folder and ${HERE} have different data. Changes are only kept in ${HERE}.`, 'Choose'],
   }[at as string] ?? []
   return (
     <>

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Control Panel",
+  "mainBinaryName": "Control Panel",
+  "version": "0.1.0",
+  "identifier": "app.controlpanel.desktop",
+  "build": {
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../../dist"
+  },
+  "bundle": {
+    "publisher": "Control Panel",
+    "icon": ["icons/icon.ico"]
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self' data:; img-src 'self' blob: data:; media-src blob: http://disk.localhost; connect-src ipc: http://ipc.localhost; frame-src blob: https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'"
+    }
+  }
+}

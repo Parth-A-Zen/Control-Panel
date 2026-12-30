@@ -4,7 +4,7 @@ import { posix } from 'node:path'
 import { test } from 'node:test'
 
 const ROOT = import.meta.dirname
-const files = globSync('**/*.{ts,tsx}', { cwd: ROOT }).map((f) => f.replaceAll('\\', '/')).filter((f) => !f.endsWith('.test.ts'))
+const files = globSync('**/*.{ts,tsx}', { cwd: ROOT, exclude: ['windows/**'] }).map((f) => f.replaceAll('\\', '/')).filter((f) => !f.endsWith('.test.ts'))
 const textOf = (file: string) => readFileSync(`${ROOT}/${file}`, 'utf8')
 
 /** What a file loads from this folder. Types are gone by the time it runs, so they can come from anywhere. */
@@ -43,6 +43,14 @@ test('every import is found, so that none slips through', () => {
 
 test('rules know nothing of the browser', () => {
   for (const file of files) if (RULES.test(file)) assert.doesNotMatch(textOf(file).replace(/\/\*[^]*?\*\/|\/\/.*/g, ''), /\b(document|window|localStorage)\b/, file)
+})
+
+test('only one place knows the Windows app', () => {
+  const knows = (what: RegExp) => files.filter((f) => what.test(textOf(f)))
+  assert.deepEqual(knows(/@tauri-apps/), ['storage/windows.ts'])
+  assert.deepEqual(knows(/__TAURI/), ['storage/disk.ts'])
+  assert.deepEqual(files.filter((f) => importsOf(f).includes('storage/windows.ts')), ['storage/disk.ts'])
+  assert.doesNotMatch(textOf('storage/disk.ts'), /^import .*windows\.ts/m, 'a browser never loads it')
 })
 
 test('every feature that has facts is on the list', () => {
