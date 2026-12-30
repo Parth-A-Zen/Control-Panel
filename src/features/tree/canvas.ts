@@ -558,7 +558,7 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
       const now = next.map(([from, to]) => ({ from, to, on: true, shown: old.get(`${from} ${to}`)?.shown ?? 0 }))
       const kept = new Set(now.map((l) => `${l.from} ${l.to}`))
       links = [...now, ...links.filter((l) => !kept.has(`${l.from} ${l.to}`)).map((l) => ({ ...l, on: false }))]
-      wake()
+      if (links.length) wake()
     },
     point(id: Id | null) {
       if (id === near) return
