@@ -10,7 +10,7 @@ export type Branch = Point & {
   /** Shortened when it is long. The card has all of it. */
   name: string
   kind: Kind
-  /** How far it is, from 0 to 1. */
+  /** How far it is, from 0 to 1. Always 0 for a branch. */
   part: number
   /** Steps from the branch being looked at. */
   depth: number

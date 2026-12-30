@@ -45,7 +45,7 @@ const css = (c: Colour) => `rgb(${c[0] | 0} ${c[1] | 0} ${c[2] | 0})`
 const SIZES = Object.fromEntries(Object.entries(REMS).map(([kind, [among, entered]]) => [kind, [among, among * 1.3, entered]])) as Record<Kind, number[]>
 const LARGEST = Math.max(...Object.values(SIZES).flat())
 const CELL = 1.5
-/** The pictures of each kind: empty, full, finished, and the dark rim that goes under them. */
+/** The pictures of each kind: empty, which for a branch is all there is, full, finished, and the dark rim that goes under them. */
 const [EMPTY, FULL, DONE, RIM] = [0, 1, 2, 3]
 const CHECK = new Path2D('M-0.25 0.02l0.17 0.17L0.26 -0.16')
 /** A branch is round, a set of skills square, and a skill a diamond. `half` is how far each reaches up and down from its middle. */
@@ -315,17 +315,18 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
         const filled = was.part + (branch.part - was.part) * turned
         const done = +(was.part === 1) + (+(branch.part === 1) - +(was.part === 1)) * turned
         const node = (kind: Kind, alpha: number) => {
+          const plain = kind === 'branch'
           ctx.globalAlpha = l.now[SHAPE.alpha] * alpha
           paste(kind, RIM)
           ctx.globalAlpha *= solid(l)
           // Filled from the bottom up.
-          const line = filled <= 0 ? 1 : filled >= 1 ? 0 : 0.5 + (FORMS[kind].half * (1 - 2 * filled)) / CELL
-          if (done < 1) {
+          const line = plain || filled <= 0 ? 1 : filled >= 1 ? 0 : 0.5 + (FORMS[kind].half * (1 - 2 * filled)) / CELL
+          if (plain || done < 1) {
             paste(kind, EMPTY, 0, line)
             paste(kind, FULL, line)
           }
           ctx.globalAlpha *= done
-          if (done) paste(kind, DONE)
+          if (done && !plain) paste(kind, DONE)
         }
         // The new kind comes in over the old one, which only then goes, or the wood would show through both.
         if (was.kind !== branch.kind && turned < 1) node(was.kind, Math.min(1, 2 - 2 * turned))
@@ -368,7 +369,7 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
     KINDS.forEach((kind, k) => SIZES[kind].forEach((rems, row) => {
       const size = rems * 16 * dpr
       const middle = Math.ceil(size * CELL) / 2
-      for (const picture of [EMPTY, FULL, DONE, RIM]) {
+      for (const picture of kind === 'branch' ? [EMPTY, RIM] : [EMPTY, FULL, DONE, RIM]) {
         const place = (by: number, down = 0) => sheet.setTransform(size * by, 0, 0, size * by, (k * 4 + picture) * sheetCell + middle, row * sheetCell + middle + size * down)
         const fill = (name: (typeof TOKENS)[number]) => {
           sheet.fillStyle = css(colours[name])
@@ -382,7 +383,7 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
         place(1, 0.1)
         fill('low')
         place(1)
-        fill(picture === EMPTY ? 'rest' : picture === FULL ? 'lamp' : 'metal')
+        fill(kind === 'branch' ? 'bark' : picture === EMPTY ? 'rest' : picture === FULL ? 'lamp' : 'metal')
         if (picture !== DONE) continue
         sheet.strokeStyle = css(colours['lit-ink'])
         sheet.lineWidth = 0.07

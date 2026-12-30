@@ -119,23 +119,24 @@ test('what something is follows from its place, and a move changes it with all i
   assert.deepEqual(moveSkill(all, 'c', '').find((s) => s.id === 'c'), { id: 'c', name: 'C', level: 0 }, 'it is not saved')
 })
 
-test('a branch and a set are as far as all the skills in them, at any depth', () => {
+test('a set is as far as all the skills in it, at any depth, and a branch only counts them', () => {
   const all = levels('a b/a c/b d/c e/b f/a', { c: 5, d: 1, e: 0 })
   assert.deepEqual(standing(all, 'b'), ['set', 3, 6 / 15])
-  assert.deepEqual(standing(all, 'a'), ['branch', 3, 6 / 15])
+  assert.deepEqual(standing(all, 'a'), ['branch', 3, 0])
   assert.deepEqual(standing(all, 'c'), ['skill', 2, 1], 'a skill keeps its own level')
   assert.deepEqual(standing(all, 'f'), ['set', 0, 0], 'nothing in it')
-  assert.deepEqual(standing(levels('a b/a c/b d/b', { c: 5, d: 5 }), 'a'), ['branch', 2, 1])
+  assert.deepEqual(standing(levels('a b/a c/b d/b', { c: 5, d: 5 }), 'b'), ['set', 2, 1])
 })
 
 test('a level left on a branch or a set counts for nothing, and comes back where it is a skill', () => {
   const all = levels('a b/a c/b z y/z', { a: 5, b: 4, c: 2 })
-  assert.deepEqual(standing(all, 'a'), ['branch', 1, 0.4])
+  assert.deepEqual(standing(all, 'a'), ['branch', 1, 0])
   assert.deepEqual(standing(all, 'z'), ['branch', 0, 0])
   assert.deepEqual(readSkills(all), all)
   const moved = moveSkill(all, 'b', 'y')
   assert.deepEqual(standing(moved, 'b'), ['skill', 2, 0.8])
-  assert.deepEqual(standing(moved, 'z'), ['branch', 2, 0.6])
+  assert.deepEqual(standing(moved, 'y'), ['set', 2, 0.6])
+  assert.deepEqual(standing(moved, 'z'), ['branch', 2, 0])
   assert.deepEqual(standing(moved, 'a'), ['branch', 0, 0])
 })
 
@@ -148,14 +149,14 @@ test('courses never change how far anything is', () => {
 test('how far something is, in words', () => {
   const tree = treeOf(levels('a b/a c/b d/b e z', { c: 5, d: 4 }))
   const said = (id: string) => saidOf(tree, id)
-  assert.deepEqual(['a', 'b', 'c', 'e'].map(said), ['branch, 2 skills, 90%', 'skill set, 2 skills, 90%', 'skill, level 5 of 5', 'branch'])
+  assert.deepEqual(['a', 'b', 'c', 'e'].map(said), ['branch, 2 skills', 'skill set, 2 skills, 90%', 'skill, level 5 of 5', 'branch'])
   assert.equal(saidOf(treeOf(make('a b/a c/b')), 'c'), 'skill, not started')
-  assert.equal(saidOf(treeOf(levels('a b/a c/b', { c: 1 })), 'a'), 'branch, 1 skill, 20%')
+  assert.equal(saidOf(treeOf(levels('a b/a c/b', { c: 1 })), 'a'), 'branch, 1 skill')
 })
 
 test('progress is worked out for a very deep tree too', () => {
   const chain = Array.from({ length: 20000 }, (_, i) => ({ id: `s${i}`, ...(i && { parent: `s${i - 1}` }), name: 'x', level: 5 }))
-  assert.deepEqual(standing(chain, 's0'), ['branch', 19998, 1])
+  assert.deepEqual(standing(chain, 's1'), ['set', 19998, 1])
 })
 
 test('a skill knows what it is inside of', () => {

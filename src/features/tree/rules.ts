@@ -40,7 +40,7 @@ export type Kind = 'branch' | 'set' | 'skill'
 export const KINDS: Record<Kind, [one: string, more: string]> = { branch: ['branch', 'branches'], set: ['skill set', 'skill sets'], skill: ['skill', 'skills'] }
 /** What is so many steps from the top. */
 export const kindAt = (steps: number): Kind => (['branch', 'set'] as const)[steps] ?? 'skill'
-/** `count` is how many skills it has, with itself if it is one. `part` is how far it is, from 0 to 1: its own level, or the average of all the skills in it. */
+/** `count` is how many skills it has, with itself if it is one. `part` is how far it is, from 0 to 1: its own level, or the average of all the skills in a set. A branch is never finished, so it has none. */
 export type Standing = { kind: Kind; count: number; levels: number; part: number }
 
 /** The skills by id, those in each by its id, and how far each is. '' has those at the top. */
@@ -57,12 +57,12 @@ export function treeOf(skills: Skill[]): Skills {
   const order = (inside.get('') ?? []).map((s) => ({ s, steps: 0 }))
   for (const { s, steps } of order) {
     const kind = kindAt(steps)
-    standing.set(s.id, { kind, count: +(kind === 'skill'), levels: kind === 'skill' ? s.level : 0, part: s.level / 5 })
+    standing.set(s.id, { kind, count: +(kind === 'skill'), levels: kind === 'skill' ? s.level : 0, part: kind === 'skill' ? s.level / 5 : 0 })
     for (const child of inside.get(s.id) ?? []) order.push({ s: child, steps: steps + 1 })
   }
   for (const { s } of order.reverse()) {
     const own = standing.get(s.id)!
-    if (own.kind !== 'skill') own.part = own.count && own.levels / (own.count * 5)
+    if (own.kind === 'set' && own.count) own.part = own.levels / (own.count * 5)
     const up = standing.get(s.parent ?? '')
     if (!up) continue
     up.count += own.count
@@ -70,8 +70,8 @@ export function treeOf(skills: Skill[]): Skills {
   }
   return { byId: new Map(skills.map((s) => [s.id, s])), inside, standing }
 }
-/** How many skills something has and how far they are, such as "12 skills" and "43%". Nothing without any. */
-export const progressOf = ({ count, levels }: Standing) => (count ? [`${count} ${KINDS.skill[+(count > 1)]}`, `${percent(levels, count * 5)}%`] : [])
+/** How many skills something has, such as "12 skills", and for a set how far they are, such as "43%". Nothing without any. */
+export const progressOf = ({ kind, count, levels }: Standing) => (count ? [`${count} ${KINDS.skill[+(count > 1)]}`, ...(kind === 'set' ? [`${percent(levels, count * 5)}%`] : [])] : [])
 /** What something is and how far, in words. */
 export function saidOf(tree: Skills, id: string): string {
   const own = tree.standing.get(id)!

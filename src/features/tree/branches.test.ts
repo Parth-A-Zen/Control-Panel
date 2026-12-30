@@ -96,9 +96,9 @@ test('branches, sets and skills are told apart by size, however crowded', () => 
   assert.ok(entered('0') > entered('0.0') && entered('0.0') > entered('0.0.0') && entered('0.0.0') === entered('0.0.0.0'))
 })
 
-test('the drawing has the progress of a branch and the level of a skill', () => {
+test('the drawing has the progress of a set, none for a branch, and the level of a skill', () => {
   const all = [skill('a'), skill('b', 'a'), { ...skill('c', 'b'), level: 5 }, { ...skill('d', 'b'), level: 0 }]
-  assert.deepEqual(layout(treeOf(all), '', 'left').map((b) => [b.id, b.part]), [['a', 0.5], ['b', 0.5], ['c', 1], ['d', 0]])
+  assert.deepEqual(layout(treeOf(all), '', 'left').map((b) => [b.id, b.part]), [['a', 0], ['b', 0.5], ['c', 1], ['d', 0]])
 })
 
 test('a branch with nothing in it takes the room of one tip', () => {
