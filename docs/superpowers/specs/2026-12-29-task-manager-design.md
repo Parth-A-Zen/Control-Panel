@@ -8,7 +8,7 @@ The list is in the middle. The panel on the right has New task on top, then all 
 
 ## Parts, in the order they are built
 
-1. **New task and reminders** (done). Book, important, urgent, day, time, reminder.
+1. **New task and reminders** (done). Book, important, urgent, day, time, reminders: as many as wanted, see below.
 2. **Left over** (done). See below.
 3. **Inbox** (next). Tasks without a day are in one visible place until they get one, as All shows only tasks with a day.
 4. **Task details** (done). Notes, length, day, repeat, book and the steps inside, in the panel on the right.
@@ -16,6 +16,16 @@ The list is in the middle. The panel on the right has New task on top, then all 
 6. **Search and filters** (done). By words, book, day and length.
 7. **Several at once** (done). Move, reschedule, finish or cancel, with one undo.
 8. **Quick add in plain words.** "Pay rent tomorrow 5pm 15m", showing what was understood before it is added.
+
+## Reminders
+
+Asked for by the user: any number of them. The choices below are ours.
+
+- One field adds a reminder (at the time, 10 minutes, 1 hour or 1 day before, or an own number of minutes, hours or days, up to a year). Each is a line below it, the first to come first, with the moment it comes and a way to remove it. The same in New task, the details and the day panel.
+- Each comes by itself, once. Dismiss and In 10 minutes deal with what is due now; later ones still come. Several due at once are one card. Two that are put off come back as one.
+- A dismissed one stays in the list as "Has come". So another day or time, or the next one of a repeating task, brings all of them again. One that is past by then shows at once.
+- Saved as `remind`: a number for one, as before, and a list for several. `told` lists those dismissed or put off, and `again` is still when what was put off comes back. What is damaged is dropped; when in doubt a reminder comes once too often, not never.
+- They only come while the app is open, and the field says so.
 
 ## Left over
 

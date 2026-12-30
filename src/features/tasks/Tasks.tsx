@@ -10,8 +10,8 @@ import { Details, STEPS } from './Details.tsx'
 import { Find } from './Find.tsx'
 import { NewTask, type Kept } from './NewTask.tsx'
 import { Box, SeveralBar, newChoice, startWith } from './Several.tsx'
-import { BELL, BOLT, DAY, DayPanel, GRIP, LeftActs, NOTES, REMIND_NAMES, REPEAT, STAR, TitleField, bookName, cancelText, dayText, repeatText, rescheduled, toggleText, type TitleProps } from './TaskParts.tsx'
-import { NO_FILTER, addBook, addTask, after, branchOf, cancelTask, deleteBook, deleteTask, editTask, findTasks, groupTasks, hasReminder, isFilter, isFinished, isImportant, isLeftOver, isUrgent, lengthText, moveBook, moveTask, outline, placeTask, renameBook, stepTask, toggleTask, deleted, type Place, type Row, type Task } from './rules.ts'
+import { BELL, BOLT, DAY, DayPanel, GRIP, LeftActs, NOTES, REPEAT, STAR, TitleField, bookName, cancelText, dayText, remindersText, repeatText, rescheduled, toggleText, type TitleProps } from './TaskParts.tsx'
+import { NO_FILTER, addBook, addTask, after, ahead, branchOf, cancelTask, deleteBook, deleteTask, editTask, findTasks, groupTasks, hasReminder, isFilter, isFinished, isImportant, isLeftOver, isUrgent, lengthText, moveBook, moveTask, outline, placeTask, remindsOf, renameBook, stepTask, toggleTask, deleted, type Place, type Row, type Task } from './rules.ts'
 import './tasks.css'
 
 type Edit = (state: State) => State
@@ -282,7 +282,7 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
     const late = isLeftOver(t, today)
     const left = late && !book
     const day = t.day && (book || found || t.day !== today) && dayText(t.day, today)
-    const marks = [isImportant(t.area) && ['Important', STAR], isUrgent(t.area) && ['Urgent', BOLT], hasReminder(t) && [`Reminder, ${REMIND_NAMES[t.remind!].toLowerCase()}`, BELL], t.repeat && !t.done && [repeatText(t.repeat), REPEAT], t.notes && ['Notes', NOTES]].filter((m) => !!m)
+    const marks = [isImportant(t.area) && ['Important', STAR], isUrgent(t.area) && ['Urgent', BOLT], hasReminder(t) && [`Reminder, ${remindersText(ahead(t).length ? ahead(t) : remindsOf(t)).toLowerCase()}`, BELL], t.repeat && !t.done && [repeatText(t.repeat), REPEAT], t.notes && ['Notes', NOTES]].filter((m) => !!m)
     const forDay = { 'aria-expanded': panel === t.id, onClick: () => setPanel(panel === t.id ? null : t.id) }
     const more = <button className="quiet row-more" disabled={selecting} aria-label={`Details of ${t.title}`} aria-expanded={detailed?.id === t.id} onClick={() => { setPanel(null); setTrail(detailed?.id === t.id ? [] : [t.id]) }}><Icon path={MORE} /></button>
     return (

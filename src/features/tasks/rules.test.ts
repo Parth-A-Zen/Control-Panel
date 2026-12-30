@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { initialState, parseState, type State } from '../../core/state.ts'
 import {
-  LATER, NO_FILTER, addBook, addTask, areaOf, branchOf, cancelTask, cancelled, deleteBook, deleteTask, dueTasks, editTask, findTasks, finishTasks, finishedIn, groupTasks, matrixOf, moveBook, moveTask, moveTasks, isFilter, isImportant, isUrgent, leftOver, lengthText, outline, nextDay, remindAt, renameBook, repeatAlong, repeatFrom, rescheduleTasks, setArea, severalDone, severalMoved, severalRescheduled, stepTask, tasksFor, toggleTask, topOf, type Filter, type Repeat, type Task,
+  LATER, LONGEST, NO_FILTER, addBook, addTask, areaOf, branchOf, cameAt, cancelTask, cancelled, dealWith, deleteBook, deleteTask, dueTasks, editTask, findTasks, finishTasks, finishedIn, groupTasks, hasReminder, matrixOf, moveBook, moveTask, moveTasks, isFilter, isImportant, isUrgent, leftOver, lengthText, outline, nextDay, remindAt, remindFrom, renameBook, repeatAlong, repeatFrom, rescheduleTasks, setArea, severalDone, severalMoved, severalRescheduled, stepTask, tasksFor, toggleTask, topOf, type Filter, type Repeat, type Task,
 } from './rules.ts'
 import { periodOf } from '../analytics/rules.ts'
 
@@ -245,21 +245,23 @@ test('importance and urgency make up the area', () => {
 })
 
 /** One task on 2026-12-28. */
-const reminded = (remind: 0 | 10 | 60 | 1440, time = '14:00', day = '2026-12-28') => addTask(initialState, { id: 'a', title: 'a', day, time, remind })
+const reminded = (remind: Task['remind'], time = '14:00', day = '2026-12-28') => addTask(initialState, { id: 'a', title: 'a', day, time, remind })
 const at = (text: string) => +new Date(text)
 
 test('a reminder comes its minutes before the task, which counts from 9:00 without a time', () => {
-  const when = (...a: Parameters<typeof reminded>) => remindAt(reminded(...a).tasks[0])
+  const when = (remind: number, time?: string, day?: string) => remindAt(reminded(remind, time, day).tasks[0], remind)
   assert.equal(when(0), at('2026-12-28T14:00'))
   assert.equal(when(10), at('2026-12-28T13:50'))
   assert.equal(when(60, '00:30'), at('2026-12-27T23:30'))
   assert.equal(when(1440), at('2026-12-27T14:00'))
   assert.equal(when(0, ''), at('2026-12-28T09:00'))
+  assert.equal(when(90), at('2026-12-28T12:30'))
   // Wherever this runs, a day before is at the same time on the clock, also when that changes.
   for (let i = 0; i < 366; i++) {
     const day = new Date(2027, 0, 1 + i, 12)
     const text = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
     assert.equal(when(1440, '14:00', text), +new Date(2027, 0, i, 14))
+    assert.equal(when(7 * 1440, '14:00', text), +new Date(2027, 0, i - 6, 14))
   }
 })
 
@@ -268,10 +270,11 @@ test('due from its moment on, until it is put off, dismissed, finished or delete
   const due = (state: State, now: number) => dueTasks(state.tasks, now).map((t) => t.id).join('')
   const now = at('2026-12-28T13:50')
   assert.deepEqual([due(s, now - 1), due(s, now), due(s, at('2027-03-01T00:00'))], ['', 'a', 'a'])
-  const later = editTask(s, 'a', { again: now + LATER })
+  const later = dealWith(s, 'a', now, now + LATER)
   assert.deepEqual([due(later, now), due(later, now + LATER - 1), due(later, now + LATER)], ['', '', 'a'])
   assert.deepEqual(parseState(JSON.stringify(later)), later)
-  assert.equal(due(editTask(s, 'a', { again: now + 100 * LATER }), now), 'a', 'the clock was set back')
+  assert.equal(due(dealWith(s, 'a', now, now + 100 * LATER), now), 'a', 'the clock was set back')
+  assert.equal(due(dealWith(s, 'a', now), at('2027-03-01T00:00')), '')
   assert.equal(due(editTask(s, 'a', { remind: undefined }), now), '')
   assert.equal(due(toggleTask(s, 'a', '2026-12-28'), now), '')
   assert.equal(due(deleteTask(s, 'a'), now), '')
@@ -280,9 +283,9 @@ test('due from its moment on, until it is put off, dismissed, finished or delete
 })
 
 test('a reminder goes along to another day, and goes with the day', () => {
-  const later = editTask(reminded(10), 'a', { again: 5 })
+  const later = dealWith(reminded(10), 'a', at('2026-12-28T13:50'), 5)
   const moved = editTask(later, 'a', { day: '2026-12-30' }).tasks[0]
-  assert.deepEqual([moved.remind, 'again' in moved], [10, false])
+  assert.deepEqual([moved.remind, 'again' in moved, 'told' in moved], [10, false, false])
   assert.equal(editTask(later, 'a', { title: 'b' }).tasks[0].again, 5)
   for (const t of [editTask(later, 'a', { day: '' }).tasks[0], toggleTask(later, 'a', '2026-12-28').tasks[0], editTask(later, 'a', { remind: undefined }).tasks[0]]) assert.ok(!('remind' in t) && !('again' in t))
 })
@@ -290,10 +293,75 @@ test('a reminder goes along to another day, and goes with the day', () => {
 test('a wrong reminder is dropped, and a task without one is saved as before', () => {
   const s = reminded(10)
   const load = (edit: object) => parseState(JSON.stringify({ ...s, tasks: [{ ...s.tasks[0], ...edit }] })).tasks[0]
-  for (const remind of [5, -10, '10', null, true, {}]) assert.ok(!('remind' in load({ remind, again: 5 })) && !('again' in load({ remind, again: 5 })))
+  for (const remind of [2.5, LONGEST * 1440 + 1, [], ['10', -1], -10, '10', null, true, {}]) assert.ok(!('remind' in load({ remind, again: 5 })) && !('again' in load({ remind, again: 5 })))
   assert.ok(!('remind' in load({ day: '', time: '' })))
   assert.deepEqual([load({ again: 'x' }).remind, 'again' in load({ again: 'x' })], [10, false])
   assert.deepEqual(Object.keys(addTask(initialState, { id: 'a', title: 'a', day: '', time: '', remind: undefined }).tasks[0]), ['book', 'parent', 'folded', 'done', 'area', 'id', 'title', 'day', 'time'])
+})
+
+test('each of several reminders comes once, and dismissing or putting off one keeps the later ones', () => {
+  const s = reminded(remindFrom([0, 1440, 10, 60, 10]))
+  assert.deepEqual(s.tasks[0].remind, [1440, 60, 10, 0])
+  const day = at('2026-12-27T14:00'), hour = at('2026-12-28T13:00'), ten = at('2026-12-28T13:50'), zero = at('2026-12-28T14:00')
+  const came = (state: State, now: number) => dueTasks(state.tasks, now).map((t) => cameAt(t, now))
+  assert.deepEqual([came(s, day - 1), came(s, day), came(s, hour)], [[], [day], [hour]], 'the next one is told apart')
+  assert.deepEqual(came(s, zero + 5), [zero], 'after a while away it is there once')
+  let one = dealWith(s, 'a', day)
+  assert.deepEqual([one.tasks[0].told, came(one, hour - 1), came(one, hour)], [[1440], [], [hour]])
+  assert.deepEqual(dealWith(one, 'a', day), one, 'the same when applied twice')
+  one = dealWith(one, 'a', ten - 5 * 60000, ten + 5 * 60000) // the hour is put off past the ten minutes
+  assert.deepEqual([came(one, ten - 1), came(one, ten)], [[], [ten]])
+  one = dealWith(one, 'a', ten)
+  assert.deepEqual([came(one, ten), came(one, ten + 5 * 60000)], [[], [ten + 5 * 60000]], 'and still comes back after those are dismissed')
+  one = dealWith(one, 'a', ten + 5 * 60000)
+  assert.deepEqual([one.tasks[0].told, 'again' in one.tasks[0], hasReminder(one.tasks[0])], [[1440, 60, 10], false, true])
+  const last = dealWith(one, 'a', zero)
+  assert.deepEqual([came(last, zero), hasReminder(last.tasks[0]), last.tasks[0].remind], [[], false, [1440, 60, 10, 0]])
+  assert.deepEqual(dealWith(s, 'a', zero).tasks[0].told, [1440, 60, 10, 0], 'all at once')
+  assert.deepEqual(parseState(JSON.stringify(one)), one)
+  // Finished it is over, and on another day all come again.
+  assert.deepEqual(['remind', 'told', 'again'].filter((k) => k in toggleTask(one, 'a', '2026-12-28').tasks[0]), [])
+  const moved = editTask(last, 'a', { day: '2026-12-30' })
+  assert.deepEqual([came(moved, at('2026-12-29T13:59')), came(moved, at('2026-12-29T14:00'))], [[], [at('2026-12-29T14:00')]])
+  assert.deepEqual(dealWith(moved, 'a', zero), moved, 'moved in another tab at the same moment')
+})
+
+test('adding or removing a reminder leaves the others as they are', () => {
+  const now = at('2026-12-28T13:50')
+  const s = dealWith(reminded(10), 'a', now, now + LATER)
+  const two = editTask(s, 'a', { remind: remindFrom([10, 60 * 24 * 2, 0]) }).tasks[0]
+  assert.deepEqual([two.remind, two.told, two.again], [[2880, 10, 0], [10], now + LATER])
+  assert.equal(cameAt(two, now), at('2026-12-26T14:00'), 'one that is past comes at once')
+  const none = editTask(s, 'a', { remind: 0 }).tasks[0]
+  assert.deepEqual([none.remind, 'told' in none, 'again' in none], [0, false, false])
+})
+
+test('one reminder put off before there could be several is as it was', () => {
+  const now = at('2026-12-28T13:50'), raw = { ...reminded(10).tasks[0], again: now + LATER }
+  const s = parseState(JSON.stringify({ ...initialState, tasks: [raw] }))
+  assert.equal(JSON.stringify(s.tasks[0]), JSON.stringify(raw))
+  assert.deepEqual([dueTasks(s.tasks, now + LATER - 1).length, cameAt(s.tasks[0], now + LATER)], [0, now + LATER])
+  const two = editTask(s, 'a', { remind: [10, 0] }).tasks[0]
+  assert.deepEqual([two.told, two.again], [[10], now + LATER])
+  assert.deepEqual([dealWith(s, 'a', now + LATER).tasks[0]].map((t) => [t.told, 'again' in t]), [[[10], false]])
+})
+
+test('several reminders that are damaged are repaired', () => {
+  const load = (edit: object) => {
+    const { remind, told, again } = parseState(JSON.stringify({ ...initialState, tasks: [{ ...reminded(10).tasks[0], ...edit }] })).tasks[0]
+    return [remind, told, again]
+  }
+  assert.deepEqual(load({ remind: [0, '5', 60, 60, -3, null] }), [[60, 0], undefined, undefined])
+  assert.deepEqual(load({ remind: [15] }), [15, undefined, undefined])
+  assert.deepEqual(load({ remind: [60, 10], told: [10, 5, 10, 'x'], again: 7 }), [[60, 10], [10], 7])
+  assert.deepEqual(load({ remind: [60, 10], told: 'x', again: 7 }), [[60, 10], undefined, undefined], 'rather once too often than never')
+  assert.deepEqual(load({ remind: null, told: [10], again: 7 }), [undefined, undefined, undefined])
+})
+
+test('the next one of a repeating task has all reminders again', () => {
+  const s = dealWith(addTask(initialState, { id: 'a', title: 'a', day: '2026-12-28', time: '14:00', remind: [60, 0], repeat: { kind: 'day' } }), 'a', at('2026-12-28T13:00'), 5)
+  const next = toggleTask(s, 'a', '2026-12-28').tasks[1]
+  assert.deepEqual([next.remind, 'told' in next, 'again' in next], [[60, 0], false, false])
 })
 
 test('a search finds tasks with every word in the title or the notes, in any order, without capitals and accents', () => {
