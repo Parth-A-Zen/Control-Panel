@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { BIN, PEN, TileMenu } from '../../ui/TileMenu.tsx'
 import { FOLDER, Icon } from '../../ui/icons.tsx'
 import { isArchived, type Course } from '../lms/rules.ts'
-import { Completion, Form, NextStep, Resources, SkillDetails } from './SkillDetails.tsx'
+import { Completion, Directions, Form, NextStep, Resources, SkillDetails, Way } from './SkillDetails.tsx'
 import { DIFFICULTIES, KINDS, PIPS, addSkill, canMove, changeSkill, deleteSkill, deletedSkill, kindsFor, kindsIn, levelAt, moveSkill, parentOf, pathTo, progressOf, setKind, stepSkill, toggleCourse, usualIn, type Kind, type Skill, type Skills } from './rules.ts'
 
 const LINES = 'M5 7h14M5 12h14M5 17h9'
@@ -36,12 +36,14 @@ export function SkillCard({ tree, skills, courses, today, here, open, setOpen, g
   /** What it can be. */
   const kinds = here ? kindsFor(tree, here.id) : []
   const linked = here?.courses?.flatMap((id) => courses.find((c) => c.id === id) ?? []) ?? []
-  /** Only a skill has more than its level, note and courses. */
+  /** Only a skill has more than its level, note and courses, and only a branch has directions. */
   const skill = own?.kind === 'skill' ? here : undefined
   const { steps = [], links = [] } = skill ?? {}
   /** Few enough to keep the card small. The rest is in the details. */
   const few = links.slice(0, Math.max(0, 3 - linked.length))
-  const detailed = !!skill && open === 'details'
+  const branch = own?.kind === 'branch' ? here : undefined
+  const { directions = [] } = branch ?? {}
+  const detailed = !!(skill ?? branch) && open === 'details'
 
   const step = (by: -1 | 1, name: string, icon: string) => {
     const end = stepSkill(skills, here!.id, by) === skills
@@ -79,7 +81,7 @@ export function SkillCard({ tree, skills, courses, today, here, open, setOpen, g
               {step(-1, 'Move earlier', 'M19 12H5M11 6l-6 6 6 6')}
               {step(1, 'Move later', 'M5 12h14M13 6l6 6-6 6')}
             </div>
-            {skill && <button onClick={() => setOpen('details')}><Icon path={STEPS} />Details</button>}
+            {(skill ?? branch) && <button onClick={() => setOpen('details')}><Icon path={STEPS} />{skill ? 'Details' : 'Directions'}</button>}
             <button onClick={() => setOpen('name')}><Icon path={PEN} />Rename</button>
             <button onClick={() => setOpen('note')}><Icon path={LINES} />Note</button>
             {kinds.length > 1 && <button onClick={() => setOpen('kind')}><Icon path={SHAPES} />Type</button>}
@@ -110,7 +112,11 @@ export function SkillCard({ tree, skills, courses, today, here, open, setOpen, g
           </div>
         )}
         {steps.length > 0 && <Completion key="far" steps={steps} part={own!.part} />}
-        {detailed && <SkillDetails key="details" {...{ skill, courses: linked, today, edit }} />}
+        {detailed && (skill ? <SkillDetails key="details" {...{ skill, courses: linked, today, edit }} /> : <Directions key="directions" {...{ skill: here!, today, edit }} />)}
+        {!detailed && directions.slice(0, 3).map((one) => (
+          <button key={one.id} className="skill-row" data-glide onClick={() => setOpen('details')}><span>{one.name}</span><Way direction={one} today={today} /></button>
+        ))}
+        {!detailed && directions.length > 3 && <button key="ways" className="skill-row" data-glide onClick={() => setOpen('details')}>{directions.length - 3} more</button>}
         {steps.length > 0 && !detailed && <NextStep key="next" steps={steps} today={today} open={() => setOpen('details')} />}
         {here && !detailed && (open === 'courses' ? (
           <Form key="courses" label="Courses" close={close}>

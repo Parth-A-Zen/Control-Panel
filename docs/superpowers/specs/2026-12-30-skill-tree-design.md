@@ -15,6 +15,7 @@ The tree used to show made-up skills, to design with. Now it holds the user's ow
   - A timeline of the same plan, once it has two different days, with today in it.
   - Resources: the skill's own links, beside the linked courses.
 - **Completion** is how much of the path is done. It shows only with a path, next to the level, and each has its name. The node on the tree and the average of a set use the completion, or without a path the level, 20% each.
+- **Directions**, for branches only, from the menu of the card. Where a branch is to grow, such as "Build real robots", as many as wanted. Each has milestones in order, with a day they are planned for, if wanted, and a mark for reached, which keeps the day. Decided by the user: this shows progress in a direction and never completion, so there is no percentage, no count and no end. In words it is the last one reached and the next one. One line for each direction shows what was reached, today and what is planned, all on the same days, once there are two different ones.
 - **"…" on the card**: earlier or later among its neighbours, Details, Rename, Note, Type, Courses, Move, Delete. Each opens in the card, one at a time.
 - **Note.** Saved as it is typed. Choosing the note on the card opens it again.
 - **Move** takes everything inside along, to a place that can hold it, and never into itself. All of it stays the type it was.
@@ -24,13 +25,13 @@ Decided by the user: skills level up from evidence plus the user's confirmation.
 
 ## Data
 
-`skills?: { id, parent?, name, kind?, level, note?, courses?, difficulty?, steps?, links?, start?, finish? }[]`, with `steps: { id, name, done?, day? }[]` and `links: { id, name, url }[]`. It is a piece of its own next to the look of the tree, and absent until the first skill, so older data stays the same, byte for byte.
+`skills?: { id, parent?, name, kind?, level, note?, courses?, difficulty?, steps?, links?, start?, finish?, directions? }[]`, with `steps: { id, name, done?, day? }[]` and `links: { id, name, url }[]` and `directions: { id, name, steps? }[]`, where the steps are the milestones. It is a piece of its own next to the look of the tree, and absent until the first skill, so older data stays the same, byte for byte.
 
 - Order in the list is the order among neighbours.
 - `kind` is `branch`, `set` or `skill`. One saved before there was a choice has none, and shows as what is usual in its place: a branch at the top, a set in a branch, a skill elsewhere. Loading does not write that down. Moving it or changing its type does, for it and all in it, so that nothing changes type by itself.
 - A kind that is not one of the three is left out, as if it had none. One too large for its place, such as a branch in a skill, becomes the type of what it is in. Nothing else about it changes.
 - `courses` holds ids from the LMS. One that was deleted there is not shown, and stays in the data, as an undo can bring it back.
-- What only a skill has stays saved, unseen, while it is a set or a branch.
+- What only a skill or only a branch has stays saved, unseen, while it is something else.
 - `done` of a step is the day it was ticked, or `true` where a damaged file does not say.
 - A damaged detail is repaired or left out by itself, and never costs the skill. A step and a link have an id of their own that is used nowhere else in the tree.
 - When reading: an id that is missing or there twice gets another, always the same one. A skill whose parent is missing comes to the top, and a circle is cut open at one place. Anything written that cannot be read sets only the skills aside, as with courses.

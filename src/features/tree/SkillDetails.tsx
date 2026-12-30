@@ -10,7 +10,7 @@ import { countOf, percent, type Course } from '../lms/rules.ts'
 import { GRIP, dayText } from '../tasks/TaskParts.tsx'
 import { addressOf } from '../tools/rules.ts'
 import type { EditSkills } from './SkillCard.tsx'
-import { DIFFICULTIES, addTo, changeIn, changeList, changeSkill, dropFrom, isLate, percentOf, putIn, timelineOf, type Resource, type Skill, type Step } from './rules.ts'
+import { DIFFICULTIES, addTo, changeIn, changeList, changeSkill, dropFrom, isLate, percentOf, putIn, timelineOf, wayOn, linesOf, filled, type Direction, type Resource, type Skill, type Step } from './rules.ts'
 
 const OUT = 'M8 16L17 7M9.500 7H17v7.500'
 const NOTHING = { current: null }
@@ -65,10 +65,9 @@ export function NextStep({ steps, today, open }: { steps: Step[]; today: string;
 /** All that a skill can have beside its name, level and note, to be changed in one place. */
 export function SkillDetails({ skill, courses, today, edit }: { skill: Skill; courses: Course[]; today: string; edit: EditSkills }) {
   const { id, steps = [], links = [], start, finish, difficulty } = skill
-  /** Whose form is open: the id of a step or a link, or 'plan' or 'link'. */
+  /** Whose form is open: the id of a link, or 'plan' or 'link'. */
   const [open, setOpen] = useState('')
   const [asLine, setAsLine] = useState(false)
-  const [drag, setDrag] = useState<{ step: string; before: string | null } | null>(null)
   /** The id of what gets the focus once the page has changed. */
   const next = useRef('')
   useEffect(() => {
@@ -81,57 +80,7 @@ export function SkillDetails({ skill, courses, today, edit }: { skill: Skill; co
   }
   const line = timelineOf(skill, today)
   const shown = asLine && line.length > 0
-  const inOrder = drag ? putIn(steps, drag.step, drag.before) : steps
 
-  const move = (step: string, before: string | null) => edit('', (all) => changeList(all, id, 'steps', (list) => putIn(list, step, before)))
-  const hold = (e: PointerEvent<HTMLElement>, step: string) => {
-    const list = e.currentTarget.closest('ol')!
-    const body = list.closest('.skill-body')!
-    let before: string | null = null
-    follow(e, NOTHING, { current: '' }, ({ y }) => {
-      // As if the held one were not in the list, or the others would jump back and forth under it.
-      let top = list.getBoundingClientRect().top
-      before = ([...list.children] as HTMLElement[]).find((row) => {
-        if (row.inert || row.dataset.id === step) return false
-        top += row.offsetHeight
-        return y < top - row.offsetHeight / 2
-      })?.dataset.id ?? null
-      const edge = body.getBoundingClientRect()
-      const from = body.scrollTop
-      body.scrollTop += y < edge.top + 32 ? -6 : y > edge.bottom - 32 ? 6 : 0
-      setDrag((was) => (was?.before === before ? was : { step, before }))
-      return body.scrollTop !== from
-    }, () => setDrag(null), () => move(step, before))
-  }
-  const remove = (focus: string, what: string, how: (skills: Skill[]) => Skill[]) => {
-    next.current = focus
-    setOpen('')
-    edit(`Deleted “${what}”`, how)
-  }
-
-  const stepForm = (step: Step) => {
-    const at = steps.indexOf(step)
-    const by = (name: string, icon: string, stuck: boolean, before: string | null) => (
-      <button type="button" id={`${name} ${step.id}`} className="quiet" aria-label={name} title={name} aria-disabled={stuck} onClick={() => {
-        if (stuck) return
-        next.current = `${name} ${step.id}` // it may lose the focus as it moves
-        move(step.id, before)
-      }}><Icon path={icon} /></button>
-    )
-    return (
-      <Form label={`Edit ${step.name}`} close={close} save={(data) => {
-        const fields = { name: textIn(data, 'step'), day: textIn(data, 'day') || undefined }
-        edit('', (all) => changeList(all, id, 'steps', (list) => changeIn(list, step.id, fields)))
-      }} more={<>
-        {by('Move up', 'M12 19V5M6 11l6-6 6 6', at === 0, steps[at - 1]?.id ?? null)}
-        {by('Move down', 'M12 5v14M6 13l6 6 6-6', at === steps.length - 1, steps[at + 2]?.id ?? null)}
-        <button type="button" className="quiet" aria-label="Delete" title="Delete" onClick={() => remove('new-step', step.name, (all) => changeList(all, id, 'steps', (list) => dropFrom(list, step.id)))}><Icon path={BIN} /></button>
-      </>}>
-        <input name="step" autoFocus defaultValue={step.name} {...NAME} aria-label="Step" />
-        <label className="skill-field"><span>To be done by</span><input name="day" {...DAYS} defaultValue={step.day} /></label>
-      </Form>
-    )
-  }
   const linkForm = (link?: Resource) => (
     <Form key={link?.id ?? 'link'} label={link ? `Edit ${link.name || link.url}` : 'New link'} close={close} save={(data) => {
       const saved = { ...link, id: link?.id ?? crypto.randomUUID(), name: textIn(data, 'called'), url: addressOf(textIn(data, 'url'))! }
@@ -139,7 +88,11 @@ export function SkillDetails({ skill, courses, today, edit }: { skill: Skill; co
     }} check={({ elements }) => {
       const url = elements.namedItem('url') as HTMLInputElement
       url.setCustomValidity(!url.value.trim() || addressOf(url.value) ? '' : 'Try something like example.com')
-    }} more={link && <button type="button" className="quiet" aria-label="Delete" title="Delete" onClick={() => remove('edit-link', link.name || link.url, (all) => changeList(all, id, 'links', (list) => dropFrom(list, link.id)))}><Icon path={BIN} /></button>}>
+    }} more={link && <button type="button" className="quiet" aria-label="Delete" title="Delete" onClick={() => {
+      next.current = 'edit-link'
+      setOpen('')
+      edit(`Deleted “${link.name || link.url}”`, (all) => changeList(all, id, 'links', (list) => dropFrom(list, link.id)))
+    }}><Icon path={BIN} /></button>}>
       <input name="url" autoFocus defaultValue={link?.url} {...NAME} inputMode="url" autoCapitalize="off" spellCheck={false} maxLength={2000} placeholder="example.com" aria-label="Address" />
       <input name="called" defaultValue={link?.name} maxLength={200} autoComplete="off" placeholder="Its name, if you like" aria-label="Name" />
     </Form>
@@ -152,7 +105,7 @@ export function SkillDetails({ skill, courses, today, edit }: { skill: Skill; co
       e.stopPropagation() // or all of the details would close too
       close()
     }}>
-      <Moves when={[open, shown, drag?.step, drag?.before].join()} />
+      <Moves when={[open, shown].join()} />
       <section aria-label="Difficulty">
         <h3>Difficulty</h3>
         <div className="skill-choice">
@@ -184,28 +137,7 @@ export function SkillDetails({ skill, courses, today, edit }: { skill: Skill; co
             })}
           </ol>
         ) : (
-          <div key="steps" className="skill-steps" data-glide>
-            <ol>
-              {inOrder.map((step) => (
-                <li key={step.id} data-id={step.id} data-glide data-held={drag?.step === step.id}>
-                  {/* Room is left at the end for one more small button. */}
-                  <div className="skill-step">
-                    <span className="skill-grip" aria-hidden="true" onPointerDown={(e) => hold(e, step.id)}><Icon path={GRIP} /></span>
-                    <input type="checkbox" checked={!!step.done} aria-label={step.name} onChange={() => edit('', (all) => changeList(all, id, 'steps', (list) => changeIn(list, step.id, { done: step.done ? undefined : today })))} />
-                    <button id={`edit-${step.id}`} className="skill-row" data-done={!!step.done} aria-expanded={open === step.id} aria-description="Edit" onClick={() => (open === step.id ? close() : setOpen(step.id))}>
-                      <span key={step.name} data-glide>{step.name}</span>
-                      {step.day && <small key={byDay(step, today)} data-glide data-late={isLate(step, today)}>{byDay(step, today)}</small>}
-                    </button>
-                  </div>
-                  {open === step.id && stepForm(step)}
-                </li>
-              ))}
-            </ol>
-            <AddStep add={(name) => {
-              const step = { id: crypto.randomUUID(), name }
-              edit('', (all) => changeList(all, id, 'steps', (list) => addTo(list, step)))
-            }} />
-          </div>
+          <PathList key="steps" what="step" list={steps} today={today} change={(how, what = '') => edit(what, (all) => changeList(all, id, 'steps', how))} />
         )}
         {open === 'plan' ? (
           <Form key="plan" label="Start and finish" close={close} check={({ elements }) => {
@@ -238,6 +170,154 @@ export function SkillDetails({ skill, courses, today, edit }: { skill: Skill; co
   )
 }
 
+/** The directions of a branch, one line for each on the same days. The one that is open has its milestones under it. */
+export function Directions({ skill: { id, directions = [] }, today, edit }: { skill: Skill; today: string; edit: EditSkills }) {
+  const [open, setOpen] = useState('')
+  const days = linesOf(directions, today)
+  useEffect(() => document.querySelector<HTMLElement>('.skill-details .skill-row, #new-direction')?.focus({ preventScroll: true }), [])
+  return (
+    <section className="skill-details" data-glide aria-label="Directions">
+      <Moves when={open} />
+      <PathList what="direction" list={directions} today={today} change={(how, what = '') => edit(what, (all) => changeList(all, id, 'directions', how))}
+        open={open} setOpen={setOpen}
+        about={(one) => <Way direction={one} today={today} line={days && { today: days.today, marks: days.lines[directions.findIndex((d) => d.id === one.id)] }} />}
+        inside={(one) => <PathList what="milestone" list={one.steps ?? []} today={today} change={(how, what = '') => edit(what, (all) => changeList(all, id, 'directions', (list) => {
+          const { steps = [] } = list.find((d) => d.id === one.id) ?? {}
+          return changeIn(list, one.id, { steps: filled(how(steps)) })
+        }))} />}
+      />
+    </section>
+  )
+}
+
+/** What was reached last and what is next, with its line when there is one. The line goes on past the last day, as there is no end. */
+export function Way({ direction, today, line }: { direction: Direction; today: string; line?: { today: number; marks: { step: Step; at: number }[] } }) {
+  const { reached, next } = wayOn(direction)
+  const at = (share: number) => ({ '--at': share }) as CSSProperties
+  return (
+    <>
+      {line && line.marks.length > 0 && (
+        <span className="skill-way" aria-hidden="true">
+          <b style={at(line.today)} />
+          {line.marks.map(({ step, at: share }) => <i key={step.id} data-done={!!step.done} style={at(share)} />)}
+        </span>
+      )}
+      {reached && <small>Reached: {reached.name}</small>}
+      {next && <small>Next: {next.name}{next.day && <span data-late={isLate(next, today)}>, {isLate(next, today) ? `late, ${dayText(next.day, today)}` : dayText(next.day, today)}</span>}</small>}
+    </>
+  )
+}
+
+type ListProps<T> = {
+  what: 'step' | 'milestone' | 'direction'
+  list: T[]
+  today: string
+  change: (how: (list: T[]) => T[], what?: string) => void
+  /** Where each one opens to show what is in it, instead of its form, which then has a button. */
+  inside?: (one: T) => ReactNode
+  about?: (one: T) => ReactNode
+  open?: string
+  setOpen?: (id: string) => void
+}
+/** Steps, milestones or directions: add, rename, move and delete, and for the first two a tick and a day. */
+function PathList<T extends Step | Direction>({ what, list, today, change, inside, about, open = '', setOpen }: ListProps<T>) {
+  /** Whose form is open. */
+  const [form, setForm] = useState('')
+  const [drag, setDrag] = useState<{ id: string; before: string | null } | null>(null)
+  const next = useRef('')
+  useEffect(() => {
+    if (next.current) document.getElementById(next.current)?.focus({ preventScroll: true })
+    next.current = ''
+  })
+  const close = () => {
+    next.current = `edit-${form}`
+    setForm('')
+  }
+  const hold = (e: PointerEvent<HTMLElement>, id: string) => {
+    const rows = e.currentTarget.closest('ol')!
+    const body = rows.closest('.skill-body')!
+    let before: string | null = null
+    follow(e, NOTHING, { current: '' }, ({ y }) => {
+      // As if the held one were not in the list, or the others would jump back and forth under it.
+      let top = rows.getBoundingClientRect().top
+      before = ([...rows.children] as HTMLElement[]).find((row) => {
+        if (row.inert || row.dataset.id === id) return false
+        top += row.offsetHeight
+        return y < top - row.offsetHeight / 2
+      })?.dataset.id ?? null
+      const edge = body.getBoundingClientRect()
+      const from = body.scrollTop
+      body.scrollTop += y < edge.top + 32 ? -6 : y > edge.bottom - 32 ? 6 : 0
+      setDrag((was) => (was?.before === before ? was : { id, before }))
+      return body.scrollTop !== from
+    }, () => setDrag(null), () => change((all) => putIn(all, id, before)))
+  }
+  const formOf = (one: T) => {
+    const at = list.indexOf(one)
+    const by = (name: string, icon: string, stuck: boolean, before: string | null) => (
+      <button type="button" id={`${name} ${one.id}`} className="quiet" aria-label={name} title={name} aria-disabled={stuck} onClick={() => {
+        if (stuck) return
+        next.current = `${name} ${one.id}` // it may lose the focus as it moves
+        change((all) => putIn(all, one.id, before))
+      }}><Icon path={icon} /></button>
+    )
+    return (
+      <Form label={`Edit ${one.name}`} close={close} save={(data) => {
+        const fields = { name: textIn(data, 'step'), ...(!inside && { day: textIn(data, 'day') || undefined }) } as Partial<T>
+        change((all) => changeIn(all, one.id, fields))
+      }} more={<>
+        {by('Move up', 'M12 19V5M6 11l6-6 6 6', at === 0, list[at - 1]?.id ?? null)}
+        {by('Move down', 'M12 5v14M6 13l6 6 6-6', at === list.length - 1, list[at + 2]?.id ?? null)}
+        <button type="button" className="quiet" aria-label="Delete" title="Delete" onClick={() => {
+          next.current = `new-${what}`
+          setForm('')
+          change((all) => dropFrom(all, one.id), `Deleted “${one.name}”`)
+        }}><Icon path={BIN} /></button>
+      </>}>
+        <input name="step" autoFocus defaultValue={one.name} {...NAME} aria-label="Name" />
+        {!inside && <label className="skill-field"><span>{what === 'step' ? 'To be done by' : 'Planned for'}</span><input name="day" {...DAYS} defaultValue={(one as Step).day} /></label>}
+      </Form>
+    )
+  }
+  return (
+    <div className="skill-steps" data-glide onKeyDown={(e) => {
+      if (e.key !== 'Escape' || !form) return
+      e.stopPropagation() // or all of the details would close too
+      close()
+    }}>
+      <Moves when={[form, drag?.id, drag?.before].join()} />
+      <ol>
+        {(drag ? putIn(list, drag.id, drag.before) : list).map((one) => {
+          const step = inside ? undefined : (one as Step)
+          const edits = { id: `edit-${one.id}`, 'aria-expanded': form === one.id, onClick: () => (form === one.id ? close() : setForm(one.id)) }
+          return (
+            <li key={one.id} data-id={one.id} data-glide data-held={drag?.id === one.id}>
+              {/* Room is left at the end for one more small button. */}
+              <div className="skill-step">
+                <span className="skill-grip" aria-hidden="true" onPointerDown={(e) => hold(e, one.id)}><Icon path={GRIP} /></span>
+                {step && <input type="checkbox" checked={!!step.done} aria-label={what === 'step' ? step.name : `Reached ${step.name}`} onChange={() => change((all) => changeIn(all, one.id, { done: step.done ? undefined : today } as unknown as Partial<T>))} />}
+                <button className="skill-row" data-done={!!step?.done} {...(step ? { ...edits, 'aria-description': 'Edit' } : { 'aria-expanded': open === one.id, onClick: () => setOpen!(open === one.id ? '' : one.id) })}>
+                  <span key={one.name} data-glide>{one.name}</span>
+                  {step?.day && (what === 'step' || !step.done) && <small key={byDay(step, today)} data-glide data-late={isLate(step, today)}>{byDay(step, today)}</small>}
+                  {what === 'milestone' && typeof step?.done === 'string' && <small key="reached" data-glide>Reached {dayText(step.done, today)}</small>}
+                  {about?.(one)}
+                </button>
+                {inside && <button className="quiet" aria-label={`Edit ${one.name}`} title="Edit" {...edits}><Icon path={PEN} /></button>}
+              </div>
+              {form === one.id && formOf(one)}
+              {open === one.id && inside?.(one)}
+            </li>
+          )
+        })}
+      </ol>
+      <AddOne what={what} add={(name) => {
+        const id = crypto.randomUUID()
+        change((all) => addTo(all, { id, name } as T))
+      }} />
+    </div>
+  )
+}
+
 /** Without `save`, everything in it is saved as it is changed. `check` looks at what is typed, and `more` goes at its foot. */
 export function Form({ label, save, check, close, button = 'Save', more, children }: { label: string; save?: (data: FormData) => void; check?: (form: HTMLFormElement) => void; close: () => void; button?: string; more?: ReactNode; children: ReactNode }) {
   return (
@@ -257,7 +337,7 @@ export function Form({ label, save, check, close, button = 'Save', more, childre
 }
 
 /** Stays, to add one after another. */
-function AddStep({ add }: { add: (name: string) => void }) {
+function AddOne({ what, add }: { what: string; add: (name: string) => void }) {
   const [name, setName] = useState('')
   return (
     <form className="add" data-glide onSubmit={(e: FormEvent) => {
@@ -266,7 +346,7 @@ function AddStep({ add }: { add: (name: string) => void }) {
       add(name.trim())
       setName('')
     }}>
-      <input id="new-step" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} autoComplete="off" placeholder="New step" aria-label="New step" onKeyDown={(e) => {
+      <input id={`new-${what}`} value={name} onChange={(e) => setName(e.target.value)} maxLength={200} autoComplete="off" placeholder={`New ${what}`} aria-label={`New ${what}`} onKeyDown={(e) => {
         if (e.key !== 'Escape' || !name) return
         e.stopPropagation()
         setName('')

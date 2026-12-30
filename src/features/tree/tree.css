@@ -26,7 +26,7 @@
 .skills .skill-row { display: grid; align-content: center; min-height: 2.75rem; margin: 0 -0.625rem; padding: 0.375rem 0.625rem; border-radius: 1rem; background: none; box-shadow: none; color: var(--ink); font-weight: 400; line-height: 1.25; text-align: left; overflow-wrap: anywhere; }
 .skills .skill-row:hover { background: var(--well); }
 .skill-card small { color: var(--muted); font-size: 0.9375rem; font-variant-numeric: lining-nums tabular-nums; }
-.skill-card small[data-late='true'] { color: var(--ink); font-weight: 700; }
+.skill-card small[data-late='true'], .skill-card small [data-late='true'] { color: var(--ink); font-weight: 700; }
 
 /* All that a skill can have. The card is wider while it shows. */
 .skill-card:has(.skill-details) { width: min(28rem, 100vw - 2rem); }
@@ -49,6 +49,15 @@
 .skill-details .skill-field { display: grid; gap: 0.25rem; min-width: 0; }
 .skill-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.75rem; }
 .skills .skill-done { display: block; margin: 0.75rem 0 0 auto; }
+
+/* A direction on the days it shares with the others: where it got to, today, and what is planned. It runs on to the right. */
+.skill-way { position: relative; display: block; height: 1.25rem; margin: 0.25rem 1.5rem 0.25rem 0.4375rem; }
+.skill-way::before { content: ''; position: absolute; inset: 0.5rem -1.5rem auto -0.4375rem; height: 0.25rem; border-radius: 1rem 0 0 1rem; background: var(--low); }
+.skill-way > * { position: absolute; top: 0.625rem; left: calc(var(--at) * 100%); translate: -50% -50%; transition: left 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.skill-way b { width: 0.25rem; height: 1.25rem; border-radius: 1rem; background: var(--ink); }
+.skill-way i { width: 0.75rem; height: 0.75rem; border-radius: 50%; background: var(--muted); box-shadow: 0 0 0 0.1875rem var(--plate); }
+.skill-way [data-done='true'] { background: var(--lamp); }
+.skill-steps .skill-steps { margin: 0 0 0.75rem 1.5rem; }
 
 /* The days of a plan one under another, further apart where there is more time between them. */
 .skill-line li { position: relative; display: grid; grid-template-columns: 1rem minmax(0, 1fr) auto; align-items: center; gap: 0.875rem; min-height: 2.25rem; padding-top: calc(var(--gap) * 10rem); line-height: 1.25; overflow-wrap: anywhere; }
