@@ -1,4 +1,5 @@
-import { clean, idOf, listOf, numberOf, percent, textOf } from '../lms/rules.ts'
+import { dayNumber, isDay } from '../../core/dates.ts'
+import { clean, idOf, listOf, numberOf, percent, textOf, type Link } from '../lms/rules.ts'
 import { withInside } from '../tasks/rules.ts'
 import { swap } from '../tools/rules.ts'
 
@@ -21,6 +22,11 @@ export const originAt = (origin: TreeData['origin']) => ({
 
 /** The levels a skill can have, after 0 for not started. */
 export const PIPS = [1, 2, 3, 4, 5]
+export const DIFFICULTIES = { easy: 'Easy', medium: 'Medium', hard: 'Hard' }
+/** One step of the way to learn a skill. Its id is never used again, so that other things can point to it. */
+export type Step = { id: string; name: string; /** The day it was ticked, or only that it was. */ done?: string | true; /** To be done by. */ day?: string }
+/** A page of the skill's own. As in the LMS, the address is checked again where it opens. */
+export type Resource = Link & { id: string }
 export type Skill = {
   id: string
   /** The skill it is in. Not there at the top. */
@@ -33,6 +39,13 @@ export type Skill = {
   note?: string
   /** The ids of courses in the LMS. One that was deleted there stays, as it can come back with an undo. */
   courses?: string[]
+  // The rest is only shown on a skill too, and waits in the same way.
+  difficulty?: keyof typeof DIFFICULTIES
+  links?: Resource[]
+  /** The learning path, in order. On the tree and in the average of a set, how much of it is done counts instead of the level. */
+  steps?: Step[]
+  start?: string
+  finish?: string
 }
 /** In order, for those with the same parent. Not there until the first skill, so that data without it stays the same. */
 export type SkillData = { skills?: Skill[] }
@@ -47,8 +60,12 @@ export const kindsIn = (parent: Kind = 'branch') => ORDER.slice(ORDER.indexOf(pa
 export const usualIn = (parent?: Kind): Kind => (!parent ? 'branch' : parent === 'branch' ? 'set' : 'skill')
 /** A kind that is too large for its place becomes that of what it is in. */
 const fitting = (kind: Kind | undefined, parent?: Kind) => (!kind ? usualIn(parent) : kindsIn(parent).includes(kind) ? kind : parent!)
-/** `count` is how many skills it has, with itself if it is one. `part` is how far it is, from 0 to 1: its own level, or the average of all the skills in a set. A branch is never finished, so it has none. */
-export type Standing = { kind: Kind; count: number; levels: number; part: number }
+/** `count` is how many skills it has, with itself if it is one, and `sum` is how far those are together. `part` is how far it is, from 0 to 1. A branch is never finished, so it has none. */
+export type Standing = { kind: Kind; count: number; sum: number; part: number }
+/** How far a skill is by itself: its steps, or else its level. */
+const partOf = ({ steps, level }: Skill) => (steps?.length ? steps.filter((s) => s.done).length / steps.length : level / 5)
+/** Adding parts leaves tiny errors, and all of it has to be exactly 1. */
+const FINE = 1e9
 
 /** The skills by id, those in each by its id, and how far each is. '' has those at the top. */
 export type Skills = { byId: Map<string, Skill>; inside: Map<string, Skill[]>; standing: Map<string, Standing> }
@@ -64,26 +81,28 @@ export function treeOf(skills: Skill[]): Skills {
   const order = [...(inside.get('') ?? [])]
   for (const s of order) {
     const kind = fitting(s.kind, standing.get(s.parent ?? '')?.kind)
-    standing.set(s.id, { kind, count: +(kind === 'skill'), levels: kind === 'skill' ? s.level : 0, part: kind === 'skill' ? s.level / 5 : 0 })
+    const own = kind === 'skill' ? partOf(s) : 0
+    standing.set(s.id, { kind, count: +(kind === 'skill'), sum: own, part: own })
     for (const child of inside.get(s.id) ?? []) order.push(child)
   }
   for (const s of order.reverse()) {
     const own = standing.get(s.id)!
-    if (own.kind === 'set' && own.count) own.part = own.levels / (own.count * 5)
+    if (own.kind === 'set' && own.count) own.part = Math.round(own.sum * FINE) / (own.count * FINE)
     const up = standing.get(s.parent ?? '')
     if (!up) continue
     up.count += own.count
-    up.levels += own.levels
+    up.sum += own.sum
   }
   return { byId: new Map(skills.map((s) => [s.id, s])), inside, standing }
 }
 /** How many skills something has, such as "12 skills", and for a set how far they are, such as "43%". Nothing without any. */
-export const progressOf = ({ kind, count, levels }: Standing) => (count ? [`${count} ${KINDS.skill[+(count > 1)]}`, ...(kind === 'set' ? [`${percent(levels, count * 5)}%`] : [])] : [])
+export const progressOf = ({ kind, count, part }: Standing) => (count ? [`${count} ${KINDS.skill[+(count > 1)]}`, ...(kind === 'set' ? [`${percentOf(part)}%`] : [])] : [])
+export const percentOf = (part: number) => percent(Math.round(part * FINE), FINE)
 /** What something is and how far, in words. */
 export function saidOf(tree: Skills, id: string): string {
   const own = tree.standing.get(id)!
-  const { level } = tree.byId.get(id)!
-  return [KINDS[own.kind][0], ...(own.kind === 'skill' ? [level ? `level ${level} of 5` : 'not started'] : progressOf(own))].join(', ')
+  const { level, steps } = tree.byId.get(id)!
+  return [KINDS[own.kind][0], ...(own.kind === 'skill' ? !level && !steps ? ['not started'] : [...(level ? [`level ${level} of 5`] : []), ...(steps ? [`${percentOf(own.part)}% complete`] : [])] : progressOf(own))].join(', ')
 }
 export const parentOf = (tree: Skills, id: string) => tree.byId.get(id)?.parent ?? ''
 /** From the top down to the skill itself. */
@@ -130,6 +149,40 @@ export const toggleCourse = (skills: Skill[], id: string, course: string) => {
   const courses = linked.includes(course) ? linked.filter((c) => c !== course) : [...linked, course]
   return changeSkill(skills, id, { courses: courses.length ? courses : undefined })
 }
+const filled = <T>(list: T[]) => (list.length ? list : undefined)
+/** Changes one of the lists of a skill. An empty one is not kept. */
+export const changeList = <K extends 'steps' | 'links'>(skills: Skill[], id: string, key: K, how: (list: NonNullable<Skill[K]>) => NonNullable<Skill[K]>) =>
+  skills.map((s) => (s.id === id ? clean({ ...s, [key]: filled<unknown>(how(s[key] ?? [])) }) : s))
+type One = { id: string }
+export const addTo = <T extends One>(list: T[], one: T) => (list.some((o) => o.id === one.id) ? list : [...list, one])
+export const changeIn = <T extends One>(list: T[], id: string, fields: Partial<T>) => list.map((o) => (o.id === id ? clean({ ...o, ...fields }) : o))
+export const dropFrom = <T extends One>(list: T[], id: string) => list.filter((o) => o.id !== id)
+/** Puts one before another, or last. */
+export function putIn<T extends One>(list: T[], id: string, before: string | null): T[] {
+  const moved = list.find((o) => o.id === id)
+  if (!moved || id === before) return list
+  const rest = dropFrom(list, id)
+  const at = rest.findIndex((o) => o.id === before)
+  return rest.toSpliced(at < 0 ? rest.length : at, 0, moved)
+}
+
+export const isLate = (step: Step, today: string) => !step.done && !!step.day && step.day < today
+/** `gap` is its share of all the days, from the one before it. */
+export type Mark = { what: 'start' | 'today' | 'step' | 'finish'; day: string; name?: string; step?: Step; gap: number }
+/** The plan by day, with today in it. Nothing until it has two different days. */
+export function timelineOf({ start, finish, steps = [] }: Skill, today: string): Mark[] {
+  const marks: Omit<Mark, 'gap'>[] = [
+    ...(start ? [{ what: 'start' as const, day: start }] : []),
+    ...steps.flatMap((step) => (step.day ? [{ what: 'step' as const, day: step.day, name: step.name, step }] : [])),
+    ...(finish ? [{ what: 'finish' as const, day: finish }] : []),
+  ]
+  if (new Set(marks.map((m) => m.day)).size < 2) return []
+  const order = ['start', 'today', 'step', 'finish']
+  const all = [...marks, { what: 'today' as const, day: today }].sort((a, b) => dayNumber(a.day) - dayNumber(b.day) || order.indexOf(a.what) - order.indexOf(b.what))
+  const days = dayNumber(all.at(-1)!.day) - dayNumber(all[0].day)
+  return all.map((m, i) => ({ ...m, gap: i ? (dayNumber(m.day) - dayNumber(all[i - 1].day)) / days : 0 }))
+}
+
 /** Whether something can go in another, or to the top (''), where it is not yet. */
 export const canMove = (tree: Skills, id: string, to: string) => tree.byId.has(id) && parentOf(tree, id) !== to && (!to || (tree.byId.has(to) && !isWithin(tree, to, id) && kindsIn(tree.standing.get(to)!.kind).includes(tree.standing.get(id)!.kind)))
 /** Moves a skill with everything in it, to the end of another or of the top (''). All stay the kind they are. The same skills if it cannot go there. */
@@ -153,16 +206,31 @@ export function deleteSkill(skills: Skill[], id: string): Skill[] {
 /** What deleting is about to do, for the undo message. */
 export const deletedSkill = (skills: Skill[], id: string) => withInside('Deleted', skills.find((s) => s.id === id)!.name, branchOf(treeOf(skills), id).size - 1)
 
+const wordsOf = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '')
+const dayOf = (v: unknown) => (isDay(v) ? (v as string) : undefined)
+/** What can still be read of a list. A text alone becomes the `main` field of one. */
+const partsOf = (list: unknown, main: string): any[] => (Array.isArray(list) ? list : []).flatMap((one) => (wordsOf(one) ? { [main]: one } : typeof one === 'object' && one && !Array.isArray(one) ? one : []))
+/** The details of a skill. Damage in one is no reason to set all the skills aside, so each is repaired by itself, or left out. */
+const readDetails = (s: any, id: string, ids: Set<string>) => ({
+  difficulty: typeof s.difficulty === 'string' && Object.hasOwn(DIFFICULTIES, s.difficulty) ? s.difficulty : undefined,
+  start: dayOf(s.start),
+  finish: dayOf(s.finish),
+  steps: filled(partsOf(s.steps, 'name').map((one, i): Step => clean({ ...one, id: idOf(ids, one.id, `${id}-step-${i + 1}`), name: wordsOf(one.name) || 'Untitled', done: dayOf(one.done) ?? (one.done ? true : undefined), day: dayOf(one.day) }))),
+  links: filled(partsOf(s.links, 'url').map((one) => ({ ...one, name: wordsOf(one.name), url: wordsOf(one.url) })).filter((one) => one.name || one.url).map((one, i): Resource => ({ ...one, id: idOf(ids, one.id, `${id}-link-${i + 1}`) }))),
+})
+
 /** Repairs what it can, and throws when something that was written would be lost. What is in a missing skill, or in a circle, comes to the top. A kind that is not one is left out, and one too large for its place becomes that of what it is in. */
 export function readSkills(saved: unknown): Skill[] {
   if (!Array.isArray(saved)) throw new Error('The skills are damaged')
-  const ids = new Set<string>()
+  const [ids, within] = [new Set<string>(), new Set<string>()]
   const skills = listOf(saved, (s, i): Skill => {
     if (!Array.isArray(s.courses ?? [])) throw new Error('The skills are damaged')
     const courses = [...new Set<string>(s.courses)].filter((c) => typeof c === 'string')
+    const id = idOf(ids, s.id, `skill-${i + 1}`)
     return clean({
       ...s,
-      id: idOf(ids, s.id, `skill-${i + 1}`),
+      ...readDetails(s, id, within),
+      id,
       parent: typeof s.parent === 'string' && s.parent ? s.parent : undefined,
       name: textOf(s.name, 'Untitled'),
       kind: ORDER.find((k) => k === s.kind),

@@ -7,9 +7,15 @@ The tree used to show made-up skills, to design with. Now it holds the user's ow
 - **Add.** A field on the card adds a skill at the top, or inside the skill being looked at. Enter adds and leaves the field ready for the next one.
 - **Three types**, chosen by the user: branch (Tech), skill set (Robotics) and skill. A branch can hold all three, a skill set holds skill sets and skills, and a skill holds skills. The top takes any. So nothing sits inside a smaller type.
 - **Choosing the type.** The field has the types that fit there beside it, with a branch chosen at the top, a skill set in a branch and a skill elsewhere. What was chosen last stays for the next one in the same place. "Type" on the card changes it later, to one that fits what it is in and what is in it.
-- **Progress.** Branches and sets have no level of their own, and say how many skills are in them, at any depth. A set also shows the average level of those. A branch does not: it is an open field that is never finished, decided by the user. A skill with skills inside keeps its own level, and it and those inside count as one each. A level saved on what is now a branch or a set stays in the data, unseen and uncounted, until it is a skill again.
-- **Level**, for skills only. Five pips. Choosing one sets the level, and choosing the current one takes it one down.
-- **"…" on the card**: earlier or later among its neighbours, Rename, Note, Type, Courses, Move, Delete. Each opens in the card, one at a time.
+- **Progress.** Branches and sets have no level of their own, and say how many skills are in them, at any depth. A set also shows how far those are on average. A branch does not: it is an open field that is never finished, decided by the user. A skill with skills inside keeps its own level, and it and those inside count as one each. A level saved on what is now a branch or a set stays in the data, unseen and uncounted, until it is a skill again.
+- **Level**, for skills only. Five pips. Choosing one sets the level, and choosing the current one takes it one down. It says how good the user is, and is only set by hand.
+- **Details**, for skills only, from the menu of the card or its next step. All of it is optional:
+  - Difficulty: easy, medium or hard.
+  - A learning path: steps in order, each with a tick and a day to be done by, if wanted. They are dragged, or moved with buttons. The skill can have a start and a finish day.
+  - A timeline of the same plan, once it has two different days, with today in it.
+  - Resources: the skill's own links, beside the linked courses.
+- **Completion** is how much of the path is done. It shows only with a path, next to the level, and each has its name. The node on the tree and the average of a set use the completion, or without a path the level, 20% each.
+- **"…" on the card**: earlier or later among its neighbours, Details, Rename, Note, Type, Courses, Move, Delete. Each opens in the card, one at a time.
 - **Note.** Saved as it is typed. Choosing the note on the card opens it again.
 - **Move** takes everything inside along, to a place that can hold it, and never into itself. All of it stays the type it was.
 - **Delete** takes everything inside along, says how many, and can be undone.
@@ -18,12 +24,15 @@ Decided by the user: skills level up from evidence plus the user's confirmation.
 
 ## Data
 
-`skills?: { id, parent?, name, kind?, level, note?, courses? }[]`, a piece of its own next to the look of the tree. It is absent until the first skill, so older data stays the same, byte for byte.
+`skills?: { id, parent?, name, kind?, level, note?, courses?, difficulty?, steps?, links?, start?, finish? }[]`, with `steps: { id, name, done?, day? }[]` and `links: { id, name, url }[]`. It is a piece of its own next to the look of the tree, and absent until the first skill, so older data stays the same, byte for byte.
 
 - Order in the list is the order among neighbours.
 - `kind` is `branch`, `set` or `skill`. One saved before there was a choice has none, and shows as what is usual in its place: a branch at the top, a set in a branch, a skill elsewhere. Loading does not write that down. Moving it or changing its type does, for it and all in it, so that nothing changes type by itself.
 - A kind that is not one of the three is left out, as if it had none. One too large for its place, such as a branch in a skill, becomes the type of what it is in. Nothing else about it changes.
 - `courses` holds ids from the LMS. One that was deleted there is not shown, and stays in the data, as an undo can bring it back.
+- What only a skill has stays saved, unseen, while it is a set or a branch.
+- `done` of a step is the day it was ticked, or `true` where a damaged file does not say.
+- A damaged detail is repaired or left out by itself, and never costs the skill. A step and a link have an id of their own that is used nowhere else in the tree.
 - When reading: an id that is missing or there twice gets another, always the same one. A skill whose parent is missing comes to the top, and a circle is cut open at one place. Anything written that cannot be read sets only the skills aside, as with courses.
 
 ## The drawing
@@ -35,7 +44,7 @@ Decided by the user: skills level up from evidence plus the user's confirmation.
 - A change to the skills moves the tree in place (`travel` with the same view before and after): new ones grow from their parent, removed ones draw back into it, the others glide. A new name or level fades in.
 - Branches are round and largest, in one plain leaf green, sets rounded squares, skills diamonds. The order in size holds in a crowded tree too, and nothing is larger than what it is in. Sets and skills fill from the bottom up. A new type fades in over the old one.
 - What each one is and its progress are worked out in `treeOf`, once per change, in one pass over the skills.
-- Only ids, parents, names, types, levels and order reach the canvas, so a note or a course redraws nothing.
+- Only ids, parents, names, types, progress and order reach the canvas, so a note or a course redraws nothing.
 - If the skill being looked at is gone, the nearest one above it that remains takes over.
 
 ## Not in it

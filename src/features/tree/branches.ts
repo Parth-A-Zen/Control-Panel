@@ -177,7 +177,7 @@ function sizes(all: { skill: Skill; depth: number; spot: Point }[], tree: Skills
   across.forEach((a, i) => {
     for (let j = i + 1; j < across.length && across[j].spot.x - a.spot.x < 24 * REMS.branch[0]; j++) {
       const b = across[j]
-      const share = Math.hypot(b.spot.x - a.spot.x, b.spot.y - a.spot.y) / (12 * (REMS[kindOf(a.skill)][0] + REMS[kindOf(b.skill)][0]))
+      const share = Math.hypot(b.spot.x - a.spot.x, b.spot.y - a.spot.y) / (15 * (REMS[kindOf(a.skill)][0] + REMS[kindOf(b.skill)][0])) // half a rem is 10, and the rim and some air go around it
       for (const { skill } of [a, b]) room.set(groupOf(skill), Math.min(room.get(groupOf(skill)) ?? 1, share))
     }
   })

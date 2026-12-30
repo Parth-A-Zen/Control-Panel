@@ -96,7 +96,7 @@ test('branches, sets and skills are told apart by size, however crowded', () => 
   assert.ok(entered('0') > entered('0.0') && entered('0.0') > entered('0.0.0') && entered('0.0.0') === entered('0.0.0.0'))
 })
 
-test('what is near always shows its name, whole where it can, and no name covers another or a near node', () => {
+test('what is near always shows its name, whole where it can, and no name or rim covers another near one', () => {
   const names = ['Art', 'Technology and engineering', 'Robotics', 'Very long name for a branch at the top', 'Music', 'Health and strength', 'Go', 'Languages of the world']
   const kinds: Kind[] = ['branch', 'set', 'skill']
   let [near, whole] = [0, 0]
@@ -112,6 +112,7 @@ test('what is near always shows its name, whole where it can, and no name covers
         if (!b.name.endsWith('…') || b.name.length > 30) whole++
         assert.ok(b.labelled, `${what}: ${b.id} has no name`)
       }
+      for (const [i, a] of shown.entries()) for (const b of shown.slice(i + 1)) if (a.depth < 2 && b.depth < 2) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 0.66 * 20 * (a.shape[SHAPE.size] + b.shape[SHAPE.size]), `${what}: ${a.id} touches ${b.id}`)
       for (const m of boxes) {
         assert.ok(m.x - m.w / 2 >= 0 && m.x + m.w / 2 <= 1600 && m.y > 0 && m.y < 900, what)
         for (const n of boxes) if (m !== n) assert.ok(Math.abs(m.x - n.x) >= (m.w + n.w) / 2 - 1e-6 || Math.abs(m.y - n.y) >= 26 - 1e-6, `${what}: ${m.b.name} over ${n.b.name}`)
