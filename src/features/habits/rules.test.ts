@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { addDays } from '../../core/dates.ts'
 import { initialState, parseState } from '../../core/state.ts'
 import {
-  addHabit, amountOf, daysOf, isHabit, keptIn, linksOf, marksOf, moveHabit, press, replan, runOf, setAmount, shareOf, streakOf, toggleDay, toggleWeekday, type Habit,
+  addHabit, amountOf, archive, bringBack, daysOf, isHabit, keptIn, linksOf, marksOf, moveHabit, pause, pauseNow, press, replan, runOf, takeUp, setAmount, shareOf, streakOf, toggleDay, toggleWeekday, type Habit,
 } from './rules.ts'
 import { periodOf } from '../analytics/rules.ts'
 
@@ -219,4 +219,46 @@ test('damaged targets and amounts are refused, sound ones come back as they were
     ...[0, 8, 1.5, '3'].map((times) => ({ ...good, plans: [{ ...plan, times }] })),
     ...[null, { ...water, goal: 0 }, { ...water, step: -1 }, { ...water, unit: 1 }, { goal: 8 }].map((amount) => ({ ...good, plans: [{ ...plan, amount }] })),
   ]) assert.equal(isHabit(bad as unknown as Habit), false, JSON.stringify(bad))
+})
+
+test('paused days are rest: they break nothing, and what was kept on them counts', () => {
+  const h = pause(habit('2026-12-20', [...span('2026-12-20', 3), '2026-12-25', '2026-12-28']), '2026-12-23', '2026-12-27')
+  assert.deepEqual(marksOf(h, '2026-12-28'), ['kept', 'rest', 'rest', 'kept', 'rest', 'rest', 'kept', 'kept', 'kept'])
+  assert.equal(run(h, '2026-12-28'), 5)
+  assert.equal(streak([h], '2026-12-28').days, 5)
+  const open = pause(habit('2026-12-20', span('2026-12-20', 3)), '2026-12-23')
+  assert.deepEqual([run(open, '2027-02-01'), marksOf(open, '2027-02-01')[0]], [3, 'rest'])
+  assert.equal(pause(h, '2026-12-28', '2026-12-27'), h, 'ends before it begins')
+  const thrice: Habit = { ...habit('2026-12-07', []), plans: [{ from: '2026-12-07', days: EVERY, times: 3 }] }
+  assert.ok(!marksOf(pause(thrice, '2026-12-10', '2026-12-10'), '2026-12-14').includes('missed'), 'a week with a pause asks for nothing')
+})
+
+test('taking up again ends every pause from today on, and leaves the past at rest', () => {
+  const h = habit('2026-12-20', [])
+  assert.deepEqual(takeUp(pause(h, '2026-12-23'), '2026-12-28').pauses, [{ from: '2026-12-23', until: '2026-12-27' }])
+  assert.deepEqual(takeUp(pause(pause(h, '2026-12-28'), '2026-12-30', '2026-12-31'), '2026-12-28'), h, 'nothing is left of one that never began')
+  const past = pause(h, '2026-12-23', '2026-12-24')
+  assert.deepEqual(takeUp(past, '2026-12-28'), past)
+  assert.equal(pauseNow(past, '2026-12-25'), undefined)
+  assert.deepEqual(pauseNow(pause(past, '2027-01-02', '2027-01-03'), '2026-12-28'), { from: '2027-01-02', until: '2027-01-03' })
+})
+
+test('an archived habit keeps its past, asks for nothing, and comes back where it was', () => {
+  const h = habit('2026-12-20', span('2026-12-20', 5))
+  const old = archive(h, '2026-12-25')
+  assert.deepEqual(marksOf(old, '2026-12-28').slice(0, 5), ['rest', 'rest', 'rest', 'rest', 'kept'])
+  assert.equal(streak([old], '2026-12-28').days, 5)
+  assert.deepEqual(bringBack(old, '2026-12-25'), h)
+  const back = bringBack(old, '2026-12-28')
+  assert.ok(!('archived' in back))
+  assert.deepEqual(marksOf(back, '2026-12-28').slice(0, 5), ['open', 'rest', 'rest', 'rest', 'kept'])
+  const all = [h, old, h].map((x, i) => ({ ...x, id: 'abc'[i] }))
+  assert.deepEqual(moveHabit(all, 'c', -1).map((x) => x.id), ['c', 'a', 'b'], 'past the archived one, which is not seen')
+  assert.equal(moveHabit(all.slice(0, 2), 'a', 1).map((x) => x.id).join(), 'a,b')
+})
+
+test('damaged pauses are refused', () => {
+  const h = habit('2026-12-28', [])
+  assert.ok(isHabit({ ...h, archived: '2026-12-28', pauses: [{ from: '2026-12-28' }, { from: '2026-12-28', until: '2026-12-28' }] }))
+  for (const bad of [{ archived: 'x' }, { archived: null }, { pauses: {} }, { pauses: [null] }, { pauses: [{ from: 1 }] }, { pauses: [{ from: '2026-12-28', until: '2026-12-27' }] }]) assert.equal(isHabit({ ...h, ...bad } as unknown as Habit), false, JSON.stringify(bad))
 })

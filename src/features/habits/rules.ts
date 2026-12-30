@@ -1,4 +1,4 @@
-import { dayNumber } from '../../core/dates.ts'
+import { addDays, dayNumber } from '../../core/dates.ts'
 import type { Period } from '../analytics/rules.ts'
 
 /** Days are local (YYYY-MM-DD). Weekdays are numbers as in Date.getDay(), with 0 for Sunday. */
@@ -11,7 +11,12 @@ export type Habit = {
   done: string[]
   /** How much it was on a day, where that was counted. Whether it was enough is in `done`. */
   amounts?: Record<string, number>
+  /** Days on which it asks for nothing. `until` is the last one, and is absent until it is taken up again. They can overlap. */
+  pauses?: Pause[]
+  /** The day it was put away. It asks for nothing from then on. */
+  archived?: string
 }
+export type Pause = { from: string; until?: string }
 /** Yes or no, unless there is an `amount` to reach in a day. */
 export type Target = {
   /** The weekdays it is for. Never empty. With `times` they only wait for it to go back to weekdays. */
@@ -34,10 +39,36 @@ export function changeHabit(habits: Habit[], id: string, change: (habit: Habit) 
   return habits.map((h) => (h.id === id ? change(h) : h))
 }
 
+/** Up or down past its neighbour. Those put away are not seen, so it goes past them too. */
 export function moveHabit(habits: Habit[], id: string, step: -1 | 1): Habit[] {
   const from = habits.findIndex((h) => h.id === id)
-  const to = from + step
-  return from < 0 || to < 0 || to >= habits.length ? habits : habits.toSpliced(from, 1).toSpliced(to, 0, habits[from])
+  let to = from + step
+  while (habits[to]?.archived) to += step
+  return from < 0 || !habits[to] ? habits : habits.toSpliced(from, 1).toSpliced(to, 0, habits[from])
+}
+
+export function pause(habit: Habit, from: string, until?: string): Habit {
+  return until && until < from ? habit : { ...habit, pauses: [...(habit.pauses ?? []), { from, ...(until && { until }) }] }
+}
+const goesOn = (today: string) => (p: Pause) => !p.until || p.until >= today
+/** The pause it is in or that is still to come, or undefined. */
+export function pauseNow(habit: Habit, today: string): Pause | undefined {
+  const all = (habit.pauses ?? []).filter(goesOn(today))
+  if (!all.length) return undefined
+  const until = all.every((p) => p.until) ? all.map((p) => p.until!).sort().at(-1) : undefined
+  return { from: all.map((p) => p.from).sort()[0], ...(until && { until }) }
+}
+/** Ends the pause it is in, and those to come. */
+export function takeUp(habit: Habit, today: string): Habit {
+  const { pauses = [], ...rest } = habit
+  const left = pauses.flatMap((p) => (!goesOn(today)(p) ? p : p.from < today ? { from: p.from, until: addDays(today, -1) } : []))
+  return { ...rest, ...(left.length && { pauses: left }) }
+}
+
+export const archive = (habit: Habit, today: string): Habit => ({ ...habit, archived: today })
+/** The time it was away stays a pause. */
+export function bringBack({ archived, ...habit }: Habit, today: string): Habit {
+  return archived && archived < today ? pause(habit, archived, addDays(today, -1)) : habit
 }
 
 /** What it asks for on a day. Before the first plan, that is what it began with. */
@@ -96,13 +127,14 @@ export function press(habit: Habit, day: string, today: string): Habit {
 /**
  * Every day from today back to the first one, so that a place in the list is how many days ago it was.
  * With so many times a week, a week that is over has as many missed days as it was short of, at its end, and the others were rest.
- * One that is still going, or that did not have the same kind of target on all its days, has none.
+ * One that is still going, or that was not all without a pause and with this kind of target, has none.
  */
 export function marksOf(habit: Habit, today: string): Mark[] {
   const now = dayNumber(today)
   const plans = habit.plans.map((p) => ({ ...p, from: dayNumber(p.from) }))
   const done = new Set(habit.done.map(dayNumber))
   const first = Math.min(now, plans[0].from, ...(habit.done.length ? [dayNumber(habit.done[0])] : []))
+  const pauses = [...(habit.pauses ?? []), ...(habit.archived ? [{ from: habit.archived, until: undefined }] : [])].map((p) => [dayNumber(p.from), p.until ? dayNumber(p.until) : Infinity])
   const marks: Mark[] = []
   let week = { asks: 7, days: 0, kept: 0 }
   for (let day = now, plan = plans.length - 1; day >= first; day--) {
@@ -111,8 +143,9 @@ export function marksOf(habit: Habit, today: string): Mark[] {
     const weekday = weekdayOf(day)
     if (weekday === 0) week = { asks: 7, days: 0, kept: 0 }
     if (done.has(day)) week.kept++
-    if (times) week = { ...week, asks: Math.min(week.asks, times), days: week.days + 1 }
-    marks.push(done.has(day) ? 'kept' : times ? (day === now ? 'free' : 'rest') : !days.includes(weekday) ? 'rest' : day === now ? 'open' : 'missed')
+    const paused = pauses.some(([from, until]) => day >= from && day <= until)
+    if (times && !paused) week = { ...week, asks: Math.min(week.asks, times), days: week.days + 1 }
+    marks.push(done.has(day) ? 'kept' : paused ? 'rest' : times ? (day === now ? 'free' : 'rest') : !days.includes(weekday) ? 'rest' : day === now ? 'open' : 'missed')
     if (weekday !== 1 || week.days < 7 || now - day < 7) continue
     for (let ago = now - day - 6, short = week.asks - week.kept; short > 0; ago++) {
       if (marks[ago] === 'rest') [marks[ago], short] = ['missed', short - 1]
@@ -203,7 +236,9 @@ export function isHabit(h: Habit | null): boolean {
     Array.isArray(h.done) && rising(h.done) &&
     Array.isArray(h.plans) && h.plans.length > 0 &&
     h.plans.every((p) => p && isTarget(p)) && rising(h.plans.map((p) => p.from)) &&
-    (h.amounts === undefined || (!!h.amounts && !Array.isArray(h.amounts) && Object.entries(h.amounts).every(([day, amount]) => isDay(day) && isAmount(amount))))
+    (h.amounts === undefined || (!!h.amounts && !Array.isArray(h.amounts) && Object.entries(h.amounts).every(([day, amount]) => isDay(day) && isAmount(amount)))) &&
+    (h.pauses === undefined || (Array.isArray(h.pauses) && h.pauses.every((p) => p && isDay(p.from) && (p.until === undefined || (isDay(p.until) && p.until >= p.from))))) &&
+    (h.archived === undefined || isDay(h.archived))
   )
 }
 

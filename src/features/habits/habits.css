@@ -131,6 +131,26 @@
 .habit-asks input:not(.habit-amount) { flex: 0 1 11rem; min-width: 0; }
 .habit-asks input:disabled { opacity: 0.5; }
 
+/* Pausing, and what was put away. */
+.habit-acts { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.habit-editor .habit-acts { flex-basis: 100%; }
+.habits .habit-acts > button { flex: none; padding: 0 0.875rem; }
+.habit-pause { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.habit-pause label { display: flex; align-items: center; gap: 0.5rem; }
+.habit-pause input { min-width: 0; min-height: 2.75rem; padding: 0 0.875rem; border: 1px solid var(--line); border-radius: 1.25rem; background: var(--plate); }
+.habits .habit-pause button { flex: none; padding: 0 1.25rem; }
+.habits .habit-editor .habit-pause button:hover { background: var(--metal); color: var(--lit-ink); }
+.habit-pause p { flex-basis: 100%; color: var(--muted); font-size: 0.9375rem; }
+.habit-away { display: grid; gap: 0.75rem; }
+.habit-away > .habit-acts { margin-left: -0.875rem; }
+.habit-away .habit-fold { display: inline-flex; align-items: center; gap: 0.375rem; }
+.habit-fold .icon { transition: rotate 0.2s; }
+.habit-fold[aria-expanded='false'] .icon { rotate: -90deg; }
+.habit-away li { display: flex; align-items: center; gap: 0.5rem; min-height: 3rem; }
+.habit-away li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.habit-away small { color: var(--muted); font-size: 0.9375rem; }
+.habit-away li button { display: grid; place-items: center; }
+
 /* On Home. */
 .habits-today .habit-week { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .habits-today .habit-week button { display: grid; grid-template-columns: 2rem minmax(0, 1fr); align-items: center; gap: 1rem; min-height: 3rem; padding: 0 0 0 0.375rem; border-radius: 1rem; background: none; box-shadow: none; color: inherit; font-weight: 500; text-align: left; }

@@ -38,3 +38,11 @@ A habit asks for **yes or no**, or for **an amount a day** with any unit ("8 gla
 - **Another target** counts from today. `done` says whether a day was kept, so a new goal never changes the past. Only what was counted today is held against it. A tick made before there was an amount stays, and counts as the whole goal.
 
 Saved: `times` and `amount: { goal, unit, step }` in the newest of `plans`, and `amounts: { day: number }` on the habit. All are absent until used. A version of the app from before this keeps them, and shows a habit with `times` on its weekdays.
+
+## Pause and archive
+
+- **Pause** one habit, or all of them, from a day to a last day, or until it is taken up again. The first day can lie in the past, for a week in bed. Paused days are rest: they end no run, use no freeze and do not count in any share. A day kept all the same counts. A week with a paused day in it asks for no number of times.
+- **Archive** puts a habit out of the way, under the list. Its days still count in the half year, Analytics and the streak. Brought back, the time it was away stays a pause, so it comes back with the run it had.
+- **Delete** takes the days along, also out of the streak, and can be undone.
+
+Saved on the habit, absent until used: `pauses: { from, until? }[]`, which may overlap, and `archived`, the day it was put away.

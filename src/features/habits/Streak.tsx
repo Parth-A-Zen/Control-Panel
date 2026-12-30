@@ -4,12 +4,12 @@ import { format } from '../../ui/format.ts'
 import { Icon } from '../../ui/icons.tsx'
 import { FLAME } from './Habits.tsx'
 import { MILESTONES, streakOf, type Mark } from './rules.ts'
+import { plural } from './words.ts'
 
 const FROST = 'M12 4v16M5 8l14 8M19 8L5 16'
 const SAY = { kept: 'kept', frozen: 'covered by a freeze', missed: 'not kept', rest: 'nothing planned', open: 'still open', ahead: 'to come' }
 /** What is said on the day a milestone is reached. The first one always brings the first freeze. */
 const REACHED: Record<number, string> = { 7: 'A whole week, and a freeze. It covers a missed day by itself.', 30: 'Thirty days.', 100: 'A hundred days.', 365: 'A whole year.' }
-const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`
 const and = new Intl.ListFormat('en', { type: 'conjunction' })
 
 /** The last day on which the flame was seen lighting up. It does so with a hop only once a day, and not again after a correction. */
@@ -43,7 +43,7 @@ export function Streak({ all, today }: { all: Mark[][]; today: string }) {
     : lit ? ''
     : streak.marks[0] !== 'open' ? 'Nothing is planned today.'
     : streak.days ? 'Any habit you keep today adds a day.'
-    : streak.last > 1 ? `Your last streak was ${days(streak.last)}. The next one starts with any habit.`
+    : streak.last > 1 ? `Your last streak was ${plural(streak.last, 'day')}. The next one starts with any habit.`
     : 'Any habit you keep lights it.'
 
   return (
@@ -68,8 +68,8 @@ export function Streak({ all, today }: { all: Mark[][]; today: string }) {
         ))}
       </ol>
       <dl className="streak-more">
-        <div><dt>Longest</dt><dd key={streak.best} data-glide>{days(streak.best)}</dd></div>
-        {next && <div><dt>To {days(next)}</dt><dd key={next - streak.days} data-glide>{next - streak.days} to go</dd></div>}
+        <div><dt>Longest</dt><dd key={streak.best} data-glide>{plural(streak.best, 'day')}</dd></div>
+        {next && <div><dt>To {plural(next, 'day')}</dt><dd key={next - streak.days} data-glide>{next - streak.days} to go</dd></div>}
         <div title="Every 7 days earn one, and it covers a missed day by itself"><dt>Freezes</dt><dd key={streak.held} data-glide>{streak.held} of 2</dd></div>
       </dl>
     </section>
