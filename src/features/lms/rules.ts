@@ -12,7 +12,11 @@ export type Lecture = {
   done?: string
   /** What was written about it, as typed. */
   notes?: string
+  /** Where its video was stopped. */
+  place?: Place
 }
+/** A moment in a video, in whole seconds. `url` is the link it belongs to, and `video` the one it was at, where that is a playlist. */
+export type Place = { url: string; at: number; video?: string }
 export type Section = {
   id: string
   title: string
@@ -196,6 +200,12 @@ export const writeNote = (course: Course, id: string, was: string, is: string) =
   const next = retype(notes, was, is)
   return next ? { ...l, notes: next } : l
 })
+/** Remembers where the video of a lecture was stopped, or forgets it. The same courses when nothing changes. */
+export function stopAt(courses: Course[], id: string, lecture: string, place?: Place): Course[] {
+  const now = courses.find((c) => c.id === id)?.sections.flatMap((s) => s.lectures).find((l) => l.id === lecture)
+  if (!now || JSON.stringify(now.place) === JSON.stringify(place)) return courses
+  return changeCourse(courses, id, (c) => changeLecture(c, lecture, ({ place: _, ...l }) => (place ? { ...l, place } : l)))
+}
 /** Remembers the lecture that is on screen. The same courses when it is the last one already. */
 export function visit(courses: Course[], id: string, lecture: string, at: number): Course[] {
   const course = courses.find((c) => c.id === id)
@@ -225,6 +235,7 @@ export const numberOf = (v: unknown) => {
 /** Something finished on a day that cannot be read is still finished. */
 const dayOf = (v: unknown) => (v === undefined || v === null || v === false ? undefined : isDay(v) ? (v as string) : '')
 const linkOf = (l: any): Link => ({ ...l, name: textOf(l.name), url: textOf(l.url) })
+const placeOf = (v: any): Place | undefined => (typeof v?.url === 'string' && Number.isFinite(v.at) && v.at >= 0 ? v : undefined)
 /** One that is missing, cannot be in an address or is there twice gets another, always the same one. */
 export function idOf(ids: Set<string>, id: unknown, or: string) {
   let own = typeof id === 'string' && /^[\w-]+$/.test(id) ? id : or
@@ -260,6 +271,7 @@ export function readCourses(saved: unknown): Course[] {
           links: l.links === undefined ? undefined : listOf(l.links, linkOf),
           done: dayOf(l.done),
           notes: writtenOf(l.notes),
+          place: placeOf(l.place),
         })),
         expected: numberOf(s.expected),
       })),

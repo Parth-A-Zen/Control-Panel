@@ -7,7 +7,7 @@ import { CoursePage } from './CoursePage.tsx'
 import { Courses } from './Courses.tsx'
 import { LessonPage } from './LessonPage.tsx'
 import { BACK } from './parts.tsx'
-import { changeCourse, courseNow, isArchived, lecturesOf, visit, type Course } from './rules.ts'
+import { changeCourse, courseNow, isArchived, lecturesOf, stopAt, visit, type Course, type Place } from './rules.ts'
 import './lms.css'
 
 type Edit = (state: State) => State
@@ -52,6 +52,12 @@ export function Lms({ courses = NONE, today, change, update, look }: Props) {
     if (found && visit(courses, id, lectureId, at) !== courses) look((s) => ({ ...s, courses: visit(s.courses ?? [], id, lectureId, at) }))
   }, [key, found])
 
+  // The player calls this for as long as it is there, so what was saved last is not looked up in what was on screen when it began.
+  const newest = useRef(courses)
+  newest.current = courses
+  const stop = (id: string, lecture: string, place?: Place) => {
+    if (stopAt(newest.current, id, lecture, place) !== newest.current) look((s) => ({ ...s, courses: stopAt(s.courses ?? [], id, lecture, place) }))
+  }
   const edit: EditCourses = (what, how) => {
     const on: Edit = (s) => ({ ...s, courses: how(s.courses ?? []) })
     if (what) change(what, on)
@@ -68,7 +74,7 @@ export function Lms({ courses = NONE, today, change, update, look }: Props) {
       <Moves />
       {view === 'all' && <Courses courses={courses} today={today} edit={edit} archive={archive} remove={remove} />}
       {view === 'course' && <CoursePage course={course!} now={courseNow(courses) === course} today={today} edit={editCourse} archive={() => archive(course!)} remove={() => { remove(course!); go('/lms') }} />}
-      {view === 'lesson' && <LessonPage course={course!} lecture={lecture!} today={today} edit={editCourse} />}
+      {view === 'lesson' && <LessonPage course={course!} lecture={lecture!} today={today} edit={editCourse} stop={(place) => stop(id, lectureId, place)} />}
       {view === 'gone' && (
         <>
           <PageLink className="lms-back" href={course ? `/lms#${id}` : '/lms'}><Icon path={BACK} />{course ? course.title : 'All courses'}</PageLink>

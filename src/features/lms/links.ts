@@ -1,5 +1,5 @@
 import { addressOf } from '../tools/rules.ts'
-import { MOST, type Lecture, type Link } from './rules.ts'
+import { MOST, type Lecture, type Link, type Place } from './rules.ts'
 
 /** The full address, if it can be opened. */
 export const openable = ({ url }: Link): string | null => (url ? addressOf(url) : null)
@@ -18,6 +18,7 @@ function secondsOf(text: string | null): number {
   return all ? Number(h ?? 0) * 3600 + Number(m ?? 0) * 60 + Number(s ?? 0) : 0
 }
 
+const isVideo = (id: string) => /^[\w-]{11}$/.test(id) && id !== 'videoseries'
 /** The player for a video or playlist on YouTube, or null for anything else. */
 export function playerOf(url: string): string | null {
   const { pathname, searchParams, hash } = new URL(url)
@@ -25,7 +26,7 @@ export function playerOf(url: string): string | null {
   const [first, second] = pathname.split('/').filter(Boolean)
   const id = hostOf(url) === 'youtu.be' ? first : first === 'watch' ? searchParams.get('v') : ['shorts', 'live', 'embed', 'v'].includes(first) ? second : null
   const player = 'https://www.youtube-nocookie.com/embed/'
-  if (id && /^[\w-]{11}$/.test(id) && id !== 'videoseries') {
+  if (id && isVideo(id)) {
     const start = secondsOf(searchParams.get('t') ?? searchParams.get('start') ?? new URLSearchParams(hash.slice(1)).get('t'))
     return `${player}${id}?autoplay=1${start ? `&start=${start}` : ''}`
   }
@@ -35,21 +36,37 @@ export function playerOf(url: string): string | null {
 
 /** The site that the player is on, which is the only one that is listened to and spoken with. */
 export const PLAYER = 'https://www.youtube-nocookie.com'
+/** Where a video starts: a moment, and in a playlist also which one of it. */
+export type Start = Partial<Pick<Place, 'at' | 'video'>>
 /** The player for this page: it tells how far it is, and does what it is told. */
-export const tellingOf = (player: string, page: string, from = 0) => {
+export const tellingOf = (player: string, page: string, { at, video }: Start = {}) => {
   const url = new URL(player)
-  if (from) url.searchParams.set('start', String(from))
+  if (video && isVideo(video)) url.pathname = `/embed/${video}`
+  if (at) url.searchParams.set('start', String(at))
   url.searchParams.set('enablejsapi', '1')
   url.searchParams.set('origin', page)
   return url.href
 }
 
-/** How far a player says it is, in seconds. */
-export function tellsOf(message: unknown): number | undefined {
+/** What a player says of itself. Later messages have only what changed. */
+export type Told = { currentTime?: number; duration?: number; playerState?: number; playlist?: string[] | null; playlistIndex?: number; videoData?: { video_id?: string } }
+export const [ENDED, PLAYING, PAUSED] = [0, 1, 2]
+export function tellsOf(message: unknown): Told | undefined {
   try {
-    const at = JSON.parse(String(message)).info?.currentTime
-    return Number.isFinite(at) ? at : undefined
+    const { info } = JSON.parse(String(message))
+    return typeof info === 'object' && info ? info : undefined
   } catch {} // not one of those
+}
+
+/** So close to the start or the end, in seconds, there is nothing to go back to. */
+const [EARLY, LATE] = [5, 20]
+/** The place to come back to, or none when it has only begun or is as good as over. */
+export function placeIn(url: string, { currentTime, duration = 0, playerState, playlist, playlistIndex = 0, videoData }: Told): Place | undefined {
+  const at = Math.floor(currentTime ?? 0)
+  const last = !playlist || playlistIndex === playlist.length - 1
+  if ((at < EARLY && playlistIndex < 1) || (last && (playerState === ENDED || (duration > 0 && duration - at < LATE)))) return
+  const video = videoData?.video_id
+  return { url, at, ...(playlist && video && isVideo(video) && { video }) }
 }
 
 const two = (n: number) => String(n).padStart(2, '0')

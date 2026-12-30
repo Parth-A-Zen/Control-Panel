@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { initialState, parseState, stateText } from '../../core/state.ts'
 import { addDays } from '../../core/dates.ts'
 import {
-  addLectures, changeCourse, changeLecture, changeSection, countIn, guessText, countOf, courseNow, currentIn, deleteLecture, deleteSection, finishedIn, lecturesOf, moveCourse, moveSection, paceOf, percent, putLecture, readCourses, retype, sizeOf, stepLecture, timeOf, timeText, toggleLecture, visit, weeksOf, writeNote,
+  addLectures, changeCourse, changeLecture, changeSection, countIn, guessText, countOf, courseNow, currentIn, deleteLecture, deleteSection, finishedIn, lecturesOf, moveCourse, moveSection, paceOf, percent, putLecture, readCourses, retype, sizeOf, stepLecture, stopAt, timeOf, timeText, toggleLecture, visit, weeksOf, writeNote,
   type Course, type Lecture,
 } from './rules.ts'
 
@@ -127,6 +127,20 @@ test('a note is saved as typed, and one typed in two tabs at once keeps both', (
   assert.equal(retype('other', 'one two', 'one 2 two'), 'other2 ')
   assert.equal(retype('other', 'one', ''), 'other', 'what they wrote is not taken out')
   assert.equal(retype('aa', 'a', 'aa'), 'aa')
+})
+
+test('the place in a video is kept with its lecture', () => {
+  const all = [course('a', [['1', '2']])]
+  const place = { url: 'https://youtu.be/x', at: 754 }
+  const kept = stopAt(all, 'a', '2', place)
+  assert.deepEqual(lecturesOf(kept[0])[1].place, place)
+  assert.equal(stopAt(kept, 'a', '2', { ...place }), kept, 'nothing to save')
+  assert.deepEqual(stopAt(kept, 'a', '2'), all)
+  assert.equal(stopAt(all, 'a', '2'), all)
+  assert.equal(stopAt(all, 'a', 'gone', place), all)
+  assert.deepEqual(readCourses(kept), kept)
+  const read = (place: unknown) => 'place' in lecturesOf(readCourses([{ id: 'a', sections: [{ id: 's', lectures: [{ id: 'l', place }] }] }])[0])[0]
+  assert.deepEqual([null, 5, 'x', {}, { url: 5, at: 5 }, { url: 'x', at: '5' }, { url: 'x', at: -5 }].filter(read), [])
 })
 
 test('damaged notes keep what was written, and never set the courses aside', () => {

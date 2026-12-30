@@ -4,16 +4,18 @@ import { Icon } from '../../ui/icons.tsx'
 import { Moves, calm } from '../../ui/moves.ts'
 import { PageLink } from '../../ui/nav.tsx'
 import { Note, type NoteBox } from './Note.tsx'
-import { PLAYER, openable, playerOf, siteOf, tellingOf, tellsOf } from './links.ts'
+import { ENDED, PAUSED, PLAYER, PLAYING, momentText, openable, placeIn, playerOf, siteOf, tellingOf, tellsOf, type Start, type Told } from './links.ts'
 import { BACK, CHECK, LectureForm, NEXT, NOTE, OUT, Track, linkName, useFocusNext } from './parts.tsx'
-import { changeLecture, isFinished, keyOf, lecturesOf, putLecture, timeText, toggleLecture, writeNote, type Course, type Lecture } from './rules.ts'
+import { changeLecture, isFinished, keyOf, lecturesOf, putLecture, timeText, toggleLecture, writeNote, type Course, type Lecture, type Place } from './rules.ts'
 
 const CLOCK = 'M12 4a8 8 0 100 16 8 8 0 000-16zM12 8v4.500l3 2'
 
 type Edit = (what: string, how: (course: Course) => Course) => void
-type Props = { course: Course; lecture: Lecture; today: string; edit: Edit }
+type Props = { course: Course; lecture: Lecture; today: string; edit: Edit; stop: Stop }
+/** Remembers where the video was stopped. */
+type Stop = (place?: Place) => void
 
-export function LessonPage({ course, lecture, today, edit }: Props) {
+export function LessonPage({ course, lecture, today, edit, stop }: Props) {
   const lectures = lecturesOf(course)
   const at = lectures.indexOf(lecture)
   const section = course.sections.find((s) => s.lectures.includes(lecture))!
@@ -49,7 +51,7 @@ export function LessonPage({ course, lecture, today, edit }: Props) {
               <button id="edit-lecture" className="quiet" aria-label="Edit this lecture" title="Edit" onClick={() => setEditing(lecture.id)}><Icon path={PEN} /></button>
               <p className="when">{section.title}{lecture.minutes && `, ${timeText(lecture.minutes)}`}</p>
             </div>
-            <Lesson lecture={lecture} order={at} edit={edit} addLink={() => setEditing(lecture.id)} />
+            <Lesson lecture={lecture} order={at} edit={edit} stop={stop} addLink={() => setEditing(lecture.id)} />
           </Fragment>
         )}
       </article>
@@ -73,28 +75,29 @@ type Video = {
 }
 
 /** What a lecture has: its videos and pages, and what was written about it. What it does not have yet is only a word below them. */
-function Lesson({ lecture, order, edit, addLink }: { lecture: Lecture; order: number; edit: Edit; addLink: () => void }) {
+function Lesson({ lecture, order, edit, stop, addLink }: { lecture: Lecture; order: number; edit: Edit; stop: Stop; addLink: () => void }) {
   const links = (lecture.links ?? []).map((link) => {
     const url = openable(link)
     return { link, url, player: url && playerOf(url) }
   })
   /** The video that is on, by its place among the links, and from where it was started. */
-  const [on, setOn] = useState<{ link: number; from?: number } | null>(null)
+  const [on, setOn] = useState<{ link: number; from?: Start } | null>(null)
   /** Whether it tells how far it is. */
   const [told, setTold] = useState(false)
   const video = useRef<Video>(null)
   const note = useRef<NoteBox>(null)
   const [writing, setWriting] = useState(false)
-  const first = links.findIndex((l) => l.player)
+  /** The one that a moment is in when none is on: where it was stopped, or else the first. */
+  const main = [links.findIndex((l) => l.player && l.link.url === lecture.place?.url), links.findIndex((l) => l.player)].find((i) => i >= 0)
   const text = lecture.notes ?? ''
-  const play = (link: number, from?: number) => {
+  const play = (link: number, from?: Start) => {
     setTold(false)
     setOn({ link, from })
   }
   const jump = (at: number) => {
     if (on && video.current) video.current.seek(at)
-    else play(on?.link ?? first, at)
-    document.getElementById(`video-${on?.link ?? first}`)!.scrollIntoView({ block: 'nearest', behavior: calm() ? 'instant' : 'smooth' })
+    else play(on?.link ?? main!, { at })
+    document.getElementById(`video-${on?.link ?? main}`)!.scrollIntoView({ block: 'nearest', behavior: calm() ? 'instant' : 'smooth' })
   }
   // One that was not there yet is ready to be written in, with the moment in it if that is what was asked for.
   const start = useRef<number | 'empty'>(null)
@@ -113,6 +116,7 @@ function Lesson({ lecture, order, edit, addLink }: { lecture: Lecture; order: nu
       {links.map(({ link, url, player }, i) => {
         if (!url) return <p key={i + link.url} className="lms-link" data-order={order}><span><b>{link.name}</b> <span className="when">{link.url}</span></span></p>
         const name = linkName(link, url)
+        const place = lecture.place?.url === link.url ? lecture.place : undefined
         const card = (
           <a key={i + link.url} className="lms-link" data-order={player ? undefined : order} href={url} target="_blank" rel="noreferrer">
             <span><b>{name}</b> {link.name && <span className="when">{siteOf(url)}</span>}</span>
@@ -123,14 +127,22 @@ function Lesson({ lecture, order, edit, addLink }: { lecture: Lecture; order: nu
           <div key={i + link.url} id={`video-${i}`} className="lms-play" data-order={order}>
             {/* Nothing is asked of YouTube until play is pressed. */}
             {on?.link === i
-              ? <Frame key={on.from} src={tellingOf(player, location.origin, on.from)} name={name} video={video} told={() => setTold(true)} />
-              : <button className="lms-video" aria-label={`Play ${name}`} onClick={() => play(i)}><i className="gem"><Icon path="M9 6.500v11l8.500-5.500z" /></i></button>}
+              ? <Frame key={on.from?.at} src={tellingOf(player, location.origin, on.from)} name={name} video={video} told={() => setTold(true)} stop={(told) => stop(placeIn(link.url, told))} />
+              : (
+                <div className="lms-video">
+                  <button aria-label={place ? `Go on with ${name} from ${momentText(place.at)}` : `Play ${name}`} onClick={() => play(i, place)}>
+                    <i className="gem"><Icon path="M9 6.500v11l8.500-5.500z" /></i>
+                    {place && <span>Go on from {momentText(place.at)}</span>}
+                  </button>
+                  {place && <button className="quiet" aria-label={`Play ${name} from the start`} onClick={() => play(i)}>Start over</button>}
+                </div>
+              )}
             {card}
           </div>
         ) : card
       })}
       {!links.length && <button className="lms-link lms-none" data-order={order} onClick={addLink}>Add a link to a video or a page</button>}
-      {(text || writing) && <Note key="note" text={text} order={order} box={note} write={(is) => edit('', (c) => writeNote(c, lecture.id, text, is))} jump={first < 0 ? undefined : jump} />}
+      {(text || writing) && <Note key="note" text={text} order={order} box={note} write={(is) => edit('', (c) => writeNote(c, lecture.id, text, is))} jump={main === undefined ? undefined : jump} />}
       <div key="more" className="lms-tools" data-order={order}>
         {!text && !writing && <button key="note" className="quiet" data-glide onClick={() => open('empty')}><Icon path={NOTE} />Add a note</button>}
         {told && <button key="time" className="quiet" data-glide onClick={() => video.current && open(video.current.at)}><Icon path={CLOCK} />Add the time</button>}
@@ -139,7 +151,18 @@ function Lesson({ lecture, order, edit, addLink }: { lecture: Lecture; order: nu
   )
 }
 
-function Frame({ src, name, video, told }: { src: string; name: string; video: RefObject<Video | null>; told: () => void }) {
+/** How often the place is saved while a video plays. */
+const EVERY = 10_000
+
+function Frame({ src, name, video, told, stop }: {
+  src: string
+  name: string
+  video: RefObject<Video | null>
+  /** Called once it is known how far it is. */
+  told: () => void
+  /** Called with all it has said, now and then and when it stops. */
+  stop: (told: Told) => void
+}) {
   const box = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLIFrameElement>(null)
   // moves.ts puts what is leaving back for a moment, and the video would load and play again, so it goes first.
@@ -154,21 +177,37 @@ function Frame({ src, name, video, told }: { src: string; name: string; video: R
     const say = (what: object) => player.contentWindow?.postMessage(JSON.stringify(what), PLAYER)
     const tell = (func: string, ...args: unknown[]) => say({ event: 'command', func, args })
     const ask = () => say({ event: 'listening' })
+    let all: Told = {}
+    /** One that never played was not stopped anywhere either. */
+    let played = false
+    const save = () => played && stop(all)
     const onMessage = (e: MessageEvent) => {
       if (e.source !== player.contentWindow || e.origin !== PLAYER) return
-      const at = tellsOf(e.data)
-      if (at === undefined) return
-      if (video.current) video.current.at = at
+      const news = tellsOf(e.data)
+      if (!news) return
+      const was = all.playerState
+      all = { ...all, ...news }
+      played ||= all.playerState === PLAYING
+      if (all.playerState !== was && [ENDED, PAUSED].includes(all.playerState!)) save()
+      if (!Number.isFinite(all.currentTime)) return
+      if (video.current) video.current.at = all.currentTime!
       else {
-        video.current = { at, seek: (to) => (tell('seekTo', to, true), tell('playVideo')) }
+        video.current = { at: all.currentTime!, seek: (to) => (tell('seekTo', to, true), tell('playVideo')) }
         told()
       }
     }
+    const timer = setInterval(save, EVERY)
     player.addEventListener('load', ask)
     addEventListener('message', onMessage)
+    addEventListener('beforeunload', save) // stateStore.ts writes what waits at pagehide, and asked for that first
+    document.addEventListener('visibilitychange', save)
     return () => {
+      save()
+      clearInterval(timer)
       player.removeEventListener('load', ask)
       removeEventListener('message', onMessage)
+      removeEventListener('beforeunload', save)
+      document.removeEventListener('visibilitychange', save)
       video.current = null
     }
   }, [])

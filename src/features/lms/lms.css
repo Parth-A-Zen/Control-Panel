@@ -156,9 +156,15 @@
 .lms-title .quiet { display: grid; place-items: center; min-height: 2.75rem; min-width: 2.75rem; margin: -0.25rem -0.75rem 0 0; }
 .lms-title p { grid-column: 1 / -1; white-space: normal; }
 .lms-play { display: grid; gap: 0.75rem; }
-.lms .lms-video { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; padding: 0; overflow: hidden; border-radius: 1.25rem; background: var(--well); box-shadow: none; }
+.lms .lms-video { position: relative; display: grid; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 1.25rem; background: var(--well); }
+.lms .lms-video > button { grid-area: 1 / 1; background: none; box-shadow: none; color: var(--ink); font-weight: 500; }
+.lms .lms-video > button:first-child { display: grid; align-content: center; justify-items: center; padding: 0; border-radius: inherit; }
+.lms .lms-video > button:first-child > span { height: 0; translate: 0 1.75rem; } /* below the diamond, which stays in the middle */
+.lms .lms-video > button:focus-visible { outline-offset: -0.375rem; }
+.lms .lms-video > .quiet { place-self: end center; min-height: 2.75rem; margin-bottom: 0.5rem; padding: 0 1rem; color: var(--muted); }
+.lms .lms-video > .quiet:hover { background: var(--plate); color: var(--ink); }
 .lms-video .gem { width: 3.75rem; height: 3.75rem; background: var(--lamp); box-shadow: 0.1875rem 0.1875rem 0 var(--lamp-low); color: var(--lit-ink); transition: scale 0.2s; }
-.lms-video:hover .gem { scale: 1.1; }
+.lms-video > button:first-child:hover .gem { scale: 1.1; }
 .lms-video iframe { width: 100%; height: 100%; border: 0; }
 .lms .lms-link { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.5rem; padding: 0.625rem 1.25rem; border-radius: 1.25rem; background: var(--well); box-shadow: none; color: inherit; font-weight: 400; text-align: left; text-decoration: none; }
 .lms-link > span { overflow-wrap: anywhere; }

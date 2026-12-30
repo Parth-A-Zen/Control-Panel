@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { lecturesFrom, momentText, momentsIn, noteMoment, openable, playerOf, siteOf, tellingOf } from './links.ts'
+import { lecturesFrom, momentText, momentsIn, noteMoment, openable, placeIn, playerOf, siteOf, tellingOf, tellsOf } from './links.ts'
 
 const ID = 'abcDEF_-123'
 const at = (rest: string) => `https://www.youtube-nocookie.com/embed/${rest}`
@@ -32,7 +32,23 @@ test('nothing else gets a player', () => {
 test('a player tells this page how far it is, and starts where it is asked to', () => {
   const page = '&enablejsapi=1&origin=http%3A%2F%2Flocalhost%3A5173'
   assert.equal(tellingOf(at(`${ID}?autoplay=1&start=90`), 'http://localhost:5173'), at(`${ID}?autoplay=1&start=90${page}`))
-  assert.equal(tellingOf(at(`${ID}?autoplay=1&start=90`), 'http://localhost:5173', 754), at(`${ID}?autoplay=1&start=754${page}`))
+  assert.equal(tellingOf(at(`${ID}?autoplay=1&start=90`), 'http://localhost:5173', { at: 754 }), at(`${ID}?autoplay=1&start=754${page}`))
+})
+
+test('a video goes on where it was stopped, and near its end from the start', () => {
+  const url = `https://youtu.be/${ID}`
+  assert.deepEqual(placeIn(url, { currentTime: 754.8, duration: 1200, playlist: null, playlistIndex: -1, videoData: { video_id: ID } }), { url, at: 754 })
+  assert.deepEqual(placeIn(url, { currentTime: 754, duration: 0 }), { url, at: 754 }, 'one that is live has no end')
+  for (const none of [{}, { currentTime: 3, duration: 1200 }, { currentTime: 1185, duration: 1200 }, { currentTime: 700, duration: 1200, playerState: 0 }]) assert.equal(placeIn(url, none), undefined)
+  const list = { duration: 1200, playlist: ['a', ID], videoData: { video_id: ID } }
+  assert.deepEqual(placeIn(url, { ...list, currentTime: 2, playlistIndex: 1 }), { url, at: 2, video: ID }, 'the second one has begun')
+  assert.equal(placeIn(url, { ...list, currentTime: 1190, playlistIndex: 1 }), undefined)
+  assert.ok(placeIn(url, { ...list, currentTime: 1190, playlistIndex: 0 }), 'the next one follows')
+  const player = at('videoseries?list=PL1&autoplay=1')
+  assert.equal(tellingOf(player, 'http://a.b', { at: 9, video: ID }), at(`${ID}?list=PL1&autoplay=1&start=9&enablejsapi=1&origin=http%3A%2F%2Fa.b`))
+  assert.match(tellingOf(player, 'http://a.b', { at: 9, video: '../x' }), /videoseries/)
+  for (const other of ['', 'x', 'null', '5', '{"event":"onReady"}', undefined, { a: 1 }]) assert.equal(tellsOf(other), undefined)
+  assert.equal(tellsOf('{"info":{"currentTime":5}}')!.currentTime, 5)
 })
 
 test('the moments in a note are found, and nothing of it is lost', () => {
