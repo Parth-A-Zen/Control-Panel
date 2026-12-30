@@ -1,6 +1,6 @@
 # Control Panel
 
-A personal management system. So far, in the browser: Home (widgets you arrange yourself), Today, Tasks, Habits, Finance (what came in, went out and is left each month), Calendar (month, week and day, with types of events in their own colours), Files (real files in a folder on your computer), Tools (a whiteboard, notes and shortcuts to websites), Analytics (how it all goes, by week, month or year), LMS (your courses with links to YouTube and other sites, and how far each one is, with space for lectures you do not have yet) and the Tree (your skills inside one another, each with a level, a note and the courses behind it).
+A personal management system. So far, in the browser: Home (widgets you arrange yourself), Today, Tasks (N adds one from any page, in plain words such as "Pay rent tomorrow 5pm"), Habits, Finance (what came in, went out and is left each month), Calendar (month, week and day, with types of events in their own colours), Files (real files in a folder on your computer), Tools (a whiteboard, notes and shortcuts to websites), Analytics (how it all goes, by week, month or year), LMS (your courses with links to YouTube and other sites, and how far each one is, with space for lectures you do not have yet) and the Tree (your skills inside one another, each with a level, a note and the courses behind it).
 
 ```
 npm install

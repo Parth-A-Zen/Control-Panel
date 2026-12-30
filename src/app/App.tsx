@@ -9,6 +9,7 @@ import { Finance } from '../features/finance/Finance.tsx'
 import { Habits } from '../features/habits/Habits.tsx'
 import { Home } from '../features/home/Home.tsx'
 import { Settings } from '../features/settings/Settings.tsx'
+import { Capture } from '../features/tasks/Capture.tsx'
 import { Reminders } from '../features/tasks/Reminders.tsx'
 import { AllTasks } from '../features/tasks/Tasks.tsx'
 import { tasksFor } from '../features/tasks/rules.ts'
@@ -71,10 +72,9 @@ export function App() {
   const [dockOpen, setDockOpen] = useState(false)
   /** In the calendar. */
   const [chosen, setChosen] = useState<string | null>(null)
-  const adding = useRef(false)
+  const openCapture = useRef<() => void>(null)
   /** The field on Today, if that is on screen. */
   const titleInput = useRef<HTMLInputElement>(null)
-  const newTask = useRef<() => void>(null)
   const arrived = useRef(false)
   const fading = useRef(0)
   const now = useNow()
@@ -171,26 +171,16 @@ export function App() {
     return () => removeEventListener('focus', onFocus)
   }, [page.path])
 
-  const quickAdd = () => {
-    if (location.pathname === '/today' && titleInput.current) {
-      setPicked(null)
-      return titleInput.current.focus()
-    }
-    if (location.pathname === '/tasks') return newTask.current?.()
-    adding.current = true
-    go('/tasks')
+  const capture = () => {
+    setDockOpen(false)
+    openCapture.current!()
   }
-  useEffect(() => {
-    if (adding.current) newTask.current?.()
-    adding.current = false
-  }, [page])
-
   // The calendar opens on today, unless the dock asks for another day.
   useEffect(() => {
     if (!page.view) setChosen(null)
   }, [page])
 
-  // Hotkeys: a number for each page, N for a new task.
+  // Hotkeys: a number for each page, N for a new task, from any page.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).matches('input:not([type=checkbox], [type=radio]), textarea')) return
@@ -201,7 +191,7 @@ export function App() {
       }
       if (e.key.toLowerCase() !== 'n') return
       e.preventDefault()
-      quickAdd()
+      capture()
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
@@ -251,8 +241,8 @@ export function App() {
       <div className="page">
        {/* The tree moves by itself, and would not stay fixed to the screen inside something that glides. */}
        <div key={page.path} data-order={page.name === 'Tree' ? undefined : PAGES.findIndex((p) => p.path === page.path)}>
-        {page.name === 'Home' && <Home widgets={WIDGETS} app={{ state, day, today, change, update, openDay: (d) => { view.pick(d); go('/today') }, addTask: quickAdd }} />}
-        {page.name === 'Tasks' && <AllTasks state={state} today={today} update={update} change={change} look={store} pick={(d) => { view.pick(d); go('/today') }} newTask={newTask} />}
+        {page.name === 'Home' && <Home widgets={WIDGETS} app={{ state, day, today, change, update, openDay: (d) => { view.pick(d); go('/today') }, addTask: capture }} />}
+        {page.name === 'Tasks' && <AllTasks state={state} today={today} update={update} change={change} look={store} pick={(d) => { view.pick(d); go('/today') }} />}
         {page.name === 'Habits' && <Habits habits={state.habits} today={today} change={change} />}
         {page.name === 'Finance' && <Finance finance={state.finance} today={today} change={change} />}
         {page.view && <CalendarPage view={page.view} state={state} now={now} chosen={chosen} setChosen={setChosen} change={change} update={update} openDay={(d) => { view.pick(d); go('/today') }} />}
@@ -289,6 +279,7 @@ export function App() {
       </div>
 
       <Reminders state={state} now={now} today={today} update={update} change={change} />
+      <Capture ref={openCapture} books={state.books} now={now} update={update} />
       <Ask />
       <Side page={around.page} />
       <Dock
@@ -298,6 +289,7 @@ export function App() {
         today={today}
         day={chosen ?? today}
         pick={(d) => { setChosen(d === today ? null : d); go('/calendar/day') }}
+        capture={capture}
         open={dockOpen}
         setOpen={setDockOpen}
       />

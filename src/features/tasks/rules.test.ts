@@ -24,6 +24,16 @@ test('a task not finished on its day stays on that day, and is among today\'s on
   assert.equal(toggleTask(done, 'old', '2026-12-28').tasks[0].done, null)
 })
 
+test('the Inbox has every open task without a day, of all books, but not the steps inside others', () => {
+  let s = addTask(addBook(initialState, { id: 'other', name: 'Other' }), { id: 'o', title: 'o', day: '', time: '', book: 'other' })
+  s = addTask(addTask(add('dated', '2026-12-28', '', add('a', '', '', s)), { id: 'step', title: 'step', day: '', time: '', parent: 'a' }), { id: 'c', title: 'c', day: '', time: '' })
+  const inbox = (s: State) => groupTasks(s.tasks, '2026-12-28').inbox.map((t) => t.id).join()
+  assert.equal(inbox(s), 'o,a,c')
+  assert.equal(inbox(cancelTask(toggleTask(s, 'a', '2026-12-28'), 'c', '2026-12-28')), 'o')
+  assert.equal(inbox(editTask(s, 'o', { day: '2026-12-28' })), 'a,c')
+  assert.equal(inbox(editTask(s, 'dated', { day: '' })), 'o,a,dated,c')
+})
+
 const left = (s: State, today: string) => leftOver(s.tasks, today).map((t) => t.id).join()
 
 test('left over from midnight on, until it is moved, finished or cancelled, and again when reopened', () => {
@@ -81,7 +91,7 @@ test('a cancelled task survives a reload, and a mark that makes no sense is drop
   assert.ok(!('cancelled' in toggleTask(nested(), 'a', '2026-12-28').tasks[0]))
 })
 
-test('every dated task is in exactly one group', () => {
+test('every open task is in exactly one group', () => {
   const task = (id: string, day: string, done: string | null = null, time = '') => ({ id, title: id, day, time, done, book: 'first', parent: null, folded: false, area: '' as const })
   const groups = groupTasks([
     task('later', '2027-01-02'), task('tomorrow', '2026-12-29'), task('tomorrow early', '2026-12-29', null, '08:00'),
@@ -92,6 +102,7 @@ test('every dated task is in exactly one group', () => {
   assert.deepEqual(Object.values(groups).map((g) => g.map((t) => t.id)), [
     ['late', 'later still'],
     ['today', 'late, done today'],
+    ['no date'],
     ['tomorrow early', 'tomorrow', 'later'],
     ['done ahead', 'done after', 'done before'],
   ])

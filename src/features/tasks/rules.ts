@@ -47,6 +47,8 @@ export const isBook = (b: Book | null) => !!b && typeof b.id === 'string' && b.i
 export const isFinished = (t: Task) => !!t.done && !t.cancelled
 /** Not finished on its day. It stays on that day until someone decides what becomes of it. */
 export const isLeftOver = (t: Task, today: string) => !t.done && t.day !== '' && t.day < today
+/** Without a day it would be in no list but that of its book. A step belongs to the task it is inside, which is where to find it. */
+export const isInInbox = (t: Task) => !t.done && !t.day && !t.parent
 const byDay = (a: Task, b: Task) => a.day.localeCompare(b.day) || (a.time || '99').localeCompare(b.time || '99')
 export const leftOver = (tasks: Task[], today: string) => tasks.filter((t) => isLeftOver(t, today)).sort(byDay)
 
@@ -57,13 +59,14 @@ export function tasksFor(tasks: Task[], day: string, today: string): Task[] {
     .sort((a, b) => (a.time || '99').localeCompare(b.time || '99'))
 }
 
-/** Every task that has a date, in one group. As in `tasksFor`, one finished today stays with today's. */
+/** Every task that has a date, in one group, and the Inbox with those that have none. As in `tasksFor`, one finished today stays with today's. */
 export function groupTasks(tasks: Task[], today: string) {
   const byTime = tasks.filter((t) => t.day).sort(byDay)
   const now = tasksFor(tasks, today, today)
   return {
     left: leftOver(tasks, today),
     now,
+    inbox: tasks.filter(isInInbox),
     coming: byTime.filter((t) => !t.done && t.day > today),
     finished: byTime.filter((t) => t.done && !now.includes(t)).sort((a, b) => b.done!.localeCompare(a.done!)),
   }
