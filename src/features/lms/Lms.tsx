@@ -6,8 +6,9 @@ import { PageLink, go } from '../../ui/nav.tsx'
 import { CoursePage } from './CoursePage.tsx'
 import { Courses } from './Courses.tsx'
 import { LessonPage } from './LessonPage.tsx'
+import { Review } from './Review.tsx'
 import { BACK } from './parts.tsx'
-import { changeCourse, courseNow, isArchived, lecturesOf, stopAt, visit, type Course, type Place } from './rules.ts'
+import { answerQuestion, changeCourse, courseNow, isArchived, lecturesOf, stopAt, visit, type Course, type Place } from './rules.ts'
 import './lms.css'
 
 type Edit = (state: State) => State
@@ -43,7 +44,10 @@ export function Lms({ courses = NONE, today, change, update, look }: Props) {
     shown.current = key
   }, [key])
 
-  const [id, lectureId] = key.split('/')
+  // Without a course in front, it is one of the pages for all of them. No course can have that address, as an id is never empty.
+  const [first, second, third] = key.split('/')
+  const asks = !first && (second === 'review' || second === 'quiz')
+  const [id, lectureId] = asks ? [third ?? '', ''] : [first, second]
   const course = courses.find((c) => c.id === id)
   const lecture = course && lecturesOf(course).find((l) => l.id === lectureId)
   const found = !!lecture
@@ -66,15 +70,16 @@ export function Lms({ courses = NONE, today, change, update, look }: Props) {
   const editCourse = (what: string, how: (course: Course) => Course) => edit(what, (all) => changeCourse(all, id, how))
   const archive = (course: Course) => edit(`${isArchived(course) ? 'Brought back' : 'Archived'} “${course.title}”`, (all) => changeCourse(all, course.id, ({ archived, ...c }) => (archived === undefined ? { ...c, archived: today } : c)))
   const remove = (course: Course) => edit(`Deleted “${course.title}”`, (all) => all.filter((c) => c.id !== course.id))
-  const view = !key ? 'all' : !course || (lectureId && !lecture) ? 'gone' : lecture ? 'lesson' : 'course'
+  const view = !key ? 'all' : asks && (course || second === 'review') ? 'review' : !course || (lectureId && !lecture) ? 'gone' : lecture ? 'lesson' : 'course'
 
   return (
     // Going deeper slides one way, and coming back the other. From one lesson to the next only what differs moves.
-    <main ref={main} key={view === 'lesson' ? `${id}/` : view === 'gone' ? key : id} className="lms" data-order={view === 'all' ? 0 : view === 'course' ? 1 : 2} data-view={view}>
+    <main ref={main} key={view === 'lesson' ? `${id}/` : view === 'gone' || view === 'review' ? key : id} className="lms" data-order={view === 'all' ? 0 : view === 'course' ? 1 : 2} data-view={view}>
       <Moves />
       {view === 'all' && <Courses courses={courses} today={today} edit={edit} archive={archive} remove={remove} />}
       {view === 'course' && <CoursePage course={course!} now={courseNow(courses) === course} today={today} edit={editCourse} archive={() => archive(course!)} remove={() => { remove(course!); go('/lms') }} />}
       {view === 'lesson' && <LessonPage course={course!} lecture={lecture!} today={today} edit={editCourse} stop={(place) => stop(id, lectureId, place)} />}
+      {view === 'review' && <Review courses={courses} course={second === 'quiz' ? course : undefined} today={today} answer={({ course, lecture, question }, knew) => edit('', (all) => changeCourse(all, course.id, (c) => answerQuestion(c, lecture.id, question.id, knew, today)))} />}
       {view === 'gone' && (
         <>
           <PageLink className="lms-back" href={course ? `/lms#${id}` : '/lms'}><Icon path={BACK} />{course ? course.title : 'All courses'}</PageLink>

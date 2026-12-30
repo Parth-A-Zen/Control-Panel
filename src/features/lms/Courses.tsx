@@ -5,7 +5,7 @@ import { Moves } from '../../ui/moves.ts'
 import { PageLink, go } from '../../ui/nav.tsx'
 import type { EditCourses } from './Lms.tsx'
 import { CourseForm, Emblem, NEXT, Track, plural, useFocusNext, verb } from './parts.tsx'
-import { changeCourse, countOf, courseNow, currentIn, guessText, isArchived, keyOf, moveCourse, paceOf, percent, timeOf, type Course } from './rules.ts'
+import { changeCourse, countOf, courseNow, currentIn, dueOn, guessText, isArchived, keyOf, moveCourse, paceOf, percent, timeOf, type Course } from './rules.ts'
 
 export const BOX = 'M4 5h16v4H4zM5.500 9v10.500h13V9M10 13h4'
 export const RETURN = 'M9 7l-5 5 5 5M4 12h10a5 5 0 015 5v2'
@@ -23,6 +23,7 @@ export function Courses({ courses, today, edit, archive, remove }: Props) {
   const lecture = now && currentIn(now)!
   const count = countOf(active)
   const adding = editing.includes('')
+  const due = dueOn(courses, today).due.length
 
   const open = (id: string) => {
     setMenu(null)
@@ -108,6 +109,13 @@ export function Courses({ courses, today, edit, archive, remove }: Props) {
         </PageLink>
       ) : count.here > 0 && (
         <p className="plate lms-next"><strong>{count.done === count.all ? 'Every course is finished' : 'All that is here is finished'}</strong></p>
+      )}
+
+      {due > 0 && (
+        <PageLink key="due" data-glide data-whole className="plate lms-due" href="/lms#/review">
+          <span><b>{plural(due, 'question')}</b> to review</span>
+          <span className="lms-button" data-calm="true">Review<Icon path={NEXT} /></span>
+        </PageLink>
       )}
 
       {active.length > 0 && (

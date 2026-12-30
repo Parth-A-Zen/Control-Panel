@@ -9,7 +9,7 @@ import { BOX, RETURN, weekText } from './Courses.tsx'
 import { lecturesFrom, openable } from './links.ts'
 import { BACK, Bar, CHECK, CourseForm, Emblem, LOWER, LectureForm, NEXT, NOTE, OUT, SectionForm, Track, UP, linkName, plural, useFocusNext, verb } from './parts.tsx'
 import {
-  addLectures, changeLecture, changeSection, countIn, countOf, currentIn, deleteLecture, deleteSection, guessText, isArchived, isFinished, keyOf, lecturesOf, moveSection, paceOf, percent, planOf, putLecture, sizeOf, roomIn, stepLecture, timeOf, timeText, toggleLecture, weeksOf,
+  addLectures, changeLecture, changeSection, countIn, countOf, currentIn, deleteLecture, deleteSection, guessText, isArchived, isFinished, keyOf, lecturesOf, moveSection, paceOf, percent, planOf, putLecture, questionsIn, sizeOf, roomIn, stepLecture, timeOf, timeText, toggleLecture, weeksOf,
   type Course, type Lecture, type Section,
 } from './rules.ts'
 
@@ -38,6 +38,7 @@ export function CoursePage({ course, now, today, edit, archive, remove }: Props)
   }
   const menuOf = (id: string) => ({ open: menu === id, setOpen: (on: boolean) => setMenu(on ? id : null) })
   const link = course.from && openable(course.from)
+  const asks = questionsIn([course]).length
   const loose = sizeOf(course) - course.sections.reduce((n, s) => n + roomIn(s), 0)
 
   const row = (section: Section, l: Lecture, i: number) => {
@@ -151,6 +152,7 @@ export function CoursePage({ course, now, today, edit, archive, remove }: Props)
               {isArchived(course) && <span data-glide>Archived</span>}
               {course.finish && !sizeOf(course) && <span data-glide>Finish by {shortDate(course.finish, today)}</span>}
               {link ? <a href={link} target="_blank" rel="noreferrer">{linkName(course.from!, link)}<Icon path={OUT} /><span className="sr-only">, opens a new tab</span></a> : course.from && <span>{course.from.name || course.from.url}</span>}
+              {asks > 0 && <PageLink data-glide href={`/lms#/quiz/${course.id}`}>Quiz, {plural(asks, 'question')}<Icon path={NEXT} /></PageLink>}
             </p>
           </div>
           {next && !isArchived(course) && <PageLink className="lms-button" href={`/lms#${keyOf(course, next)}`}>{verb(course)}<Icon path={NEXT} /></PageLink>}

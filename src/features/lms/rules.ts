@@ -14,7 +14,10 @@ export type Lecture = {
   notes?: string
   /** Where its video was stopped. */
   place?: Place
+  questions?: Question[]
 }
+/** Something to answer from memory. `step` is how many times in a row it was known, and `due` the day it comes back. */
+export type Question = { id: string; ask: string; answer: string; step: number; due?: string }
 /** A moment in a video, in whole seconds. `url` is the link it belongs to, and `video` the one it was at, where that is a playlist. */
 export type Place = { url: string; at: number; video?: string }
 export type Section = {
@@ -221,6 +224,29 @@ export const writeNote = (course: Course, id: string, was: string, is: string) =
   const next = retype(notes, was, is)
   return next ? { ...l, notes: next } : l
 })
+/** The days until a question comes back, longer each time it is known. */
+const GAPS = [1, 3, 7, 16, 35, 90]
+/** A new one was just written, so it comes tomorrow. */
+export const newQuestion = (id: string, ask: string, answer: string, today: string): Question => ({ id, ask, answer, step: 0, due: addDays(today, GAPS[0]) })
+/** Without any left, the lecture is as it was before the first. */
+export const editQuestions = (course: Course, lecture: string, edit: (all: Question[]) => Question[]) => changeLecture(course, lecture, ({ questions = [], ...l }) => {
+  const next = edit(questions)
+  return next.length ? { ...l, questions: next } : l
+})
+export const isDue = (q: Question, today: string) => !q.due || q.due <= today
+export type Asked = { course: Course; lecture: Lecture; question: Question }
+export const questionsIn = (courses: Course[]): Asked[] => courses.flatMap((course) => lecturesOf(course).flatMap((lecture) => (lecture.questions ?? []).map((question) => ({ course, lecture, question }))))
+/** The questions to go through today, those that wait longest first, and the day the next one comes when there are none. Archived courses are left alone. */
+export function dueOn(courses: Course[], today: string): { due: Asked[]; next?: string } {
+  const all = questionsIn(courses.filter((c) => !isArchived(c))).sort((a, b) => (a.question.due ?? '').localeCompare(b.question.due ?? ''))
+  return { due: all.filter((a) => isDue(a.question, today)), next: all.find((a) => !isDue(a.question, today))?.question.due }
+}
+/** One that was known comes back after a longer time, and any other starts over. One that is not due was answered in another tab already. */
+export const answerQuestion = (course: Course, lecture: string, id: string, knew: boolean, today: string) => editQuestions(course, lecture, (all) => all.map((q) => {
+  if (q.id !== id || !isDue(q, today)) return q
+  const step = knew ? Math.min(q.step + 1, GAPS.length - 1) : 0
+  return { ...q, step, due: addDays(today, GAPS[step]) }
+}))
 /** Remembers where the video of a lecture was stopped, or forgets it. The same courses when nothing changes. */
 export function stopAt(courses: Course[], id: string, lecture: string, place?: Place): Course[] {
   const now = courses.find((c) => c.id === id)?.sections.flatMap((s) => s.lectures).find((l) => l.id === lecture)
@@ -260,6 +286,16 @@ const weekdaysOf = (v: unknown) => {
   return days.length ? days : undefined
 }
 const linkOf = (l: any): Link => ({ ...l, name: textOf(l.name), url: textOf(l.url) })
+/** One that is not a question holds something that was written, so that is what it asks. */
+const questionsOf = (v: unknown): Question[] | undefined => {
+  const ids = new Set<string>()
+  const all = [v].flat().filter((q) => q !== undefined && q !== null).map((q: any, i): Question => {
+    const own = typeof q === 'object' && !Array.isArray(q) ? q : { ask: q }
+    const step = Math.round(Number(own.step)) || 0
+    return clean({ ...own, id: idOf(ids, own.id, `question-${i + 1}`), ask: writtenOf(own.ask) ?? '', answer: writtenOf(own.answer) ?? '', step: Math.min(Math.max(step, 0), GAPS.length - 1), due: isDay(own.due) ? own.due : undefined })
+  })
+  return all.length ? all : undefined
+}
 const placeOf = (v: any): Place | undefined => (typeof v?.url === 'string' && Number.isFinite(v.at) && v.at >= 0 ? v : undefined)
 /** One that is missing, cannot be in an address or is there twice gets another, always the same one. */
 export function idOf(ids: Set<string>, id: unknown, or: string) {
@@ -297,6 +333,7 @@ export function readCourses(saved: unknown): Course[] {
           done: dayOf(l.done),
           notes: writtenOf(l.notes),
           place: placeOf(l.place),
+          questions: questionsOf(l.questions),
         })),
         expected: numberOf(s.expected),
       })),

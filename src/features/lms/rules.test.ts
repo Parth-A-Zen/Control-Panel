@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { initialState, parseState, stateText } from '../../core/state.ts'
 import { addDays } from '../../core/dates.ts'
 import {
-  addLectures, changeCourse, changeLecture, changeSection, countIn, guessText, countOf, courseNow, currentIn, deleteLecture, deleteSection, finishedIn, lecturesOf, moveCourse, moveSection, paceOf, percent, planOf, putLecture, readCourses, retype, sizeOf, stepLecture, stopAt, timeOf, timeText, toggleLecture, visit, weeksOf, writeNote,
+  addLectures, answerQuestion, changeCourse, changeLecture, changeSection, countIn, guessText, countOf, courseNow, currentIn, deleteLecture, deleteSection, dueOn, editQuestions, finishedIn, lecturesOf, moveCourse, moveSection, newQuestion, paceOf, percent, planOf, putLecture, readCourses, retype, sizeOf, stepLecture, stopAt, timeOf, timeText, toggleLecture, visit, weeksOf, writeNote,
   type Course, type Lecture,
 } from './rules.ts'
 
@@ -149,6 +149,39 @@ test('a note is saved as typed, and one typed in two tabs at once keeps both', (
   assert.equal(retype('other', 'one two', 'one 2 two'), 'other2 ')
   assert.equal(retype('other', 'one', ''), 'other', 'what they wrote is not taken out')
   assert.equal(retype('aa', 'a', 'aa'), 'aa')
+})
+
+test('a question comes back after a longer time each time it is known, and starts over when it is not', () => {
+  const ask = (c: Course, q: ReturnType<typeof newQuestion>) => editQuestions(c, '1', (all) => [...all, q])
+  let c = ask(course('a', [['1', '2']]), newQuestion('q', 'What is F?', 'ma', TODAY))
+  const now = () => lecturesOf(c)[0].questions![0]
+  assert.deepEqual(dueOn([c], TODAY), { due: [], next: addDays(TODAY, 1) }, 'not on the day it was written')
+  let day = TODAY
+  const gaps = [true, true, true, true, true, true, false, true].map((knew) => {
+    day = now().due!
+    c = answerQuestion(c, '1', 'q', knew, day)
+    return (Date.parse(now().due!) - Date.parse(day)) / 86400000
+  })
+  assert.deepEqual(gaps, [3, 7, 16, 35, 90, 90, 1, 3])
+  assert.deepEqual(answerQuestion(c, '1', 'q', false, day), c, 'answered already, such as in another tab')
+  // Those that wait longest come first, and none of an archived course.
+  c = ask(course('a', [['1']]), { ...newQuestion('late', '', '', TODAY), due: '2026-12-20' })
+  c = ask(ask(c, newQuestion('new', '', '', TODAY)), { ...newQuestion('later', '', '', TODAY), due: '2026-12-10' })
+  assert.deepEqual(dueOn([c], TODAY).due.map((a) => a.question.id), ['later', 'late'])
+  assert.deepEqual(dueOn([{ ...c, archived: TODAY }], TODAY), { due: [], next: undefined })
+  assert.ok(!('questions' in lecturesOf(editQuestions(c, '1', () => []))[0]), 'the last one leaves nothing behind')
+  assert.equal(lecturesOf(putLecture(c, '1', 's1'))[0].questions!.length, 3, 'they move along')
+})
+
+test('damaged questions are repaired one by one', () => {
+  const read = (questions: unknown) => lecturesOf(readCourses([{ id: 'a', sections: [{ id: 's', lectures: [{ id: 'l', questions }] }] }])[0])[0].questions
+  const sound = [{ ...newQuestion('q', 'What?', 'That', TODAY), later: 1 }, { id: 'r', ask: 'a', answer: '', step: 5 }]
+  assert.equal(JSON.stringify(read(sound)), JSON.stringify(sound))
+  assert.deepEqual([undefined, null, [], [null]].map(read), Array(4).fill(undefined))
+  const repaired = read([{ id: 'q', ask: { a: 1 }, step: 'x', due: 'soon' }, 'Only words', { id: 'q', ask: 'b', answer: 5, step: 99 }])
+  assert.deepEqual(repaired, [{ id: 'q', ask: '{"a":1}', answer: '', step: 0 }, { ask: 'Only words', id: 'question-2', answer: '', step: 0 }, { id: 'q-', ask: 'b', answer: '5', step: 5 }])
+  assert.deepEqual(read(repaired), repaired)
+  assert.equal(read('Only words')![0].ask, 'Only words')
 })
 
 test('the place in a video is kept with its lecture', () => {

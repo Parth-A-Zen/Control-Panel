@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { addDays, isDay } from '../../core/dates.ts'
 import { format } from '../../ui/format.ts'
+import { BIN } from '../../ui/TileMenu.tsx'
 import { Icon, PLUS } from '../../ui/icons.tsx'
 import { Moves, calm } from '../../ui/moves.ts'
 import { addressOf } from '../tools/rules.ts'
 import { countOfText, siteOf } from './links.ts'
-import { MOST, countOf, currentIn, isFinished, lecturesOf, type Count, type Course, type Lecture, type Link, type Section } from './rules.ts'
+import { MOST, countOf, currentIn, isFinished, lecturesOf, type Count, type Course, type Lecture, type Link, type Question, type Section } from './rules.ts'
 
 /** What the pages of the LMS are made of. */
 export const CHECK = 'M5 12.500l4.500 4.500L19 7.500'
@@ -201,6 +202,17 @@ export function SectionForm({ section, save, close }: { section: Section; save: 
     <Form label={`Edit ${section.title}`} close={close} save={(data) => save({ title: text(data, 'title'), expected: countOfText(data.get('expected')) })}>
       <Field name="Section"><input {...TITLE} defaultValue={section.title} /></Field>
       <Field name="Lectures in all" hint="also those you do not have yet"><Number name="expected" value={section.expected} /></Field>
+    </Form>
+  )
+}
+
+export type QuestionFields = Pick<Question, 'ask' | 'answer'>
+export function QuestionForm({ question, save, close, remove }: { question?: Question; save: (fields: QuestionFields) => void; close: () => void; remove?: () => void }) {
+  return (
+    <Form label={question ? `Edit ${question.ask}` : 'New question'} button={question ? 'Save' : 'Add question'} close={close} save={(data) => save({ ask: text(data, 'ask'), answer: text(data, 'answer') })}>
+      <Field name="Question"><input {...TITLE} name="ask" maxLength={1000} defaultValue={question?.ask} /></Field>
+      <Field name="Answer"><textarea name="answer" defaultValue={question?.answer} /></Field>
+      {remove && <button type="button" className="quiet lms-more" onClick={remove}><Icon path={BIN} />Delete</button>}
     </Form>
   )
 }
