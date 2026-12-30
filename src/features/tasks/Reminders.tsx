@@ -5,7 +5,7 @@ import { Icon } from '../../ui/icons.tsx'
 import { Moves } from '../../ui/moves.ts'
 import { BELL, dayText, toggleText } from './TaskParts.tsx'
 import { lead, tell } from './notify.ts'
-import { LATER, cameAt, dueTasks, editTask, hasReminder, toggleTask, type Task } from './rules.ts'
+import { LATER, cameAt, dealWith, dueTasks, hasReminder, toggleTask, type Task } from './rules.ts'
 import './reminders.css'
 
 /** More would cover the page. The rest comes up as these are dealt with. */
@@ -23,7 +23,7 @@ type Props = {
 /** The reminders that are due, over any page. */
 export function Reminders({ state, now, today, update, change }: Props) {
   const due = dueTasks(state.tasks, +now)
-  const keyOf = (t: Task) => `${t.id} ${cameAt(t)}`
+  const keyOf = (t: Task) => `${t.id} ${cameAt(t, +now)}`
   const keys = due.map(keyOf).join()
   const when = (t: Task) => dayText(t.day, today) + (t.time && `, ${clockAt(t.time)}`)
 
@@ -73,9 +73,9 @@ export function Reminders({ state, now, today, update, change }: Props) {
               <button onClick={() => act(() => change(toggleText(t, state.tasks, today), (s) => toggleTask(s, t.id, today)))}>Done</button>
               <button onClick={() => {
                 const again = Math.round((Date.now() + LATER) / 60000) * 60000 // the clock is looked at on the minute
-                act(() => update((s) => editTask(s, t.id, { again })))
+                act(() => update((s) => dealWith(s, t.id, +now, again)))
               }}>In 10 minutes</button>
-              <button onClick={() => act(() => update((s) => editTask(s, t.id, { remind: undefined })))}>Dismiss</button>
+              <button onClick={() => act(() => update((s) => dealWith(s, t.id, +now)))}>Dismiss</button>
             </div>
           </article>
         ))}

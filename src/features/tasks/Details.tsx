@@ -3,7 +3,7 @@ import type { State } from '../../core/state.ts'
 import { Icon, PLUS } from '../../ui/icons.tsx'
 import { Moves } from '../../ui/moves.ts'
 import { BOOK, Choice, PlanFields, Switches, rescheduled, toggleText, type Plan } from './TaskParts.tsx'
-import { addTask, editTask, isLeftOver, moveTask, setArea, stepTask, toggleTask, type Task } from './rules.ts'
+import { addTask, editTask, isLeftOver, moveTask, setArea, stepTask, toggleTask, toldOf, type Task } from './rules.ts'
 
 type Edit = (state: State) => State
 type Save = (change: Edit) => void
@@ -170,6 +170,7 @@ function PlanPart({ task, today, save }: { task: Task; today: string; save: (pla
       <Moves when={[fields.other, fields.own, plan.day, plan.time, plan.remind, JSON.stringify(plan.repeat)].join()} />
       <PlanFields
         plan={{ ...plan, ...fields }}
+        told={plan.day === task.day && plan.time === task.time ? toldOf(task) : undefined}
         today={today}
         min="2000-01-01"
         set={(edit) => {

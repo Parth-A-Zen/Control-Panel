@@ -281,6 +281,7 @@ input[type='checkbox']:checked { background: var(--lamp); border-color: var(--la
 .dock-pill { display: flex; }
 .dock-time { flex: 1; touch-action: manipulation; user-select: none; display: flex; align-items: center; justify-content: flex-end; gap: 0.75rem; min-width: 0; min-height: 2.75rem; padding: 0 1.125rem; border-radius: 1.375rem; background: none; box-shadow: none; color: inherit; font-variant-numeric: lining-nums tabular-nums; }
 .dock-handle { flex: none; display: grid; place-items: center; width: 2.75rem; min-height: 2.75rem; margin-left: -0.5rem; padding: 0; border-radius: 1.375rem; background: none; box-shadow: none; color: inherit; }
+.dock-add { flex: none; display: grid; place-items: center; width: 2.75rem; min-height: 2.75rem; padding: 0; border-radius: 1.375rem; background: var(--band-idle); box-shadow: none; color: inherit; }
 .dock-handle .icon { transition: rotate 0.4s cubic-bezier(0.2, 0.9, 0.3, 1); }
 [data-open='true'] > * > .dock-handle .icon { rotate: 180deg; }
 .dock time { white-space: nowrap; }
