@@ -92,6 +92,36 @@ export function shareOf(all: Mark[][], ago: number): number | null {
   return marks.length ? marks.filter((m) => m === 'kept').length / marks.length : null
 }
 
+/** A missed day that a freeze covered is `frozen`. */
+export type StreakMark = Mark | 'frozen'
+/** Every so many days in a row earn a freeze. */
+const EARNS = 7
+const MOST_HELD = 2
+export const MILESTONES = [7, 30, 100, 365]
+
+/**
+ * The streak of all habits together, worked out from the days alone. A day counts when at least one habit was kept, and one on which
+ * none was planned changes nothing. `last` is how long the one before was, and `marks` go back from today, as in `marksOf`.
+ */
+export function streakOf(all: Mark[][]): { days: number; held: number; best: number; last: number; marks: StreakMark[] } {
+  const marks = Array<StreakMark>(all.reduce((most, m) => Math.max(most, m.length), 0)).fill('rest')
+  for (const own of all) own.forEach((mark, ago) => {
+    if (mark !== 'rest' && marks[ago] !== 'kept') marks[ago] = mark
+  })
+  let [days, held, best, last] = [0, 0, 0, 0]
+  for (let ago = marks.length - 1; ago >= 0; ago--) {
+    if (marks[ago] === 'kept') {
+      days++
+      if (days % EARNS === 0) held = Math.min(MOST_HELD, held + 1)
+      best = Math.max(best, days)
+    } else if (marks[ago] === 'missed') {
+      if (held) [held, marks[ago]] = [held - 1, 'frozen']
+      else if (days) [last, days] = [days, 0]
+    }
+  }
+  return { days, held, best, last, marks }
+}
+
 /** In UTC, since checking years of days as local dates would hold up the first paint. */
 const isDay = (v: unknown) => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && new Date(v).getUTCDate() === Number(v.slice(8))
 const rising = (days: string[]) => days.every((d, i) => isDay(d) && (!i || days[i - 1] < d))

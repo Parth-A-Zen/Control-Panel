@@ -7,6 +7,39 @@
 .habits .add button { flex-shrink: 0; }
 .habits .start { margin-top: clamp(3rem, 12vh, 7rem); cursor: pointer; }
 
+/* The streak of all habits together. The flame is lit once something is kept today. */
+.habits .streak { gap: 1.25rem; }
+.streak-now { display: flex; align-items: center; gap: 1.5rem; min-height: 7rem; }
+.streak-flame { position: relative; flex: none; width: 7rem; height: 7rem; }
+.streak-flame svg { display: block; width: 100%; height: 100%; transform-origin: 50% 97%; }
+.streak-flame path { fill: var(--low); transform-origin: 12px 19.5px; transition: fill 0.5s, scale 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.streak-flame path + path { fill: var(--plate); scale: 0; }
+.streak-flame[data-lit='true'] path { fill: var(--lamp); }
+.streak-flame[data-lit='true'] path + path { fill: color-mix(in srgb, var(--lamp) 40%, #fff); scale: 0.48; }
+.streak-flame[data-hops='true'] svg { animation: streak-hop 0.7s cubic-bezier(0.3, 0, 0.3, 1); }
+@keyframes streak-hop { 25% { transform: scale(1.12, 0.84); } 55% { transform: translateY(-0.5rem) scale(0.94, 1.1); } 80% { transform: scale(1.04, 0.97); } }
+/* Small diamonds that fly up once when a milestone is reached. */
+.streak-flame i { --way: calc((var(--n) - 2.5) * 1.5rem); position: absolute; left: calc(50% - 0.3125rem); top: 30%; width: 0.625rem; height: 0.625rem; rotate: 45deg; border-radius: 28%; background: var(--metal); opacity: 0; }
+.streak-flame i:nth-of-type(1) { --n: 0; } .streak-flame i:nth-of-type(2) { --n: 1; } .streak-flame i:nth-of-type(3) { --n: 2; } .streak-flame i:nth-of-type(4) { --n: 3; } .streak-flame i:nth-of-type(5) { --n: 4; } .streak-flame i:nth-of-type(6) { --n: 5; }
+.streak-flame[data-hops='true'] i { animation: streak-fly 1s 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes streak-fly { from { translate: 0 1.5rem; scale: 0.4; opacity: 0; } 30% { opacity: 1; } to { translate: var(--way) calc(max(var(--n) - 2.5, 2.5 - var(--n)) * 0.75rem - 3.25rem); opacity: 0; } }
+.streak-now p { display: grid; gap: 0.25rem; min-width: 0; }
+.streak-now strong { display: flex; align-items: baseline; gap: 0.625rem; font: 400 1.75rem/1 'Marcellus', 'Georgia', serif; color: var(--title); }
+.streak-now b { font-size: 4rem; font-weight: 400; font-variant-numeric: lining-nums tabular-nums; }
+.habits .streak-now b { --from: 0rem 1.5rem; }
+.streak-now p > span { color: var(--muted); text-wrap: balance; }
+.streak-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.streak-week li { display: grid; justify-items: center; gap: 0.625rem; color: var(--muted); font-size: 0.875rem; }
+.streak-week [data-today='true'] { color: var(--ink); font-weight: 700; }
+.streak-week i { display: grid; place-items: center; width: 2rem; height: 2rem; border: 0.1875rem solid var(--line); border-radius: 50%; color: var(--lit-ink); transition: background-color 0.3s, border-color 0.3s, scale 0.3s; }
+.streak-week [data-mark='kept'] i { background: var(--lamp); border-color: var(--lamp); }
+.streak-week [data-mark='frozen'] i { background: #8fcbe4; border-color: #8fcbe4; }
+.streak-week [data-mark='open'] i { border-color: var(--lamp); }
+.streak-week :is([data-mark='rest'], [data-mark='ahead']) i { scale: 0.3; background: var(--line); }
+.streak-more { display: flex; flex-wrap: wrap; gap: 0.75rem 2.5rem; margin: 0; }
+.streak-more dt { color: var(--muted); font-size: 0.875rem; }
+.streak-more dd { margin: 0; font-size: 1.125rem; font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
+
 /* Today, all habits together. */
 .habit-ring { position: relative; display: grid; place-items: center; width: 4.5rem; height: 4.5rem; color: var(--lamp); }
 .habit-ring::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--lamp) calc(var(--ring) * 1turn), var(--plate) 0); mask: radial-gradient(circle closest-side, transparent 74%, #000 76%); }
@@ -72,6 +105,10 @@
   .habit { --day: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) auto; padding: 0.625rem 0; }
   .habit-run { grid-column: 2; }
   .habit-week { grid-area: 2 / 1 / auto / -1; }
+  .streak-now { gap: 1rem; min-height: 5.5rem; }
+  .streak-flame { width: 5.5rem; height: 5.5rem; }
+  .streak-now b { font-size: 3.25rem; }
+  .streak-more { gap: 0.75rem 1.5rem; }
   .habit-editor { grid-row: 3; margin-inline: -0.625rem; padding: 0.75rem; }
   .habit-plan { gap: 0.125rem; }
   .habit-months, .habit-weeks { --weeks: 16; }

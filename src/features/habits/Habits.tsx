@@ -8,6 +8,7 @@ import {
   addHabit, changeHabit, daysOf, linksOf, marksNow, moveHabit, runOf, shareOf, toggleDay, toggleWeekday,
   type Habit, type Mark,
 } from './rules.ts'
+import { Streak } from './Streak.tsx'
 import './habits.css'
 
 /** Makes a change and offers to undo it. */
@@ -46,6 +47,7 @@ export function Habits({ habits, today, change: changeState }: { habits: Habit[]
           </div>
         )}
       </header>
+      {habits.length > 0 && <Streak all={all} today={today} />}
       <AddHabit add={(name) => change(`Added “${name}”`, (s) => addHabit(s, { id: crypto.randomUUID(), name }, today))} />
 
       {habits.length ? (
