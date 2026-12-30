@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { initialState, parseState, stateText } from '../../core/state.ts'
 import { addDays } from '../../core/dates.ts'
 import {
-  addLectures, answerQuestion, changeCourse, changeLecture, changeSection, countIn, guessText, countOf, courseNow, currentIn, deleteLecture, deleteSection, dueOn, editQuestions, finishedIn, lecturesOf, moveCourse, moveSection, newQuestion, paceOf, percent, planOf, putLecture, readCourses, retype, sizeOf, stepLecture, stopAt, timeOf, timeText, toggleLecture, visit, weeksOf, writeNote,
+  addLectures, answerQuestion, changeCourse, changeLecture, changeSection, countIn, guessText, countOf, courseNow, currentIn, deleteLecture, deleteSection, dueOn, editQuestions, finishedIn, lecturesOf, moveCourse, moveSection, newQuestion, paceOf, percent, planOf, putLecture, readCourses, retype, searchIn, sizeOf, stepLecture, stopAt, timeOf, timeText, toggleLecture, visit, weeksOf, writeNote,
   type Course, type Lecture,
 } from './rules.ts'
 
@@ -107,6 +107,20 @@ test('a damaged day or week is left out, and the course stays', () => {
   assert.deepEqual(read({ finish: TODAY, days: [1, 3] }), { ...course('a', []), finish: TODAY, days: [1, 3] })
   for (const more of [{ finish: 'soon', days: 5 }, { finish: 5, days: [] }, { finish: '2026-02-30', days: [9, 'x', null] }]) assert.deepEqual(read(more), course('a', []))
   assert.deepEqual(read({ days: [3, 1, 1, '2', 8] }).days, [1, 3])
+})
+
+test('search finds courses, sections, lectures, notes and questions, and says where they are', () => {
+  const force = lecture('1', { title: 'Résumé of forces', notes: 'Intro\nAt 12:34 the force of gravity', questions: [newQuestion('q', 'What is F?', 'A force', TODAY)] })
+  const all = [course('a', [[force, '2']], { title: 'Mechanics' }), course('b', [[]], { title: 'The Force', archived: TODAY })]
+  const found = (words: string) => searchIn(all, words).map((f) => [f.kind, f.key, f.title, f.where].join(' | '))
+  assert.deepEqual(found('FORCE'), [
+    'Course | b | The Force | Archived', 'Lecture | a/1 | Résumé of forces | Mechanics, s1',
+    'Note | a/1/note | At 12:34 the force of gravity | Mechanics, Résumé of forces', 'Question | a/1/q | What is F? | Mechanics, Résumé of forces',
+  ])
+  assert.deepEqual(found('resume  of'), ['Lecture | a/1 | Résumé of forces | Mechanics, s1'])
+  assert.deepEqual(found('s1'), ['Section | a/s1 | s1 | Mechanics', 'Section | b/s1 | s1 | The Force'])
+  assert.deepEqual([found(' '), found('force nowhere')], [[], []])
+  assert.equal(searchIn([course('a', [[lecture('1', { notes: `${'x '.repeat(100)}needle ${'y '.repeat(200)}` })]])], 'needle')[0].title.indexOf('needle'), 41)
 })
 
 test('lectures, sections and courses change place', () => {

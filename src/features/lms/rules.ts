@@ -169,6 +169,41 @@ export function timeText(minutes: number): string {
 /** An estimate says so, and is only as exact as it can be. */
 export const guessText = (minutes: number, guessed: boolean) => (guessed && minutes ? `about ${timeText(minutes < 120 ? minutes : Math.round(minutes / 60) * 60)}` : timeText(minutes))
 
+/** Without capitals and accents. Only the marks of Latin, Greek and Cyrillic letters, as in other scripts they are letters of their own. */
+const plain = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+/** The line of a note that one of the words is on, from shortly before it. */
+function lineWith(note: string, words: string[]): string {
+  const line = note.split('\n').find((l) => words.some((w) => plain(l).includes(w))) ?? ''
+  const at = Math.min(...words.map((w) => plain(line).indexOf(w)).filter((i) => i >= 0)) - 40
+  return `${at > 0 ? '…' : ''}${line.slice(Math.max(0, at)).trim().slice(0, 200)}`
+}
+/** Something found, what it is on, and the address of it after the #. */
+export type Found = { kind: 'Course' | 'Section' | 'Lecture' | 'Note' | 'Question'; key: string; title: string; where: string }
+/** All that has every word: courses first, then what is in them. */
+export function searchIn(courses: Course[], words: string): Found[] {
+  const all = plain(words).split(/\s+/).filter(Boolean)
+  if (!all.length) return []
+  const found: Found[] = []
+  const look = (kind: Found['kind'], text: string, key: string, title: string, where: string) => {
+    const own = plain(text)
+    if (all.every((w) => own.includes(w))) found.push({ kind, key, title, where })
+  }
+  for (const c of courses) {
+    look('Course', c.title, c.id, c.title, [c.from?.name, isArchived(c) && 'Archived'].filter(Boolean).join(', '))
+    for (const s of c.sections) {
+      look('Section', s.title, `${c.id}/${s.id}`, s.title, c.title)
+      for (const l of s.lectures) {
+        const [key, where] = [keyOf(c, l), `${c.title}, ${l.title}`]
+        look('Lecture', l.title, key, l.title, `${c.title}, ${s.title}`)
+        if (l.notes) look('Note', l.notes, `${key}/note`, lineWith(l.notes, all), where)
+        for (const q of l.questions ?? []) look('Question', `${q.ask}\n${q.answer}`, `${key}/${q.id}`, q.ask, where)
+      }
+    }
+  }
+  const order = ['Course', 'Section', 'Lecture', 'Note', 'Question']
+  return found.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
+}
+
 export const changeCourse = (courses: Course[], id: string, edit: (course: Course) => Course) => courses.map((c) => (c.id === id ? edit(c) : c))
 /** One step among those that are archived too, or not. */
 export function moveCourse(courses: Course[], id: string, step: -1 | 1): Course[] {

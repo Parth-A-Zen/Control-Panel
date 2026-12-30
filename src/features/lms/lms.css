@@ -74,6 +74,16 @@
 .lms [aria-expanded] > .icon:first-child { transition: rotate 0.25s; }
 .lms :is(.lms-fold, h2 > button)[aria-expanded='false'] > .icon { rotate: -90deg; }
 
+/* What was found */
+.lms .lms-found { padding-block: 1rem; }
+.lms-found li { overflow-wrap: anywhere; }
+.lms-found a { display: flex; align-items: center; gap: 1rem; margin: 0 -0.875rem; padding: 0.625rem 0.875rem; border-radius: 1rem; color: inherit; text-decoration: none; }
+.lms-found a:hover { background: var(--well); }
+.lms-found a > span { flex: 1; min-width: 0; }
+.lms-found b { display: block; font-weight: 500; }
+.lms-found .when { white-space: normal; }
+.lms-found small { flex: none; color: var(--muted); font-size: 0.9375rem; }
+
 /* One course */
 .lms-head { position: relative; display: flex; align-items: center; gap: 1.5rem; margin-bottom: 0.5rem; --under: var(--wall); }
 .lms-head > div:not(.panel) { flex: 1; min-width: 0; }

@@ -17,15 +17,15 @@ import {
 const LONG = 30
 
 type Edit = (what: string, how: (course: Course) => Course) => void
-type Props = { course: Course; now: boolean; today: string; edit: Edit; archive: () => void; remove: () => void }
+type Props = { course: Course; /** A section to unfold. */ to?: string; now: boolean; today: string; edit: Edit; archive: () => void; remove: () => void }
 
-export function CoursePage({ course, now, today, edit, archive, remove }: Props) {
+export function CoursePage({ course, to, now, today, edit, archive, remove }: Props) {
   const next = currentIn(course)
   const lectures = lecturesOf(course)
   /** The ids of what is being changed: lectures, sections or the course. */
   const [editing, setEditing] = useState<string[]>([])
   const [menu, setMenu] = useState<string | null>(null)
-  const [open, setOpen] = useState(() => new Set(course.sections.filter((s) => lectures.length <= LONG || !s.lectures.length || s.lectures.includes(next!)).map((s) => s.id)))
+  const [open, setOpen] = useState(() => new Set(course.sections.filter((s) => s.id === to || lectures.length <= LONG || !s.lectures.length || s.lectures.includes(next!)).map((s) => s.id)))
   const focusNext = useFocusNext()
   const unfold = (id: string, on = true) => setOpen((all) => new Set(on ? [...all, id] : [...all].filter((o) => o !== id)))
   const start = (id: string) => {

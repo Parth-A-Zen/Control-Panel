@@ -1,18 +1,19 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { BIN, PEN, TileMenu } from '../../ui/TileMenu.tsx'
 import { DOWN, Icon, PLUS } from '../../ui/icons.tsx'
 import { Moves } from '../../ui/moves.ts'
 import { PageLink, go } from '../../ui/nav.tsx'
 import type { EditCourses } from './Lms.tsx'
+import { Find, Results } from './Search.tsx'
 import { CourseForm, Emblem, NEXT, Track, plural, useFocusNext, verb } from './parts.tsx'
 import { changeCourse, countOf, courseNow, currentIn, dueOn, guessText, isArchived, keyOf, moveCourse, paceOf, percent, timeOf, type Course } from './rules.ts'
 
 export const BOX = 'M4 5h16v4H4zM5.500 9v10.500h13V9M10 13h4'
 export const RETURN = 'M9 7l-5 5 5 5M4 12h10a5 5 0 015 5v2'
 
-type Props = { courses: Course[]; today: string; edit: EditCourses; archive: (course: Course) => void; remove: (course: Course) => void }
+type Props = { words: string; setWords: (words: string) => void; courses: Course[]; today: string; edit: EditCourses; archive: (course: Course) => void; remove: (course: Course) => void }
 
-export function Courses({ courses, today, edit, archive, remove }: Props) {
+export function Courses({ words, setWords, courses, today, edit, archive, remove }: Props) {
   const [menu, setMenu] = useState<string | null>(null)
   /** The courses being changed. '' is for a new one. */
   const [editing, setEditing] = useState<string[]>([])
@@ -94,12 +95,14 @@ export function Courses({ courses, today, edit, archive, remove }: Props) {
           />
         </section>
       )}
+      {courses.length > 0 && <Find key="find" words={words} setWords={setWords} />}
       {!courses.length && !adding && (
         <button id="new-course" className="start" onClick={() => open('')}>
           Make your first course
         </button>
       )}
 
+      {words.trim() && courses.length > 0 ? <Results key="found" courses={courses} words={words} /> : <Fragment key="all">
       {now && lecture ? (
         <PageLink key={now.id} data-glide className="plate lms-next" href={`/lms#${keyOf(now, lecture)}`} aria-label={`${verb(now)}: ${lecture.title}, ${now.title}`}>
           <span className="lms-from">{now.title}</span>
@@ -131,6 +134,7 @@ export function Courses({ courses, today, edit, archive, remove }: Props) {
           {old && <ul className="lms-courses" data-glide>{archived.map(card)}</ul>}
         </section>
       )}
+      </Fragment>}
     </>
   )
 }
