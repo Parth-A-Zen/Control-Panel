@@ -90,9 +90,16 @@
 .kinds span::first-letter { text-transform: uppercase; }
 .kinds span { display: block; }
 .skills .kinds input { position: absolute; inset: 0; appearance: none; margin: 0; padding: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; }
-.kinds i { flex: none; width: 0.875rem; height: 0.875rem; border-radius: 28%; background: currentColor; }
-.kinds [data-kind='branch'] { width: 1.0625rem; height: 1.0625rem; border-radius: 50%; }
-.kinds [data-kind='skill'] { scale: 0.86; rotate: 45deg; }
+:is(.kinds, .skill-found) i { flex: none; width: 0.875rem; height: 0.875rem; border-radius: 28%; background: currentColor; }
+:is(.kinds, .skill-found) [data-kind='branch'] { width: 1.0625rem; height: 1.0625rem; border-radius: 50%; }
+:is(.kinds, .skill-found) [data-kind='skill'] { scale: 0.86; rotate: 45deg; }
+
+.skill-card > header > b { padding-left: 0.625rem; }
+.skill-find { flex: none; margin-left: auto; }
+.skill-found { margin: 0.75rem 0; }
+.skills .skill-found .skill-row { width: calc(100% + 1.25rem); grid-template-columns: 1.0625rem minmax(0, 1fr); align-items: center; column-gap: 0.75rem; }
+.skill-found i { justify-self: center; color: var(--muted); }
+.skill-found small { grid-column: 2; }
 
 .skills .add { flex-wrap: wrap; }
 .skill-body + .add { margin-top: 0.75rem; }
@@ -124,6 +131,7 @@
   /* Low, so that the branches stay in sight. */
   .skill-card:not(:has(.skill-form)) .skill-body { max-height: 9rem; }
   .skill-card:has(.skill-details) .skill-body { max-height: 60dvh; }
+  .skill-card:has(.skill-found) .skill-body { max-height: 40dvh; }
   /* What grows behind the card can be scrolled up. */
   .skills { position: relative; }
   .skills::after { content: ''; position: absolute; top: 0; width: 1px; height: calc(100% + 17rem); }

@@ -90,13 +90,17 @@ export function Tree({ leaves, growth, origin, skills: saved = NONE, courses = N
   const above = parentOf(all, focus)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && skills.length && !document.querySelector('dialog[open]') && !(e.target as Element).matches('input:not([type=checkbox], [type=radio]), textarea, select')) {
+        e.preventDefault()
+        return setOpened({ id: focus, what: 'find' })
+      }
       if (e.key !== 'Escape') return
       if (open) setOpened({ id: focus, what: null })
       else setFocus(above)
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [open, focus, above])
+  }, [open, focus, above, !skills.length])
 
   const edit: EditSkills = (what, how) => {
     const on: Edit = (s) => editSkills(s, how, today)
@@ -113,6 +117,11 @@ export function Tree({ leaves, growth, origin, skills: saved = NONE, courses = N
   }
   /** Goes into a branch. Choosing the one you are already in steps back out of it. */
   const go = (id: Id) => setFocus(id === focus ? above : id)
+  /** From the card, which it closes. */
+  const goTo = (id: Id) => {
+    setOpened({ id, what: null })
+    setFocus(id)
+  }
   const out = () => setFocus(above)
 
   /** The branch under the mouse. Close is enough. */
@@ -151,7 +160,7 @@ export function Tree({ leaves, growth, origin, skills: saved = NONE, courses = N
       <h1 className="sr-only">Tree</h1>
       <p className="sr-only" role="status">{here && `${here.name}, ${saidOf(all, here.id)}`}</p>
       <SkillCard
-        {...{ tree: all, skills, courses, tasks, today, here, open, setOpen, go, edit }}
+        {...{ tree: all, skills, courses, tasks, today, here, open, setOpen, go: goTo, edit }}
         toTasks={(id, step) => {
           const task = crypto.randomUUID()
           change(`Added “${step.name}” to Tasks`, (s) => addStepTask(s, id, step.id, task))

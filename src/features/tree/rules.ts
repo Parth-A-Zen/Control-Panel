@@ -117,6 +117,16 @@ export function pathTo(tree: Skills, id: string): string[] {
   return path.reverse()
 }
 export const isWithin = (tree: Skills, id: string, branch: string) => !branch || pathTo(tree, id).includes(branch)
+/** Without capitals and accents, as when searching in Tasks. */
+const plain = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+/** Those with all the words in their name or note. A name that has them all comes first. */
+export function findSkills(skills: Skill[], query: string): Skill[] {
+  const words = plain(query).split(/\s+/).filter(Boolean)
+  if (!words.length) return []
+  const has = (text: string) => words.every((w) => text.includes(w))
+  const named = (s: Skill) => +has(plain(s.name))
+  return skills.filter((s) => has(plain(`${s.name}\n${s.note ?? ''}`))).sort((a, b) => named(b) - named(a))
+}
 /** A skill and everything in it. */
 export function branchOf(tree: Skills, id: string): Set<string> {
   const all = new Set([id])

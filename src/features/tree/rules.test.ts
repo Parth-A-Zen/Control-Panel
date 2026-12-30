@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { BLANK, aboutState, initialState, parseState, stateText, type State } from '../../core/state.ts'
 import { goBack } from '../files/rules.ts'
 import { cancelTask, deleteTask, editTask, isFinished, isInInbox, toggleTask } from '../tasks/rules.ts'
-import { addSkill, addStepTask, addTo, canMove, changeIn, changeList, changeSkill, deleteSkill, deletedSkill, dropFrom, editSkills, isLate, isWithin, kindsFor, kindsIn, levelAt, linesOf, moveSkill, parentOf, pathTo, putIn, readSkills, saidOf, setKind, stepSkill, timelineOf, toggleCourse, treeOf, usualIn, wayOn, withTasks, type Direction, type Kind, type Skill, type Step } from './rules.ts'
+import { addSkill, addStepTask, addTo, canMove, changeIn, changeList, changeSkill, deleteSkill, deletedSkill, dropFrom, editSkills, findSkills, isLate, isWithin, kindsFor, kindsIn, levelAt, linesOf, moveSkill, parentOf, pathTo, putIn, readSkills, saidOf, setKind, stepSkill, timelineOf, toggleCourse, treeOf, usualIn, wayOn, withTasks, type Direction, type Kind, type Skill, type Step } from './rules.ts'
 
 /** 'a b/a c/b' is a, with b in it, and c in that. */
 const make = (text: string): Skill[] => text.split(' ').filter(Boolean).map((one) => {
@@ -215,6 +215,12 @@ test('how far something is, in words', () => {
 test('progress is worked out for a very deep tree too', () => {
   const chain = Array.from({ length: 20000 }, (_, i) => ({ id: `s${i}`, ...(i && { parent: `s${i - 1}` }), name: 'x', level: 5 }))
   assert.deepEqual(standing(chain, 's1'), ['set', 19998, 1])
+})
+
+test('a skill is found by its name or note, with all the words, and names come first', () => {
+  const all = make('a b c d').map((s, i) => ({ ...s, name: ['Cooking', 'Éclairs', 'French', 'French sauces'][i], ...(i === 0 && { note: 'French\nsauces too' }) }))
+  const found = (query: string) => findSkills(all, query).map((s) => s.id).join('')
+  assert.deepEqual(['', '  ', 'french', 'SAUCES french', 'eclair', 'too', 'nothing'].map(found), ['', '', 'cda', 'da', 'b', 'a', ''])
 })
 
 test('a skill knows what it is inside of', () => {

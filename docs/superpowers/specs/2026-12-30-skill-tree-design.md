@@ -18,6 +18,7 @@ The tree used to show made-up skills, to design with. Now it holds the user's ow
 - **Completion** is how much of the path is done. It shows only with a path, next to the level, and each has its name. The node on the tree and the average of a set use the completion, or without a path the level, 20% each.
 - **Directions**, for branches only, from the menu of the card. Where a branch is to grow, such as "Build real robots", as many as wanted. Each has milestones in order, with a day they are planned for, if wanted, and a mark for reached, which keeps the day. Decided by the user: this shows progress in a direction and never completion, so there is no percentage, no count and no end. In words it is the last one reached and the next one. One line for each direction shows what was reached, today and what is planned, all on the same days, once there are two different ones.
 - **"…" on the card**: earlier or later among its neighbours, Details, Rename, Note, Type, Courses, Move, Delete. Each opens in the card, one at a time.
+- **Search**, with a button on the card or the key /. It finds anything in the tree by the words in its name or note, names first, without regard to capitals and accents. Each result says where it is, and choosing it goes there.
 - **Note.** Saved as it is typed. Choosing the note on the card opens it again.
 - **Move** takes everything inside along, to a place that can hold it, and never into itself. All of it stays the type it was.
 - **Delete** takes everything inside along, says how many, and can be undone.
@@ -52,4 +53,4 @@ Decided by the user: skills level up from evidence plus the user's confirmation.
 
 ## Not in it
 
-Search, history of levels, templates, sharing, levels that change by themselves.
+History of levels, templates, sharing, levels that change by themselves.
