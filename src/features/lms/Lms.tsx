@@ -7,12 +7,13 @@ import { CoursePage } from './CoursePage.tsx'
 import { Courses } from './Courses.tsx'
 import { LessonPage } from './LessonPage.tsx'
 import { Review } from './Review.tsx'
+import type { Library } from './Attachments.tsx'
 import { BACK } from './parts.tsx'
 import { answerQuestion, changeCourse, courseNow, isArchived, lecturesOf, stopAt, visit, type Course, type Place } from './rules.ts'
 import './lms.css'
 
 type Edit = (state: State) => State
-type Props = {
+type Props = Library & {
   courses?: Course[]
   today: string
   /** Makes a change and offers to undo it. */
@@ -28,7 +29,7 @@ const NONE: Course[] = []
 const here = () => location.hash.slice(1)
 
 /** Courses, one course, or one lesson. The part of the address after the # says which, so Back and reloading work. */
-export function Lms({ courses = NONE, today, change, update, look }: Props) {
+export function Lms({ courses = NONE, today, files, folders, tell, change, update, look }: Props) {
   const [key, setKey] = useState(here)
   const main = useRef<HTMLElement>(null)
   const shown = useRef(key)
@@ -108,7 +109,7 @@ export function Lms({ courses = NONE, today, change, update, look }: Props) {
       <Moves />
       {view === 'all' && <Courses words={words} setWords={setWords} courses={courses} today={today} edit={edit} archive={archive} remove={remove} />}
       {view === 'course' && <CoursePage course={course!} to={section || undefined} now={courseNow(courses) === course} today={today} edit={editCourse} archive={() => archive(course!)} remove={() => { remove(course!); go('/lms') }} />}
-      {view === 'lesson' && <LessonPage course={course!} lecture={lecture!} today={today} edit={editCourse} stop={(place) => stop(id, lectureId, place)} />}
+      {view === 'lesson' && <LessonPage course={course!} lecture={lecture!} today={today} library={{ files, folders, tell }} edit={editCourse} stop={(place) => stop(id, lectureId, place)} />}
       {view === 'review' && <Review courses={courses} course={second === 'quiz' ? course : undefined} today={today} answer={({ course, lecture, question }, knew) => edit('', (all) => changeCourse(all, course.id, (c) => answerQuestion(c, lecture.id, question.id, knew, today)))} />}
       {view === 'gone' && (
         <>

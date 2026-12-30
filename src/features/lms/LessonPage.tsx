@@ -1,23 +1,24 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { PEN } from '../../ui/TileMenu.tsx'
-import { Icon } from '../../ui/icons.tsx'
+import { FOLDER, Icon } from '../../ui/icons.tsx'
 import { Moves, calm } from '../../ui/moves.ts'
 import { PageLink } from '../../ui/nav.tsx'
+import { Attachments, Picker, type Library } from './Attachments.tsx'
 import { Note, type NoteBox } from './Note.tsx'
 import { Questions } from './Questions.tsx'
 import { ENDED, PAUSED, PLAYER, PLAYING, momentText, openable, placeIn, playerOf, siteOf, tellingOf, tellsOf, type Start, type Told } from './links.ts'
 import { BACK, CHECK, LectureForm, NEXT, NOTE, OUT, Track, linkName, useFocusNext } from './parts.tsx'
-import { changeLecture, isFinished, keyOf, lecturesOf, putLecture, timeText, toggleLecture, writeNote, type Course, type Lecture, type Place } from './rules.ts'
+import { changeLecture, detach, isFinished, keyOf, lecturesOf, putLecture, timeText, toggleLecture, writeNote, type Course, type Lecture, type Place } from './rules.ts'
 
 const ASK = 'M9 9.500a3 3 0 115 2.200c-1.200 1-2 1.500-2 3M12 18h.01'
 const CLOCK = 'M12 4a8 8 0 100 16 8 8 0 000-16zM12 8v4.500l3 2'
 
 type Edit = (what: string, how: (course: Course) => Course) => void
-type Props = { course: Course; lecture: Lecture; today: string; edit: Edit; stop: Stop }
+type Props = { course: Course; lecture: Lecture; today: string; library: Library; edit: Edit; stop: Stop }
 /** Remembers where the video was stopped. */
 type Stop = (place?: Place) => void
 
-export function LessonPage({ course, lecture, today, edit, stop }: Props) {
+export function LessonPage({ course, lecture, today, library, edit, stop }: Props) {
   const lectures = lecturesOf(course)
   const at = lectures.indexOf(lecture)
   const section = course.sections.find((s) => s.lectures.includes(lecture))!
@@ -53,7 +54,7 @@ export function LessonPage({ course, lecture, today, edit, stop }: Props) {
               <button id="edit-lecture" className="quiet" aria-label="Edit this lecture" title="Edit" onClick={() => setEditing(lecture.id)}><Icon path={PEN} /></button>
               <p className="when">{section.title}{lecture.minutes && `, ${timeText(lecture.minutes)}`}</p>
             </div>
-            <Lesson lecture={lecture} order={at} today={today} edit={edit} stop={stop} addLink={() => setEditing(lecture.id)} />
+            <Lesson lecture={lecture} order={at} today={today} library={library} edit={edit} stop={stop} addLink={() => setEditing(lecture.id)} />
           </Fragment>
         )}
       </article>
@@ -77,7 +78,7 @@ type Video = {
 }
 
 /** What a lecture has: its videos and pages, and what was written about it. What it does not have yet is only a word below them. */
-function Lesson({ lecture, order, today, edit, stop, addLink }: { lecture: Lecture; order: number; today: string; edit: Edit; stop: Stop; addLink: () => void }) {
+function Lesson({ lecture, order, today, library, edit, stop, addLink }: { lecture: Lecture; order: number; today: string; library: Library; edit: Edit; stop: Stop; addLink: () => void }) {
   const links = (lecture.links ?? []).map((link) => {
     const url = openable(link)
     return { link, url, player: url && playerOf(url) }
@@ -90,6 +91,8 @@ function Lesson({ lecture, order, today, edit, stop, addLink }: { lecture: Lectu
   const note = useRef<NoteBox>(null)
   const [writing, setWriting] = useState(false)
   const [asking, setAsking] = useState(false)
+  const [picking, setPicking] = useState(false)
+  const focusNext = useFocusNext()
   /** The one that a moment is in when none is on: where it was stopped, or else the first. */
   const main = [links.findIndex((l) => l.player && l.link.url === lecture.place?.url), links.findIndex((l) => l.player)].find((i) => i >= 0)
   const text = lecture.notes ?? ''
@@ -145,11 +148,26 @@ function Lesson({ lecture, order, today, edit, stop, addLink }: { lecture: Lectu
         ) : card
       })}
       {!links.length && <button className="lms-link lms-none" data-order={order} onClick={addLink}>Add a link to a video or a page</button>}
+      {lecture.files && (
+        <Attachments key="files" attached={lecture.files} library={library} order={order} remove={(file) => {
+          focusNext.current = 'add-file'
+          edit(`Took off “${file.name}”`, (c) => detach(c, lecture.id, file.id))
+        }} />
+      )}
+      {picking && (
+        <div key="picker" data-glide>
+          <Picker lecture={lecture} library={library} edit={edit} close={() => {
+            focusNext.current = 'add-file'
+            setPicking(false)
+          }} />
+        </div>
+      )}
       {(text || writing) && <Note key="note" text={text} order={order} box={note} write={(is) => edit('', (c) => writeNote(c, lecture.id, text, is))} jump={main === undefined ? undefined : jump} />}
       {(lecture.questions || asking) && <Questions key="questions" lecture={lecture} order={order} today={today} edit={edit} adding={asking} setAdding={setAsking} />}
       <div key="more" className="lms-tools" data-order={order}>
         {!text && !writing && <button key="note" className="quiet" data-glide onClick={() => open('empty')}><Icon path={NOTE} />Add a note</button>}
         {!asking && <button key="ask" id="add-question" className="quiet" data-glide onClick={() => setAsking(true)}><Icon path={ASK} />Add a question</button>}
+        {!picking && <button key="file" id="add-file" className="quiet" data-glide onClick={() => setPicking(true)}><Icon path={FOLDER} />Add a file</button>}
         {told && <button key="time" className="quiet" data-glide onClick={() => video.current && open(video.current.at)}><Icon path={CLOCK} />Add the time</button>}
       </div>
     </>

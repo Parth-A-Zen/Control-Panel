@@ -15,7 +15,10 @@ export type Lecture = {
   /** Where its video was stopped. */
   place?: Place
   questions?: Question[]
+  files?: Attached[]
 }
+/** One of Files, by its id there. The name is for when it is gone. */
+export type Attached = { id: string; name: string }
 /** Something to answer from memory. `step` is how many times in a row it was known, and `due` the day it comes back. */
 export type Question = { id: string; ask: string; answer: string; step: number; due?: string }
 /** A moment in a video, in whole seconds. `url` is the link it belongs to, and `video` the one it was at, where that is a playlist. */
@@ -170,7 +173,7 @@ export function timeText(minutes: number): string {
 export const guessText = (minutes: number, guessed: boolean) => (guessed && minutes ? `about ${timeText(minutes < 120 ? minutes : Math.round(minutes / 60) * 60)}` : timeText(minutes))
 
 /** Without capitals and accents. Only the marks of Latin, Greek and Cyrillic letters, as in other scripts they are letters of their own. */
-const plain = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+export const plain = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 /** The line of a note that one of the words is on, from shortly before it. */
 function lineWith(note: string, words: string[]): string {
   const line = note.split('\n').find((l) => words.some((w) => plain(l).includes(w))) ?? ''
@@ -268,6 +271,12 @@ export const editQuestions = (course: Course, lecture: string, edit: (all: Quest
   const next = edit(questions)
   return next.length ? { ...l, questions: next } : l
 })
+export const attach = (course: Course, lecture: string, { id, name }: Attached) => changeLecture(course, lecture, (l) => (l.files?.some((f) => f.id === id) ? l : { ...l, files: [...(l.files ?? []), { id, name }] }))
+/** Takes a file off a lecture. It stays in Files. */
+export const detach = (course: Course, lecture: string, id: string) => changeLecture(course, lecture, ({ files = [], ...l }) => {
+  const next = files.filter((f) => f.id !== id)
+  return next.length ? { ...l, files: next } : l
+})
 export const isDue = (q: Question, today: string) => !q.due || q.due <= today
 export type Asked = { course: Course; lecture: Lecture; question: Question }
 export const questionsIn = (courses: Course[]): Asked[] => courses.flatMap((course) => lecturesOf(course).flatMap((lecture) => (lecture.questions ?? []).map((question) => ({ course, lecture, question }))))
@@ -331,6 +340,15 @@ const questionsOf = (v: unknown): Question[] | undefined => {
   })
   return all.length ? all : undefined
 }
+/** One without a sound id is shown as gone, by whatever was written. */
+const filesOf = (v: unknown): Attached[] | undefined => {
+  const ids = new Set<string>()
+  const all = [v].flat().filter((f) => f !== undefined && f !== null).map((f: any, i): Attached => {
+    const own = typeof f === 'object' && !Array.isArray(f) ? f : { name: f }
+    return { ...own, id: idOf(ids, own.id, `file-${i + 1}`), name: writtenOf(own.name) ?? 'Untitled' }
+  })
+  return all.length ? all : undefined
+}
 const placeOf = (v: any): Place | undefined => (typeof v?.url === 'string' && Number.isFinite(v.at) && v.at >= 0 ? v : undefined)
 /** One that is missing, cannot be in an address or is there twice gets another, always the same one. */
 export function idOf(ids: Set<string>, id: unknown, or: string) {
@@ -369,6 +387,7 @@ export function readCourses(saved: unknown): Course[] {
           notes: writtenOf(l.notes),
           place: placeOf(l.place),
           questions: questionsOf(l.questions),
+          files: filesOf(l.files),
         })),
         expected: numberOf(s.expected),
       })),

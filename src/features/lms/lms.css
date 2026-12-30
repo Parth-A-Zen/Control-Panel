@@ -209,6 +209,21 @@
 /* What a lecture does not have yet. */
 .lms-tools { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: -0.5rem 0 -0.75rem -0.625rem; }
 .lms-tools button { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; }
+.lms-files > ul { display: grid; gap: 0.75rem; }
+.lms .lms-files .lms-link { gap: 0.25rem; padding: 0.375rem 0.5rem 0.375rem 0; }
+.lms-files .lms-link > :first-child { flex: 1; min-width: 0; min-height: 2.75rem; padding: 0.375rem 0.75rem 0.375rem 1.25rem; text-align: left; overflow-wrap: anywhere; }
+.lms-files .lms-link > span:first-child { align-content: center; }
+.lms-files .lms-link > button:first-child { border-radius: 1rem; background: none; box-shadow: none; color: inherit; font-weight: 400; }
+.lms-files .lms-link > .quiet { flex: none; display: grid; place-items: center; width: 2.75rem; min-height: 2.75rem; padding: 0; }
+.lms-files .lms-link > .quiet:hover { background: var(--plate); }
+.lms .lms-picker { display: grid; gap: 0.75rem; margin: 0; }
+.lms-picker > ul { max-height: 20rem; overflow-y: auto; overscroll-behavior: contain; }
+.lms .lms-picker li > button { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; width: 100%; min-height: 2.75rem; padding: 0.375rem 0.875rem; border-radius: 1rem; background: none; box-shadow: none; color: inherit; font-weight: 500; text-align: left; }
+.lms .lms-picker li > button:hover { background: var(--well); }
+.lms .lms-picker :focus-visible { outline-offset: -3px; }
+.lms-picker li span { min-width: 0; overflow-wrap: anywhere; }
+.lms-picker li .when { display: flex; align-items: center; gap: 0.375rem; font-weight: 400; white-space: normal; }
+.lms-picker li .when .icon { width: 1rem; height: 1rem; }
 .lms-foot { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 0.5rem; }
 .lms-foot > a:first-child { margin-right: auto; }
 .lms-foot > button { min-width: 11.5rem; } /* room for both texts, so that it keeps its size */

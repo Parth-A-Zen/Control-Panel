@@ -16,7 +16,7 @@ export const OUT = 'M8 16L17 7M9.500 7H17v7.500'
 export const UP = 'M12 19V5M6 11l6-6 6 6'
 export const LOWER = 'M12 5v14M6 13l6 6 6-6'
 export const NOTE = 'M6 7h12M6 12h12M6 17h7'
-const CROSS = 'M7 7l10 10M17 7L7 17'
+export const CROSS = 'M7 7l10 10M17 7L7 17'
 
 export const ICONS: Record<string, [name: string, path: string]> = {
   book: ['Book', 'M12 6.500C10 5 7 4.500 4 5v13c3-.5 6 0 8 1.500 2-1.500 5-2 8-1.500V5c-3-.5-6 0-8 1.500zM12 6.500v13'],

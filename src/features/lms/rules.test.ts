@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { initialState, parseState, stateText } from '../../core/state.ts'
 import { addDays } from '../../core/dates.ts'
 import {
-  addLectures, answerQuestion, changeCourse, changeLecture, changeSection, countIn, guessText, countOf, courseNow, currentIn, deleteLecture, deleteSection, dueOn, editQuestions, finishedIn, lecturesOf, moveCourse, moveSection, newQuestion, paceOf, percent, planOf, putLecture, readCourses, retype, searchIn, sizeOf, stepLecture, stopAt, timeOf, timeText, toggleLecture, visit, weeksOf, writeNote,
+  addLectures, answerQuestion, attach, changeCourse, changeLecture, changeSection, countIn, guessText, countOf, courseNow, currentIn, deleteLecture, deleteSection, detach, dueOn, editQuestions, finishedIn, lecturesOf, moveCourse, moveSection, newQuestion, paceOf, percent, planOf, putLecture, readCourses, retype, searchIn, sizeOf, stepLecture, stopAt, timeOf, timeText, toggleLecture, visit, weeksOf, writeNote,
   type Course, type Lecture,
 } from './rules.ts'
 
@@ -196,6 +196,17 @@ test('damaged questions are repaired one by one', () => {
   assert.deepEqual(repaired, [{ id: 'q', ask: '{"a":1}', answer: '', step: 0 }, { ask: 'Only words', id: 'question-2', answer: '', step: 0 }, { id: 'q-', ask: 'b', answer: '5', step: 5 }])
   assert.deepEqual(read(repaired), repaired)
   assert.equal(read('Only words')![0].ask, 'Only words')
+})
+
+test('a file is attached once, and only its id and name are kept', () => {
+  const file = { id: 'f', name: 'Sheet.pdf', folder: '', day: TODAY, type: 'application/pdf', size: 5 }
+  const c = attach(attach(course('a', [['1']]), '1', file), '1', file)
+  assert.deepEqual(lecturesOf(c)[0].files, [{ id: 'f', name: 'Sheet.pdf' }])
+  assert.deepEqual(readCourses([c]), [c])
+  assert.deepEqual(detach(c, '1', 'f'), course('a', [['1']]))
+  const read = (files: unknown) => lecturesOf(readCourses([{ id: 'a', sections: [{ id: 's', lectures: [{ id: 'l', files }] }] }])[0])[0].files
+  assert.deepEqual([null, [], [null]].map(read), Array(3).fill(undefined))
+  assert.deepEqual(read(['x.pdf', { id: 'f', name: 5 }, { id: 'f' }]), [{ name: 'x.pdf', id: 'file-1' }, { id: 'f', name: '5' }, { id: 'f-', name: 'Untitled' }])
 })
 
 test('the place in a video is kept with its lecture', () => {
