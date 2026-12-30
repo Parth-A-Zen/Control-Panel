@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { addDays } from '../../core/dates.ts'
 import { initialState, parseState } from '../../core/state.ts'
 import {
-  addHabit, amountOf, archive, bringBack, daysOf, isHabit, keptIn, linksOf, marksOf, moveHabit, pause, pauseNow, press, replan, runOf, takeUp, setAmount, shareOf, streakOf, toggleDay, toggleWeekday, type Habit,
+  addHabit, amountOf, archive, bringBack, daysOf, habitsDue, isHabit, keptIn, linksOf, marksOf, moveHabit, pause, pauseNow, press, replan, runOf, takeUp, setAmount, shareOf, slip, streakMarks, streakOf, toggleDay, toggleWeekday, type Habit,
 } from './rules.ts'
 import { periodOf } from '../analytics/rules.ts'
 
@@ -119,7 +119,7 @@ test('how often a habit was kept in a period, and its longest run', () => {
   assert.deepEqual(kept(habit('2026-12-01', ['2026-12-25', '2026-12-28'], WORK), '2026-12-28', 'week', '2026-12-29'), { kept: 1, missed: 0, longest: 2 }, 'rest does not end a run')
 })
 
-const streak = (habits: Habit[], today: string) => streakOf(habits.map((h) => marksOf(h, today)))
+const streak = (habits: Habit[], today: string) => streakOf(habits.map((h) => streakMarks(h, today)))
 
 test('the streak counts days on which at least one habit was kept', () => {
   const read = habit('2026-12-20', ['2026-12-26', '2026-12-28'])
@@ -261,5 +261,44 @@ test('damaged pauses and notes are refused', () => {
   const h = habit('2026-12-28', [])
   assert.ok(isHabit({ ...h, archived: '2026-12-28', pauses: [{ from: '2026-12-28' }, { from: '2026-12-28', until: '2026-12-28' }] }))
   assert.ok(isHabit({ ...h, note: 'Ten pages' }))
-  for (const bad of [{ note: 1 }, { archived: 'x' }, { archived: null }, { pauses: {} }, { pauses: [null] }, { pauses: [{ from: 1 }] }, { pauses: [{ from: '2026-12-28', until: '2026-12-27' }] }]) assert.equal(isHabit({ ...h, ...bad } as unknown as Habit), false, JSON.stringify(bad))
+  for (const bad of [{ slips: ['x'] }, { slips: null }, { plans: [{ from: '2026-12-28', days: EVERY, avoid: 1 }] }, { reminders: ['24:00'] }, { reminders: '08:00' }, { note: 1 }, { archived: 'x' }, { archived: null }, { pauses: {} }, { pauses: [null] }, { pauses: [{ from: 1 }] }, { pauses: [{ from: '2026-12-28', until: '2026-12-27' }] }]) assert.equal(isHabit({ ...h, ...bad } as unknown as Habit), false, JSON.stringify(bad))
+})
+
+test('a reminder speaks up once for each time, only on its days and only while the habit waits', () => {
+  const h = { ...habit('2026-12-21', [], WORK), reminders: ['08:00', '20:00'] }
+  const at = (time: string, x: Habit = h, dealt = {}, day = '2026-12-28') => habitsDue([x], day, time, dealt).map((d) => d.at).join()
+  assert.equal(at('07:59'), '')
+  assert.equal(at('08:00'), '2026-12-28 08:00')
+  assert.equal(at('21:00'), '2026-12-28 20:00', 'only the last one')
+  assert.equal(at('19:59', h, { h: '2026-12-28 08:00' }), '')
+  assert.equal(at('20:00', h, { h: '2026-12-28 08:00' }), '2026-12-28 20:00')
+  assert.equal(at('08:00', h, { h: '2026-12-28 20:00' }, '2026-12-29'), '2026-12-29 08:00', 'the next day anew')
+  assert.equal(at('08:00', toggleDay(h, '2026-12-28', '2026-12-28')), '')
+  assert.equal(at('08:00', h, {}, '2026-12-27'), '', 'a Sunday')
+  assert.equal(at('08:00', pause(h, '2026-12-28')), '')
+  assert.equal(at('08:00', archive(h, '2026-12-28')), '')
+})
+
+test('a habit to avoid is kept unless it was marked as a slip, and today waits', () => {
+  const sugar: Habit = { ...habit('2026-12-24', []), plans: [{ from: '2026-12-24', days: EVERY, avoid: true }] }
+  assert.deepEqual(marksOf(sugar, '2026-12-28'), ['open', 'kept', 'kept', 'kept', 'kept'])
+  const slipped = press(sugar, '2026-12-26', '2026-12-28')
+  assert.deepEqual([slipped.slips, marksOf(slipped, '2026-12-28')], [['2026-12-26'], ['open', 'kept', 'missed', 'kept', 'kept']])
+  assert.deepEqual(press(slipped, '2026-12-26', '2026-12-28'), sugar)
+  const today = press(sugar, '2026-12-28', '2026-12-28')
+  assert.deepEqual([today.done, run(today, '2026-12-28')], [['2026-12-28'], 5], 'a tick today says so already')
+  const bad = slip(today, '2026-12-28')
+  assert.deepEqual([bad.done, marksOf(bad, '2026-12-28')[0], run(bad, '2026-12-28')], [[], 'missed', 0])
+  assert.deepEqual(press(bad, '2026-12-28', '2026-12-28'), sugar)
+  assert.equal(marksOf(press(sugar, '2026-12-22', '2026-12-28'), '2026-12-28')[5], 'rest', 'before it began nothing is kept by itself')
+  assert.deepEqual(replan(bad, () => ({}), '2026-12-28').slips, undefined, 'a slip of today goes when it is no longer to be avoided')
+  assert.deepEqual(marksOf(replan(slipped, () => ({}), '2026-12-28'), '2026-12-28'), marksOf(slipped, '2026-12-28'))
+  assert.ok(isHabit(slipped))
+})
+
+test('a habit to avoid lights the flame only when it is ticked, and a slip breaks nothing', () => {
+  const sugar: Habit = { ...habit('2026-12-20', ['2026-12-22']), plans: [{ from: '2026-12-20', days: EVERY, avoid: true }], slips: ['2026-12-24'] }
+  assert.deepEqual([streak([sugar], '2026-12-28').days, streak([sugar], '2026-12-28').marks[0]], [1, 'open'])
+  const read = habit('2026-12-20', span('2026-12-20', 4))
+  assert.equal(streak([sugar, read], '2026-12-28').last, 4, 'a missed day of another habit still counts')
 })
