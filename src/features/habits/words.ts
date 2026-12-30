@@ -1,4 +1,5 @@
 import { format } from '../../ui/format.ts'
+import { addDays } from '../../core/dates.ts'
 import { amountOf, keptThisWeek, press, targetOf, targetOn, type Habit, type Mark } from './rules.ts'
 
 export const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
@@ -17,7 +18,7 @@ export function timesText(habit: Habit, marks: Mark[], today: string): string {
 /** What a press on a day did, for the undo. */
 export function pressText(habit: Habit, day: string, today: string): string {
   const after = press(habit, day, today)
-  const on = day === today ? '' : ` on ${format(day, { weekday: 'long' })}`
+  const on = day === today ? '' : ` on ${format(day, day > addDays(today, -7) ? { weekday: 'long' } : { day: 'numeric', month: 'long' })}`
   const amount = amountText(after, day)
   return amount ? `“${habit.name}”${on}: ${amount}` : `${after.done.includes(day) ? 'Kept' : 'Cleared'} “${habit.name}”${on}`
 }

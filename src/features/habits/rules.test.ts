@@ -257,8 +257,9 @@ test('an archived habit keeps its past, asks for nothing, and comes back where i
   assert.equal(moveHabit(all.slice(0, 2), 'a', 1).map((x) => x.id).join(), 'a,b')
 })
 
-test('damaged pauses are refused', () => {
+test('damaged pauses and notes are refused', () => {
   const h = habit('2026-12-28', [])
   assert.ok(isHabit({ ...h, archived: '2026-12-28', pauses: [{ from: '2026-12-28' }, { from: '2026-12-28', until: '2026-12-28' }] }))
-  for (const bad of [{ archived: 'x' }, { archived: null }, { pauses: {} }, { pauses: [null] }, { pauses: [{ from: 1 }] }, { pauses: [{ from: '2026-12-28', until: '2026-12-27' }] }]) assert.equal(isHabit({ ...h, ...bad } as unknown as Habit), false, JSON.stringify(bad))
+  assert.ok(isHabit({ ...h, note: 'Ten pages' }))
+  for (const bad of [{ note: 1 }, { archived: 'x' }, { archived: null }, { pauses: {} }, { pauses: [null] }, { pauses: [{ from: 1 }] }, { pauses: [{ from: '2026-12-28', until: '2026-12-27' }] }]) assert.equal(isHabit({ ...h, ...bad } as unknown as Habit), false, JSON.stringify(bad))
 })

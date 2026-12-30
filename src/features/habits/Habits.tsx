@@ -1,13 +1,15 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react'
 import { addDays, dateOf } from '../../core/dates.ts'
 import type { State } from '../../core/state.ts'
 import { format, longDate } from '../../ui/format.ts'
 import { Icon } from '../../ui/icons.tsx'
 import { Moves } from '../../ui/moves.ts'
+import { PageLink } from '../../ui/nav.tsx'
 import {
   addHabit, amountOf, changeHabit, linksOf, marksNow, moveHabit, press, runOf, setAmount, shareOf, targetOf, targetOn,
   type Habit, type Mark,
 } from './rules.ts'
+import { HabitPage } from './HabitPage.tsx'
 import { AllAway, Away, BIN, pauseText } from './Pauses.tsx'
 import { Streak } from './Streak.tsx'
 import { Amount, Target, type Edit } from './Target.tsx'
@@ -25,7 +27,42 @@ const WEEKS = 26
 /** Weeks too many for a phone. */
 const EARLY = 10
 
-export function Habits({ habits, today, change: changeState }: { habits: Habit[]; today: string; change: (what: string, change: (state: State) => State) => void }) {
+type Props = { habits: Habit[]; today: string; change: (what: string, change: (state: State) => State) => void }
+const here = () => location.hash.slice(1)
+
+/** All habits, or one of them. The part of the address after the # says which, so Back and reloading work. */
+export function Habits({ habits, today, change: changeState }: Props) {
+  const [id, setId] = useState(here)
+  const main = useRef<HTMLElement>(null)
+  const shown = useRef(id)
+  useEffect(() => {
+    const onMove = () => setId(here())
+    addEventListener('popstate', onMove)
+    return () => removeEventListener('popstate', onMove)
+  }, [])
+  // The link that was followed is gone, so carry on from the heading of what replaced it.
+  useEffect(() => {
+    if (shown.current !== id) main.current!.querySelector<HTMLElement>('h1:not([inert])')?.focus({ preventScroll: true })
+    shown.current = id
+  }, [id])
+  const change: Change = (what, edit) => changeState(what, (s) => ({ ...s, habits: edit(s.habits) }))
+  const habit = habits.find((h) => h.id === id)
+  return (
+    <main ref={main} key={id} className="habits" data-order={id ? 1 : 0}>
+      <Moves />
+      {!id ? <All habits={habits} today={today} change={change} />
+        : habit ? <HabitPage habit={habit} today={today} edit={(what, how) => change(what, (s) => changeHabit(s, id, how))} />
+        : (
+          <>
+            <PageLink className="habit-back" href="/habits"><Icon path="M14.500 6l-6 6 6 6" />Habits</PageLink>
+            <h1 tabIndex={-1}>This habit is not here</h1>
+          </>
+        )}
+    </main>
+  )
+}
+
+function All({ habits, today, change }: { habits: Habit[]; today: string; change: Change }) {
   /** The habit being edited. */
   const [open, setOpen] = useState<string | null>(null)
   /** What gets the focus once the page has changed: a habit, or '' for the field at the top. */
@@ -35,16 +72,14 @@ export function Habits({ habits, today, change: changeState }: { habits: Habit[]
     document.getElementById(focusNext.current ? `habit-${focusNext.current}` : 'new-habit')?.focus()
     focusNext.current = null
   })
-  const change: Change = (what, edit) => changeState(what, (s) => ({ ...s, habits: edit(s.habits) }))
   const all = habits.map((h) => marksNow(h, today))
   const active = habits.filter((h) => !h.archived)
   const share = shareOf(all, 0)
 
   return (
-    <main className="habits">
-      <Moves />
+    <>
       <header>
-        <h1>Habits</h1>
+        <h1 tabIndex={-1}>Habits</h1>
         {habits.length > 0 && (
           <div className="habit-ring" data-glide role="img" aria-label={share === null ? 'Nothing for today' : `${Math.round(share * 100)}% of today kept`} style={{ '--part': share ?? 0 } as CSSProperties}>
             <Icon path={CHECK} shown={share === 1} />
@@ -92,7 +127,7 @@ export function Habits({ habits, today, change: changeState }: { habits: Habit[]
           Start small
         </label>
       )}
-    </main>
+    </>
   )
 }
 
