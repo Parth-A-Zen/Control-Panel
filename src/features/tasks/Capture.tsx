@@ -77,7 +77,7 @@ export function Capture({ books, now, update, ref }: Pick<State, 'books'> & {
       }}
       onKeyDown={(e) => e.stopPropagation()} // the number keys would change the page behind it
     >
-      <Moves when={`${found.map((f) => f.meant[1])} ${said} ${!text}`} />
+      <Moves within={box} when={`${found.map((f) => f.meant[1])} ${said} ${!text}`} />
       <form onSubmit={submit}>
         <input ref={field} value={text} onChange={(e) => type(e.target.value)} maxLength={200} autoComplete="off" enterKeyHint="done" placeholder="What needs doing?" aria-label="New task" />
       </form>
@@ -93,10 +93,10 @@ export function Capture({ books, now, update, ref }: Pick<State, 'books'> & {
               field.current!.focus()
             }}
           >
-            <Icon path={icon} /><span key={name} data-glide>{name}</span><Icon path={CLOSE} />
+            <Icon path={icon} /><span key={name} data-glide>{name}</span><i data-glide><Icon path={CLOSE} /></i>
           </button>
         ))}
-        {!found.length && !said && <p key="hint" data-glide>{text ? 'Enter saves it' : 'Such as “Pay rent tomorrow 5pm 15m”'}</p>}
+        {!found.length && !said && <p key={text ? 'enter' : 'hint'} data-glide>{text ? 'Enter saves it' : 'Such as “Pay rent tomorrow 5pm 15m”'}</p>}
         {said && <p key={said} data-glide>{said}</p>}
       </div>
       <p className="sr-only" role="status">{said || found.map((f) => f.meant[1]).join(', ')}</p>
