@@ -218,7 +218,7 @@ export function ProofList({ skill: { id, proof = [] }, files, today, edit }: { s
       <input name="called" autoFocus={!!one} defaultValue={one?.name} maxLength={200} autoComplete="off" placeholder="Its name, if you like" aria-label="Name" />
     </Form>
   )
-  const added = (one: Proof) => one.day && <small>Added {dayText(one.day, today)}</small>
+  const added = (one: Proof) => one.day && <small>Added {dayText(one.day, today).replace(/^(Today|Yesterday)/, (word) => word.toLowerCase())}</small>
   return (
     <section className="skill-details" data-glide aria-label="Proof" onKeyDown={(e) => {
       if (e.key !== 'Escape' || !open) return
