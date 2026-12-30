@@ -9,6 +9,7 @@ import {
   applyStep, backupName, branchIn, compare, isTrash, itemsOf, listsOf, mergeItems, oldBackups, placeOf, plan, sameItems, stamp, whose,
   type Found, type Step, type Trashed,
 } from './folder.ts'
+import { copyOwn, place, settleOwn } from './ownFiles.ts'
 import { FOLDER_KEY, KEY, load, loadSaved, saved } from './stateStore.ts'
 
 /**
@@ -116,6 +117,7 @@ folder.read = async (id) => {
   const item = disk && seen.get(id)
   return item ? disk!.read([FILES, ...placeOf(seen, item)]) : null
 }
+place.disk = () => disk
 
 /** If the data in this browser was cleared or replaced, nothing may be concluded from what is missing in it. */
 async function readLink(): Promise<Link | null> {
@@ -419,6 +421,7 @@ async function run(look = false, answer?: Answer): Promise<void> {
         await remember(link)
       }
       await settleFiles(link, look)
+      await settleOwn(disk!)
       return null
     })
     if (!conflict) return settled()
@@ -582,6 +585,7 @@ async function moveInto(next: Disk, old: Disk | null, had: boolean, answer?: Ans
     refused.clear()
     throw Object.assign(new Error(), { said: `“${mine.find((i) => i.id === id)?.name}” could not be copied. ${reason(e)}` })
   }
+  await copyOwn(next, old)
   for (const doc of docs.values()) {
     const conflict = await settleDoc(next, link, doc, answer)
     if (conflict) return conflict
