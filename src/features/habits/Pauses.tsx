@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { format } from '../../ui/format.ts'
 import { DOWN, Icon } from '../../ui/icons.tsx'
 import { Moves } from '../../ui/moves.ts'
+import { PageLink } from '../../ui/nav.tsx'
 import type { Edit } from './Target.tsx'
 import { archive, bringBack, pause, pauseNow, takeUp, type Habit } from './rules.ts'
 import { plural } from './words.ts'
@@ -48,13 +49,14 @@ function PauseButton({ name, today, save, children }: { name: string; today: str
 export function Away({ habit, today, edit }: { habit: Habit; today: string; edit: Edit }) {
   const name = `“${habit.name}”`
   const put = <button className="quiet" title="Out of the way, with all its days" onClick={() => edit(`Archived ${name}`, (h) => archive(h, today))}>Archive</button>
+  const more = <PageLink className="habit-more" href={`/habits#${habit.id}`}>Calendar and note<Icon path="M10 7l5 5-5 5" /></PageLink>
   return pauseNow(habit, today) ? (
     <div className="habit-acts" data-glide>
       <button className="quiet" onClick={() => edit(`Took up ${name}`, (h) => takeUp(h, today))}>Take up again</button>
-      {put}
+      {put}{more}
     </div>
   ) : (
-    <PauseButton name="Pause" today={today} save={(from, until) => edit(`Paused ${name}`, (h) => pause(h, from, until))}>{put}</PauseButton>
+    <PauseButton name="Pause" today={today} save={(from, until) => edit(`Paused ${name}`, (h) => pause(h, from, until))}>{put}{more}</PauseButton>
   )
 }
 
@@ -78,7 +80,7 @@ export function AllAway({ habits, today, change }: { habits: Habit[]; today: str
         <ul data-glide aria-label="Archived">
           {away.map((h) => (
             <li key={h.id} data-glide>
-              <span>{h.name} <small>{plural(h.done.length, 'day')} kept</small></span>
+              <span><PageLink href={`/habits#${h.id}`}>{h.name}</PageLink> <small>{plural(h.done.length, 'day')} kept</small></span>
               <button className="quiet" onClick={() => one(h.id, `Brought back “${h.name}”`, (x) => bringBack(x, today))}>Bring back</button>
               <button className="quiet" aria-label={`Delete ${h.name}`} title="Delete, with all its days" onClick={() => change(`Deleted “${h.name}”`, (all) => all.filter((x) => x.id !== h.id))}><Icon path={BIN} /></button>
             </li>

@@ -46,3 +46,15 @@ Saved: `times` and `amount: { goal, unit, step }` in the newest of `plans`, and 
 - **Delete** takes the days along, also out of the streak, and can be undone.
 
 Saved on the habit, absent until used: `pauses: { from, until? }[]`, which may overlap, and `archived`, the day it was put away.
+
+## The page of a habit
+
+At `/habits#<id>`, reached by "Calendar and note" in the editor of its row, so the row itself has nothing more on it. An archived habit has it too.
+
+- **Calendar**, a month at a time. A press on a past day ticks or clears it. For a habit with an amount, it opens the number of that day, which can be anything down to 0.
+- **Figures:** the run it is in, the best run, the share kept, and how many days in all.
+- **Note**, saved when it is left, and also when the page is left, hidden or closed.
+
+A habit begins with the first day it was kept. So ticking a day long before that makes the days between count as missed, as it always did in the row.
+
+Saved: `note`, absent while empty.

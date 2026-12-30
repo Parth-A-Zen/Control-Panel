@@ -15,6 +15,7 @@ export type Habit = {
   pauses?: Pause[]
   /** The day it was put away. It asks for nothing from then on. */
   archived?: string
+  note?: string
 }
 export type Pause = { from: string; until?: string }
 /** Yes or no, unless there is an `amount` to reach in a day. */
@@ -238,7 +239,8 @@ export function isHabit(h: Habit | null): boolean {
     h.plans.every((p) => p && isTarget(p)) && rising(h.plans.map((p) => p.from)) &&
     (h.amounts === undefined || (!!h.amounts && !Array.isArray(h.amounts) && Object.entries(h.amounts).every(([day, amount]) => isDay(day) && isAmount(amount)))) &&
     (h.pauses === undefined || (Array.isArray(h.pauses) && h.pauses.every((p) => p && isDay(p.from) && (p.until === undefined || (isDay(p.until) && p.until >= p.from))))) &&
-    (h.archived === undefined || isDay(h.archived))
+    (h.archived === undefined || isDay(h.archived)) &&
+    (h.note === undefined || typeof h.note === 'string')
   )
 }
 
@@ -246,7 +248,7 @@ export function isHabit(h: Habit | null): boolean {
  * How often a habit was kept in a period, and the longest run it reached on a day in there, which can have begun before.
  * As in `runOf`, days of rest do not count unless they were kept, and neither does today while it is open.
  */
-export function keptIn(marks: Mark[], period: Period, today: string): { kept: number; missed: number; longest: number } {
+export function keptIn(marks: Mark[], period: Pick<Period, 'from' | 'until'>, today: string): { kept: number; missed: number; longest: number } {
   const [first, last] = [dayNumber(today) - dayNumber(period.from), dayNumber(today) - dayNumber(period.until)]
   let [kept, missed, longest, run] = [0, 0, 0, 0]
   for (let ago = marks.length - 1; ago >= last; ago--) {
