@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { BLANK, aboutState, initialState, parseState, stateText } from '../../core/state.ts'
+import { BLANK, aboutState, initialState, parseState, stateText, type State } from '../../core/state.ts'
 import { goBack } from '../files/rules.ts'
-import { addSkill, addTo, canMove, changeIn, changeList, changeSkill, deleteSkill, deletedSkill, dropFrom, isLate, isWithin, kindsFor, kindsIn, levelAt, linesOf, moveSkill, parentOf, pathTo, putIn, readSkills, saidOf, setKind, stepSkill, timelineOf, toggleCourse, treeOf, usualIn, wayOn, type Direction, type Kind, type Skill, type Step } from './rules.ts'
+import { cancelTask, deleteTask, editTask, isFinished, isInInbox, toggleTask } from '../tasks/rules.ts'
+import { addSkill, addStepTask, addTo, canMove, changeIn, changeList, changeSkill, deleteSkill, deletedSkill, dropFrom, editSkills, isLate, isWithin, kindsFor, kindsIn, levelAt, linesOf, moveSkill, parentOf, pathTo, putIn, readSkills, saidOf, setKind, stepSkill, timelineOf, toggleCourse, treeOf, usualIn, wayOn, withTasks, type Direction, type Kind, type Skill, type Step } from './rules.ts'
 
 /** 'a b/a c/b' is a, with b in it, and c in that. */
 const make = (text: string): Skill[] => text.split(' ').filter(Boolean).map((one) => {
@@ -338,6 +339,43 @@ const WAYS: Direction[] = [
   { id: 'w2', name: 'Teach' },
   { id: 'w3', name: 'Write', steps: [{ id: 'm4', name: 'Blog', done: '2026-01-21' }, { id: 'm5', name: 'Older', done: '2026-01-01' }, { id: 'm6', name: 'Some day', done: true }] },
 ]
+
+test('a step in Tasks has the tick and the day of its task, whichever side changes them', () => {
+  const day = '2026-03-10'
+  const start: State = { ...initialState, skills: [...make('a b/a'), { ...FULL, steps: [{ id: 's', name: 'Read', day: '2026-03-12' }, { id: 'u', name: 'Write' }] }] }
+  const step = (state: State, id = 's') => withTasks(state.skills!, state.tasks)[2]?.steps!.find((s) => s.id === id)
+  const both = (state: State) => [step(state)?.done, step(state)?.day, state.tasks[0]?.done, state.tasks[0]?.day]
+  const on = (state: State, fields: Partial<Step>, id = 's') => editSkills(state, (all) => changeList(all, 'c', 'steps', (list) => changeIn(list, id, fields)), day)
+
+  const added = addStepTask(start, 'c', 's', 't')
+  const { title, notes, book } = added.tasks[0]
+  assert.deepEqual([title, notes, book, ...both(added)], ['Read', 'Skill: C', 'first', undefined, '2026-03-12', null, '2026-03-12'])
+  assert.equal(addStepTask(added, 'c', 's', 't2'), added, 'only once')
+  assert.equal(isInInbox(addStepTask(start, 'c', 'u', 't').tasks[0]), true)
+  assert.deepEqual(goBack(added, start), start, 'undo takes back both')
+  assert.deepEqual(parseState(stateText(added)), added)
+
+  assert.deepEqual(both(on(added, { done: day })), [day, '2026-03-12', day, '2026-03-12'])
+  assert.deepEqual(both(on(on(added, { done: day }), { done: undefined })), both(added))
+  assert.deepEqual(both(on(added, { day: '2026-03-20' })), [undefined, '2026-03-20', null, '2026-03-20'])
+  assert.deepEqual(both(on(added, { day: undefined })), [undefined, undefined, null, ''])
+  assert.deepEqual(both(toggleTask(added, 't', day)), [day, '2026-03-12', day, '2026-03-12'])
+  assert.deepEqual(both(editTask(added, 't', { day: '' })), [undefined, undefined, null, ''])
+  assert.deepEqual(on(added, { done: day }, 'u').tasks, added.tasks, 'another step changes no task')
+
+  const cancelled = cancelTask(added, 't', day)
+  assert.deepEqual(both(cancelled).slice(0, 1), [undefined], 'cancelled is not done')
+  assert.equal(isFinished(on(cancelled, { done: day }).tasks[0]), true)
+  const again = on(editTask(added, 't', { repeat: { kind: 'day' } }), { done: day })
+  assert.deepEqual([step(again)?.done, again.tasks.length], [day, 2], 'the next one of a task that repeats is not the step')
+
+  const seen = editSkills(toggleTask(added, 't', day), (all) => all, day)
+  const alone = deleteTask(seen, 't')
+  assert.equal(step(alone)?.done, day, 'without its task it keeps what it had')
+  assert.equal(addStepTask(deleteTask(added, 't'), 'c', 's', 't2').tasks.length, 1, 'and can be added again')
+  for (const how of [(all: Skill[]) => deleteSkill(all, 'c'), (all: Skill[]) => changeList(all, 'c', 'steps', (list) => dropFrom(list, 's'))]) assert.deepEqual(editSkills(added, how, day).tasks, added.tasks, 'a task outlives its step')
+  assert.equal(withTasks(added.skills!, added.tasks), added.skills, 'nothing is made anew when nothing differs')
+})
 
 test('a direction says what was reached last and what is next', () => {
   assert.deepEqual(WAYS.map(wayOn).map(({ reached, next }) => [reached?.name, next?.name]), [['First robot', 'ROS basics'], [undefined, undefined], ['Blog', undefined]])

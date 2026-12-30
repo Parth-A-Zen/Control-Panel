@@ -3,7 +3,8 @@ import { BIN, PEN, TileMenu } from '../../ui/TileMenu.tsx'
 import { FOLDER, Icon } from '../../ui/icons.tsx'
 import { isArchived, type Course } from '../lms/rules.ts'
 import { Completion, Directions, Form, NextStep, Resources, SkillDetails, Way } from './SkillDetails.tsx'
-import { DIFFICULTIES, KINDS, PIPS, addSkill, canMove, changeSkill, deleteSkill, deletedSkill, kindsFor, kindsIn, levelAt, moveSkill, parentOf, pathTo, progressOf, setKind, stepSkill, toggleCourse, usualIn, type Kind, type Skill, type Skills } from './rules.ts'
+import type { Task } from '../tasks/rules.ts'
+import { DIFFICULTIES, KINDS, PIPS, addSkill, canMove, changeSkill, deleteSkill, deletedSkill, kindsFor, kindsIn, levelAt, moveSkill, parentOf, pathTo, progressOf, setKind, stepSkill, toggleCourse, usualIn, type Kind, type Skill, type Skills, type Step } from './rules.ts'
 
 const LINES = 'M5 7h14M5 12h14M5 17h9'
 const STEPS = 'M4 7l1.500 1.500L9 5M4 16l1.500 1.500L9 14M13 7h7M13 16h7'
@@ -14,10 +15,10 @@ const CAP = 'M12 5L2.500 9.500 12 14l9.500-4.500zM6.500 11.500V16c1.500 1.500 3.
 export type EditSkills = (what: string, how: (skills: Skill[]) => Skill[]) => void
 /** What is open on the card: its menu, or one of the forms that menu leads to. */
 export type Open = 'menu' | 'details' | 'name' | 'note' | 'courses' | 'move' | 'kind' | null
-type Props = { tree: Skills; skills: Skill[]; courses: Course[]; today: string; here?: Skill; open: Open; setOpen: (open: Open) => void; go: (id: string) => void; edit: EditSkills; across: string; down: string }
+type Props = { tree: Skills; skills: Skill[]; courses: Course[]; tasks: Task[]; today: string; toTasks: (id: string, step: Step) => void; here?: Skill; open: Open; setOpen: (open: Open) => void; go: (id: string) => void; edit: EditSkills; across: string; down: string }
 
 /** The branch, set or skill being looked at, and the place to add more to it. From the main root it only adds. */
-export function SkillCard({ tree, skills, courses, today, here, open, setOpen, go, edit, across, down }: Props) {
+export function SkillCard({ tree, skills, courses, tasks, today, toTasks, here, open, setOpen, go, edit, across, down }: Props) {
   /** What gets the focus once the page has changed. */
   const next = useRef('')
   // Not a layout effect, as a menu that has just opened takes the focus in its own effect.
@@ -112,7 +113,7 @@ export function SkillCard({ tree, skills, courses, today, here, open, setOpen, g
           </div>
         )}
         {steps.length > 0 && <Completion key="far" steps={steps} part={own!.part} />}
-        {detailed && (skill ? <SkillDetails key="details" {...{ skill, courses: linked, today, edit }} /> : <Directions key="directions" {...{ skill: here!, today, edit }} />)}
+        {detailed && (skill ? <SkillDetails key="details" {...{ skill, courses: linked, tasks, today, edit, toTasks }} /> : <Directions key="directions" {...{ skill: here!, today, edit }} />)}
         {!detailed && directions.slice(0, 3).map((one) => (
           <button key={one.id} className="skill-row" data-glide onClick={() => setOpen('details')}><span>{one.name}</span><Way direction={one} today={today} /></button>
         ))}

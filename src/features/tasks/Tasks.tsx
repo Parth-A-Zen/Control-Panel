@@ -57,7 +57,7 @@ export function AllTasks({ state, today, update, change, look, pick }: Props) {
   /** The task whose day is being chosen. */
   const [panel, setPanel] = useState<string | null>(null)
   /** The task whose details are shown, last. Before it, the ones it was opened from. */
-  const [trail, setTrail] = useState<string[]>([])
+  const [trail, setTrail] = useState(() => [location.hash.slice(1)].filter(Boolean)) // /tasks#id opens one
   const way = trail.flatMap((id) => state.tasks.find((t) => t.id === id) ?? []) // another tab can delete one
   const detailed = way.at(-1)
   const kept = useRef<Kept>(null)

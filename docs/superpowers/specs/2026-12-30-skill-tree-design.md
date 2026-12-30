@@ -14,6 +14,7 @@ The tree used to show made-up skills, to design with. Now it holds the user's ow
   - A learning path: steps in order, each with a tick and a day to be done by, if wanted. They are dragged, or moved with buttons. The skill can have a start and a finish day.
   - A timeline of the same plan, once it has two different days, with today in it.
   - Resources: the skill's own links, beside the linked courses.
+- **Add to Tasks**, on each step that is not done. It makes a task with the name, the day and the skill of the step, which is in the Inbox without a day. From then on the button opens that task, and the tick and the day are one in both places. The names stay separate. A cancelled task leaves its step open. Of a task that repeats, the step belongs to the one that was open, not to the next. A deleted task leaves the step, which can be added again, and a deleted step or skill leaves the task.
 - **Completion** is how much of the path is done. It shows only with a path, next to the level, and each has its name. The node on the tree and the average of a set use the completion, or without a path the level, 20% each.
 - **Directions**, for branches only, from the menu of the card. Where a branch is to grow, such as "Build real robots", as many as wanted. Each has milestones in order, with a day they are planned for, if wanted, and a mark for reached, which keeps the day. Decided by the user: this shows progress in a direction and never completion, so there is no percentage, no count and no end. In words it is the last one reached and the next one. One line for each direction shows what was reached, today and what is planned, all on the same days, once there are two different ones.
 - **"…" on the card**: earlier or later among its neighbours, Details, Rename, Note, Type, Courses, Move, Delete. Each opens in the card, one at a time.
@@ -25,13 +26,14 @@ Decided by the user: skills level up from evidence plus the user's confirmation.
 
 ## Data
 
-`skills?: { id, parent?, name, kind?, level, note?, courses?, difficulty?, steps?, links?, start?, finish?, directions? }[]`, with `steps: { id, name, done?, day? }[]` and `links: { id, name, url }[]` and `directions: { id, name, steps? }[]`, where the steps are the milestones. It is a piece of its own next to the look of the tree, and absent until the first skill, so older data stays the same, byte for byte.
+`skills?: { id, parent?, name, kind?, level, note?, courses?, difficulty?, steps?, links?, start?, finish?, directions? }[]`, with `steps: { id, name, done?, day?, task? }[]` and `links: { id, name, url }[]` and `directions: { id, name, steps? }[]`, where the steps are the milestones. It is a piece of its own next to the look of the tree, and absent until the first skill, so older data stays the same, byte for byte.
 
 - Order in the list is the order among neighbours.
 - `kind` is `branch`, `set` or `skill`. One saved before there was a choice has none, and shows as what is usual in its place: a branch at the top, a set in a branch, a skill elsewhere. Loading does not write that down. Moving it or changing its type does, for it and all in it, so that nothing changes type by itself.
 - A kind that is not one of the three is left out, as if it had none. One too large for its place, such as a branch in a skill, becomes the type of what it is in. Nothing else about it changes.
 - `courses` holds ids from the LMS. One that was deleted there is not shown, and stays in the data, as an undo can bring it back.
 - What only a skill or only a branch has stays saved, unseen, while it is something else.
+- `task` of a step is the id of its task, and only the tree knows of it. While that task is there, it has the tick and the day, and the step shows them. A change to the step in the tree changes the task (`editSkills`). The step keeps a copy for when the task is gone, brought up to date whenever the tree is open. So a task that is ticked and then deleted before the tree is opened again leaves its step as it was. An id that leads nowhere does nothing, and stays, as an undo can bring the task back.
 - `done` of a step is the day it was ticked, or `true` where a damaged file does not say.
 - A damaged detail is repaired or left out by itself, and never costs the skill. A step and a link have an id of their own that is used nowhere else in the tree.
 - When reading: an id that is missing or there twice gets another, always the same one. A skill whose parent is missing comes to the top, and a circle is cut open at one place. Anything written that cannot be read sets only the skills aside, as with courses.
@@ -50,4 +52,4 @@ Decided by the user: skills level up from evidence plus the user's confirmation.
 
 ## Not in it
 
-Search, history of levels, templates, sharing, levels that change by themselves, links to tasks.
+Search, history of levels, templates, sharing, levels that change by themselves.
