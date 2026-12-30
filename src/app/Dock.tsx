@@ -9,7 +9,6 @@ type Props = {
   page: string
   time: string
   next: string
-  behind: number
   /** Share of today's tasks that are finished, or null when there are none. */
   finished: number | null
   state: State
@@ -25,7 +24,7 @@ type Props = {
 const byMouse = (e: MouseEvent) => (e.nativeEvent as PointerEvent).pointerType === 'mouse'
 
 /** Rests as a small pill showing the time and what is next, and extends downwards. The time opens and closes the calendar; the handle beside it opens the dock without a mouse. It holds a small calendar, and below that only Settings on wide screens; narrow ones show every page, as they have no side panel. */
-export function Dock({ page, time, next, behind, finished, state, today, day, pick, open, setOpen }: Props) {
+export function Dock({ page, time, next, finished, state, today, day, pick, open, setOpen }: Props) {
   const handle = useRef<HTMLButtonElement>(null)
   /** Until the mouse has stayed on it, or is believed to have left. */
   const waiting = useRef(0)
@@ -47,7 +46,7 @@ export function Dock({ page, time, next, behind, finished, state, today, day, pi
   const month = useMemo(() => {
     if (!shown) return null
     return <SmallMonth day={day} today={today} pick={pick} busy={busyDays(state, today)} what="something on it" />
-  }, [shown, day, today, state.events, state.tasks, state.goals, state.eventTypes])
+  }, [shown, day, today, state.events, state.tasks, state.eventTypes])
 
   return (
     <div
@@ -113,7 +112,7 @@ export function Dock({ page, time, next, behind, finished, state, today, day, pi
         )}
         <nav aria-label="Dock">
           {PAGES.map((p) => (
-            <PageLink key={p.path} href={p.path} title={p.name} data-alert={p.path === '/goals' && behind > 0} aria-current={p.path === page ? 'page' : undefined} onClick={(e) => !byMouse(e) && setOpen(false)}>
+            <PageLink key={p.path} href={p.path} title={p.name} aria-current={p.path === page ? 'page' : undefined} onClick={(e) => !byMouse(e) && setOpen(false)}>
               <Icon path={p.icon} />
               <span>{p.name}</span>
             </PageLink>

@@ -4,7 +4,6 @@ import { atOnce, calm } from './moves.ts'
 
 export const PAGES = [
   { path: '/home', name: 'Home', icon: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z' },
-  { path: '/goals', name: 'Goals', icon: 'M5 21V4h13l-3 4 3 4H5' },
   { path: '/today', name: 'Today', icon: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M18.700 5.300l-1.400 1.400M6.700 17.300l-1.400 1.400' },
   { path: '/tasks', name: 'Tasks', icon: 'M7 4h10a3 3 0 013 3v10a3 3 0 01-3 3H7a3 3 0 01-3-3V7a3 3 0 013-3zM8 12.500l3 3 5-6' },
   { path: '/habits', name: 'Habits', icon: 'M12 3c.8 3.600 5.500 5.600 5.500 11a5.500 5.500 0 01-11 0c0-2 .9-3.700 2.200-4.800.2 1.500.8 2.400 1.800 2.700C10.200 8.500 10.500 5.400 12 3z' },

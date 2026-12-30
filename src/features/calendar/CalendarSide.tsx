@@ -82,7 +82,6 @@ function TypeList({ state, change, update }: Props) {
           ) : <button ref={newType} data-glide className="quiet type-new" autoFocus={back.current} onClick={() => setAdding(true)}><Icon path={PLUS} />New type</button>}
         </li>
         <li key="task" data-glide>{tick('task', 'Tasks')}<Mark kind="task" /></li>
-        <li key="goal" data-glide>{tick('goal', 'Goals')}<Mark kind="goal" /></li>
       </ul>
     </section>
   )

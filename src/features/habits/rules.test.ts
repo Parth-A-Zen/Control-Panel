@@ -92,7 +92,7 @@ test('habits move, but not past the ends', () => {
 
 test('data saved before habits existed loads with nothing lost; damaged habits are refused', () => {
   const { habits: _, ...rest } = initialState
-  const old = { ...rest, note: 'Keep me', goals: [{ id: 'g', title: 'g', start: '2026-12-28', target: '2027-06-30', milestones: [] }] }
+  const old = { ...rest, note: 'Keep me' }
   assert.deepEqual(parseState(JSON.stringify(old)), { ...old, habits: [] })
   const h = habit('2026-12-01', ['2026-12-27', '2026-12-28'])
   assert.deepEqual(parseState(JSON.stringify({ ...old, habits: [h] })).habits, [h])

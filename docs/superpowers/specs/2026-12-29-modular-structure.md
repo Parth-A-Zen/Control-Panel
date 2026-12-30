@@ -22,7 +22,7 @@ src/
   app/              the shell: index.html, main, App, Side, Dock, Scene, mock; later screens.ts, ToolTab
 ```
 
-- Features, in this order: home, goals, today, tasks, habits, calendar, files, tools, lms, tree, settings, whiteboard, notes.
+- Features, in this order: home, goals, today, tasks, habits, calendar, files, tools, lms, tree, settings, whiteboard, notes. Goals was taken out for now on 2026-12-30, at the user's request; saved goals stay in the data.
 - `toggled` and `deleted` move to `tasks/rules.ts`, `paceText` to `goals/rules.ts`.
 - A large feature may have one level of folders inside, as the calendar has `views` and `items`.
 - What `StorageParts` and `StorageSettings` use from `FileRow` and `Preview` moves to `ui`.

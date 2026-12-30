@@ -1,6 +1,5 @@
 import { memo, useMemo, useState, type ReactNode, type RefObject } from 'react'
 import { format, longDate } from '../../../ui/format.ts'
-import { PageLink } from '../../../ui/nav.tsx'
 import type { Task } from '../../tasks/rules.ts'
 import type { Acts, Cal } from '../CalendarPage.tsx'
 import { EntryForm, blank } from '../items/EntryForm.tsx'
@@ -49,12 +48,12 @@ export function DayPanel({ cal, items, drop, titleInput, children }: { cal: Cal;
 }
 
 const Row = memo(function Row({ item, day, task, lifted, acts }: { item: Item; day: string; task?: Task; lifted: boolean; acts: Acts }) {
-  const text = [timeText(item), item.type?.name, item.kind === 'goal' && 'Goal', item.day !== day && `from ${format(item.day, { day: 'numeric', month: 'short' })}`].filter(Boolean).join(', ')
+  const text = [timeText(item), item.type?.name, item.day !== day && `from ${format(item.day, { day: 'numeric', month: 'short' })}`].filter(Boolean).join(', ')
   const face = <><span>{item.title}</span>{text && <small>{text}</small>}</>
   return (
     <li data-done={item.done} data-lifted={lifted}>
       {task ? <input type="checkbox" checked={item.done} aria-label={`Done: ${item.title}`} onChange={() => acts.toggle(task)} /> : <Mark kind={item.kind} colour={item.type?.colour} />}
-      {item.kind === 'goal' ? <PageLink href="/goals" aria-label={spoken(item)}>{face}</PageLink> : <button data-item={keyOf(item)} aria-label={spoken(item)} aria-haspopup="dialog" onClick={(e) => acts.open(item, e.currentTarget)}>{face}</button>}
+      <button data-item={keyOf(item)} aria-label={spoken(item)} aria-haspopup="dialog" onClick={(e) => acts.open(item, e.currentTarget)}>{face}</button>
     </li>
   )
 })

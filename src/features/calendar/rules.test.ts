@@ -46,13 +46,12 @@ test('things that overlap share the width, things that only touch do not', () =>
   assert.deepEqual([last.from, last.to], [1410, 1440])
 })
 
-test('a day shows goals, all-day events, timed things in order, then tasks for any time', () => {
+test('a day shows all-day events, timed things in order, then tasks for any time', () => {
   let s = { ...initialState, events: [event({ id: 'noon', start: '12:00', end: '13:00' }), event({ id: 'all', start: '', end: '' }), event({ id: 'next', day: '2027-01-01' })] }
-  s = { ...s, goals: [{ id: 'goal', title: 'g', start: '2026-01-01', target: '2026-12-31', milestones: [] }] }
   for (const [id, day, time] of [['any', '2026-12-31', ''], ['early', '2026-12-31', '08:00'], ['late', '2026-12-20', '14:00'], ['undated', '', '']]) s = { ...s, ...addTask(s, { id, title: id, day, time }) }
   const ids = (day: string, today: string) => itemsOn(s, day, today).map((i) => i.id)
-  assert.deepEqual(ids('2026-12-31', '2026-12-31'), ['goal', 'all', 'early', 'noon', 'any'])
-  assert.deepEqual(ids('2026-12-31', '2026-12-30'), ['goal', 'all', 'early', 'noon', 'any'])
+  assert.deepEqual(ids('2026-12-31', '2026-12-31'), ['all', 'early', 'noon', 'any'])
+  assert.deepEqual(ids('2026-12-31', '2026-12-30'), ['all', 'early', 'noon', 'any'])
   assert.deepEqual(ids('2026-12-20', '2026-12-31'), ['late'], 'left over stays on its own day')
   assert.deepEqual(ids(addDays('2026-12-31', 1), '2026-12-30'), ['next'])
   assert.deepEqual(ids('', '2026-12-31'), [])
@@ -76,7 +75,7 @@ test('events are saved and read back; damaged ones are refused', () => {
 })
 
 test('data saved before events existed loads with nothing lost', () => {
-  const s = { ...addTask(initialState, { id: 't', title: 't', day: '2026-12-31', time: '09:00' }), note: 'words', goals: [{ id: 'g', title: 'g', start: '2026-12-01', target: '2027-01-31', milestones: [] }] }
+  const s = { ...addTask(initialState, { id: 't', title: 't', day: '2026-12-31', time: '09:00' }), note: 'words' }
   const { events, ...old } = s
   assert.deepEqual(parseState(JSON.stringify(old)), { ...s, events: [] })
 })
@@ -144,7 +143,7 @@ test('damaged types and types of events are repaired, and no event is lost', () 
 })
 
 test('what is hidden is not on any day, and has no dot', () => {
-  let s = read({ events: [event(), event({ id: 'w', day: '2027-01-02', type: 'work' })], goals: [{ id: 'g', title: 'g', start: '2026-01-01', target: '2027-01-03', milestones: [] }] })
+  let s = read({ events: [event(), event({ id: 'w', day: '2027-01-02', type: 'work' })] })
   for (const [id, day] of [['t', '2027-01-04'], ['late', '2026-12-20'], ['none', '']]) s = addTask(s, { id, title: id, day, time: '' })
   s = { ...s, tasks: s.tasks.map((t) => (t.id === 'late' ? { ...t, done: '2027-01-05' } : t)) }
   const today = '2027-01-05'
@@ -155,11 +154,11 @@ test('what is hidden is not on any day, and has no dot', () => {
     return busy.size
   }
   const counts = [same()]
-  for (const key of ['work', 'goal', 'task', 'personal']) {
+  for (const key of ['work', 'task', 'personal']) {
     s = show(s, key, false)
     counts.push(same())
   }
-  assert.deepEqual(counts, [6, 5, 4, 1, 0])
+  assert.deepEqual(counts, [5, 4, 1, 0])
   assert.equal(same(), 0)
   s = show(s, 'personal', true)
   assert.equal(same(), 1)

@@ -100,8 +100,8 @@ export function CalendarPage({ view, state, now, chosen, setChosen, change, upda
       if (!days.has(d)) days.set(d, itemsOn(state, d, today))
       return days.get(d)!
     }
-  }, [state.events, state.tasks, state.goals, state.eventTypes, today])
-  const busy = useMemo(() => busyDays(state, today), [state.events, state.tasks, state.goals, state.eventTypes, today])
+  }, [state.events, state.tasks, state.eventTypes, today])
+  const busy = useMemo(() => busyDays(state, today), [state.events, state.tasks, state.eventTypes, today])
   const types = useMemo(() => typesOf(state).list, [state.eventTypes])
   const usual = typeOf(types, state.events.at(-1)?.type)
   const monday = addDays(day, -((dateOf(day).getDay() + 6) % 7))

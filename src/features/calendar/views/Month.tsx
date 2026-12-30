@@ -84,7 +84,7 @@ const Cell = memo(function Cell({ d, all, rows, tight, outside, isToday, chosen,
         tabIndex={chosen ? 0 : -1}
         aria-pressed={chosen}
         aria-current={isToday ? 'date' : undefined}
-        aria-label={longDate(d) + count('goal', 'goal to reach', 'goals to reach') + count('event', 'event', 'events') + count('task', 'to do', 'to do')}
+        aria-label={longDate(d) + count('event', 'event', 'events') + count('task', 'to do', 'to do')}
         onClick={(e) => {
           acts.pick(d)
           // Ready to type, except by touch, where the keyboard would cover the day.

@@ -6,8 +6,6 @@ import { CalendarPage } from '../features/calendar/CalendarPage.tsx'
 import { Files } from '../features/files/Files.tsx'
 import { goBack } from '../features/files/rules.ts'
 import { Finance } from '../features/finance/Finance.tsx'
-import { Goals } from '../features/goals/Goals.tsx'
-import { byNeed, pace } from '../features/goals/rules.ts'
 import { Habits } from '../features/habits/Habits.tsx'
 import { Home } from '../features/home/Home.tsx'
 import { Settings } from '../features/settings/Settings.tsx'
@@ -239,7 +237,6 @@ export function App() {
   const todays = tasksFor(state.tasks, today, today)
   const next = todays.find((t) => !t.done && t.time >= nowTime)
   const around = {
-    behind: byNeed(state.goals, today).filter((g) => pace(g, today).state === 'behind').length,
     page: page.path,
     time: clock(now),
     next: next ? `${clockAt(next.time)} ${next.title}` : '',
@@ -255,8 +252,6 @@ export function App() {
        {/* The tree moves by itself, and would not stay fixed to the screen inside something that glides. */}
        <div key={page.path} data-order={page.name === 'Tree' ? undefined : PAGES.findIndex((p) => p.path === page.path)}>
         {page.name === 'Home' && <Home widgets={WIDGETS} app={{ state, day, today, change, update, openDay: (d) => { view.pick(d); go('/today') }, addTask: quickAdd }} />}
-        {page.name === 'Goals' && <Goals goals={state.goals} today={today} change={change} update={(edit) => update((s) => ({ ...s, goals: edit(s.goals) }))} />}
-
         {page.name === 'Tasks' && <AllTasks state={state} today={today} update={update} change={change} look={store} pick={(d) => { view.pick(d); go('/today') }} newTask={newTask} />}
         {page.name === 'Habits' && <Habits habits={state.habits} today={today} change={change} />}
         {page.name === 'Finance' && <Finance finance={state.finance} today={today} change={change} />}
@@ -295,7 +290,7 @@ export function App() {
 
       <Reminders state={state} now={now} today={today} update={update} change={change} />
       <Ask />
-      <Side page={around.page} behind={around.behind} />
+      <Side page={around.page} />
       <Dock
         {...around}
         finished={todays.length ? todays.filter((t) => t.done).length / todays.length : null}

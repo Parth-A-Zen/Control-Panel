@@ -1,7 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { format, formatter, longDate } from '../../../ui/format.ts'
 import { Moves, calm } from '../../../ui/moves.ts'
-import { PageLink } from '../../../ui/nav.tsx'
 import type { Cal } from '../CalendarPage.tsx'
 import { Mark, keyOf, spoken, timeText } from '../items/ItemMark.tsx'
 import { DAY, layOut, toMinutes, toTime, type Item } from '../rules.ts'
@@ -149,10 +148,7 @@ export const isLifted = (drag: Drag | null, item: Item) => !!drag?.item && keyOf
 
 /** Something in the month or in the strip above the hours. */
 export function Chip({ item, lifted, onOpen, ...rest }: { item: Item; lifted: boolean; onOpen: Cal['open']; tabIndex?: number; 'data-name'?: string }) {
-  const face = <><Mark kind={item.kind} done={item.done} /><span>{item.title}</span></>
-  return item.kind === 'goal' ? (
-    <PageLink {...rest} className="chip" data-kind="goal" href="/goals" title={item.title} aria-label={spoken(item)}>{face}</PageLink>
-  ) : (
-    <button {...rest} className="chip" data-item={keyOf(item)} data-kind={item.kind} data-colour={item.type?.colour} data-done={item.done} data-lifted={lifted} title={item.title} aria-label={spoken(item)} aria-haspopup="dialog" onClick={(e) => onOpen(item, e.currentTarget)}>{face}</button>
+  return (
+    <button {...rest} className="chip" data-item={keyOf(item)} data-kind={item.kind} data-colour={item.type?.colour} data-done={item.done} data-lifted={lifted} title={item.title} aria-label={spoken(item)} aria-haspopup="dialog" onClick={(e) => onOpen(item, e.currentTarget)}><Mark kind={item.kind} done={item.done} /><span>{item.title}</span></button>
   )
 }

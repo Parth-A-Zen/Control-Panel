@@ -4,7 +4,7 @@ export type Piece<D> = {
   first: D
   /** Fills in what is missing and repairs what can be. Throws on real damage. Gives the same for the same data, and for what it gave. */
   read: (saved: Partial<D>) => D
-  /** A few words for when a choice has to be made between two versions, such as "3 goals". '' says nothing. */
+  /** A few words for when a choice has to be made between two versions, such as "3 tasks". '' says nothing. */
   about?: (data: D) => string
   /**
    * For every piece added after 2026: all its keys. They are absent until used, so `first` is {}, or data without them would no longer be the same.

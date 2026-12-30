@@ -119,12 +119,8 @@
 .rows-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rows-name small { margin-left: 0.625rem; color: var(--muted); font-size: 0.875rem; }
 .rows-line { grid-column: 1 / -1; display: flex; height: 0.5rem; border-radius: 0.25rem; background: var(--none); }
-.rows-line i { min-width: 0; width: calc(max(var(--part), var(--part) * -1) * 100%); border-radius: 0.25rem; background: var(--full); transition: width var(--moving), min-width var(--moving); }
+.rows-line i { min-width: 0; width: calc(var(--part) * 100%); border-radius: 0.25rem; background: var(--full); transition: width var(--moving), min-width var(--moving); }
 .rows-line [data-some='true'] { min-width: 0.25rem; }
-/* From the middle, which has a mark of its own. */
-[data-both='true'] .rows-line { position: relative; }
-[data-both='true'] .rows-line::after { content: ''; position: absolute; inset: -0.1875rem calc(50% - 1px); border-radius: 1px; background: var(--muted); }
-[data-both='true'] .rows-line i { width: calc(max(var(--part), var(--part) * -1) * 50%); margin-left: calc(50% + min(var(--part), 0) * 50%); transition: width var(--moving), min-width var(--moving), margin-left var(--moving); }
 
 @media (max-width: 60rem) {
   .activity { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }

@@ -61,24 +61,24 @@ export function Columns({ name, period, series, text = String, beside = false }:
   )
 }
 
-/** `part` is how long the bar is, from 0 to 1. Below 0 it goes the other way, from the middle. */
+/** `part` is how long the bar is, from 0 to 1. */
 type Row = { id: string; name: string; note?: string; text: string; part: number }
 const FEW = 6
 
-/** Things side by side, each with its number. With `both`, bars go left or right from the middle. */
-export function Rows({ name, rows, both = false }: { name: string; rows: Row[]; both?: boolean }) {
+/** Things side by side, each with its number. */
+export function Rows({ name, rows }: { name: string; rows: Row[] }) {
   const [all, setAll] = useState(false)
   const most = rows.length === FEW + 1 ? FEW + 1 : FEW // a button for one more would take the same room
   return (
     <figure className="chart">
       <Moves when={all} />
       <figcaption>{name}</figcaption>
-      <ul className="rows-of" data-both={both}>
+      <ul className="rows-of">
         {(all ? rows : rows.slice(0, most)).map((r) => (
           <li key={r.id} data-glide>
             <span className="rows-name">{r.name}{r.note && <small>{r.note}</small>}</span>
             <b key={r.text} data-glide>{r.text}</b>
-            <span className="rows-line"><i data-low={r.part < 0} data-some={r.part !== 0} style={{ '--part': r.part } as CSSProperties} /></span>
+            <span className="rows-line"><i data-some={r.part > 0} style={{ '--part': r.part } as CSSProperties} /></span>
           </li>
         ))}
       </ul>

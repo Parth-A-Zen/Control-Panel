@@ -8,7 +8,7 @@ export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
  * and after it, such as a day: it slides to the side the next one comes from. In style.css, --from says how far.
  * `data-name` is for one that can turn up elsewhere as a new element: it carries on from where the last one with that name was.
  */
-const PIECES = '.page main:not(.skills) > *, .paths > *, .plate, .plate > *, .band, .band > *, .tasks li, .tasks li > :not(label), .widget-more, .tiles li, .tiles li > *, .panels li, .choice > *, .path li, .path i, .finance-spent i, .rows-line i, .hours i, .week button > *, .toast, .problem, .dock, .dock-time > *, .week > *, .note, .skill-card, [data-glide], [data-order], [data-name], .calendar, .row, .row > .grip, .row-end, .row-end > *, .books li, .books li > *, .panel, .lms-foot > *, .turn, .day > :is(small, .mark, .icon), .chip, .timeline-head, .timeline-body, .day-panel > *, .day-panel li, .entry > *, .entry-time > *, .card, .ask, .tool > .tile-more'
+const PIECES = '.page main:not(.skills) > *, .plate, .plate > *, .band, .band > *, .tasks li, .tasks li > :not(label), .widget-more, .tiles li, .tiles li > *, .panels li, .choice > *, .finance-spent i, .rows-line i, .hours i, .week button > *, .toast, .problem, .dock, .dock-time > *, .week > *, .note, .skill-card, [data-glide], [data-order], [data-name], .calendar, .row, .row > .grip, .row-end, .row-end > *, .books li, .books li > *, .panel, .lms-foot > *, .turn, .day > :is(small, .mark), .chip, .timeline-head, .timeline-body, .day-panel > *, .day-panel li, .entry > *, .entry-time > *, .card, .ask, .tool > .tile-more'
 /** Nothing in these is a piece, which saves looking. */
 const WHOLE = 'svg, .chip, .block, [data-whole]'
 /** These have a background of their own in ::before, which can change size without stretching what is on it. */
@@ -16,7 +16,7 @@ const BOXES = '.plate, .band, .dock, .week > *, .note, .book, .card, .calendar, 
 /** Small pictures, which can be stretched a little. */
 const PICTURES = '.choice > *, .tool'
 /** What has nothing around it to push, so that its real size can follow. */
-const SIZES = '.block, .path i, .finance-spent i, .rows-line i'
+const SIZES = '.block, .finance-spent i, .rows-line i'
 /** These fill what is left over, so that an edge has to follow what makes them smaller. */
 const FILLS = '.day-panel ul'
 /** An area of the matrix with all its tasks shown. */
@@ -28,7 +28,7 @@ const SCROLLERS = `.timeline, .cal-side, .cal-fold > .panel, .day-panel ul, .fil
 /** What only goes along to where the thing it is on turns up when it is the same there. If not, the old one fades out and the new one in. */
 const PARTS = '.panel, .sort-now, .left-acts, .row-end [data-glide], .tasks li > :not(label)'
 /** What changes colour or fades by itself. That stops at once when the list around it changes, or when it leaves, so there it is done here. */
-const TINTS = 'input[type=checkbox], .title, .task, .path li > *, .tiles button, [data-shown], .grip, .row-more, .row-day, .row-end [data-glide]'
+const TINTS = 'input[type=checkbox], .title, .task, .tiles button, [data-shown], .grip, .row-more, .row-day, .row-end [data-glide]'
 const LOOKS = ['color', 'backgroundColor', 'borderColor', 'textDecorationColor', 'boxShadow', 'opacity', 'scale'] as const
 const MOVE = { duration: 500, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
 const LEAVE = { duration: 150, easing: 'ease-out', fill: 'forwards' } as const

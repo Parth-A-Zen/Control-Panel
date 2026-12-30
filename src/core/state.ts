@@ -31,6 +31,9 @@ const styles: Piece<Styles> = {
   },
 }
 
+/** Goals are taken out for now. What was saved of them stays as it is. New data still says that there are none, or untouched data from before would seem changed. */
+const goals: Piece<{ goals: unknown }> = { first: { goals: [] }, read: ({ goals = [] }) => ({ goals }) }
+
 type Join<F> = (F extends Feature<infer D> ? (data: D) => void : never) extends (data: infer All) => void ? All : never
 /** All the saved data. It can also have parts that only another version knows, which stay as they are. */
 export type State = Join<(typeof FEATURES)[number]> & Look & Styles & {
@@ -40,7 +43,7 @@ export type State = Join<(typeof FEATURES)[number]> & Look & Styles & {
   home?: Layout
 }
 
-export const PIECES: Piece<any>[] = [...FEATURES.flatMap((f: Feature<any>) => f.data ?? []), look, styles]
+export const PIECES: Piece<any>[] = [...FEATURES.flatMap((f: Feature<any>) => f.data ?? []), goals, look, styles]
 const LATER = new Set(PIECES.flatMap((p) => Object.keys(p.later ?? {})))
 
 export const initialState: State = Object.assign({}, ...PIECES.map((p) => p.first))

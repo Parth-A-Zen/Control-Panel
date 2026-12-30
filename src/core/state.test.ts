@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import { FEATURES } from '../features.ts'
+import { show } from '../features/calendar/rules.ts'
+import { goBack } from '../features/files/rules.ts'
 import { addTask } from '../features/tasks/rules.ts'
 import { BLANK, PIECES, aboutState, initialState, parseState, stateText, takeOver } from './state.ts'
 
@@ -14,14 +16,23 @@ test('saved data survives a round trip; damaged data is refused', () => {
     assert.throws(() => parseState(bad), bad)
 })
 
-test('data saved before goals existed still loads; damaged goals are refused', () => {
-  const { goals: _, ...old } = add('a', '2026-12-28')
-  assert.deepEqual(parseState(JSON.stringify(old)).goals, [])
-  assert.equal(parseState(JSON.stringify({ ...old, theme: 'auto' })).theme, 'night')
-  const goal = { id: 'g', title: 'g', start: '2026-12-28', target: '2027-06-30', milestones: [{ id: 'm', title: 'm', done: null }] }
-  assert.deepEqual(parseState(JSON.stringify({ ...old, goals: [goal] })).goals, [goal])
-  for (const bad of [{}, [null], [{ ...goal, target: goal.start }], [{ ...goal, milestones: [{ id: 'm' }] }]])
-    assert.throws(() => parseState(JSON.stringify({ ...old, goals: bad })), JSON.stringify(bad))
+test('goals are taken out for now, and what was saved of them stays word for word', () => {
+  const goals = [{ id: 'g', title: ' g é ', start: '2026-12-28', target: '2027-06-30', milestones: [{ id: 'm', title: 'm', done: '2026-12-29' }], more: 1 }]
+  const home = { items: [{ id: 'goals', w: 4, h: 3 }, { id: 'next', w: 2, h: 1 }] }
+  const old = { ...initialState, goals, home, styles: { goals: 'x' }, eventTypes: { list: [{ id: 'a', name: 'A', colour: 'sage' }], hidden: ['goal'] } }
+  const kept = (s: object) => assert.deepEqual({ ...s, tasks: [] }, old)
+  const opened = parseState(JSON.stringify(old))
+  kept(opened)
+  const saved = parseState(JSON.stringify(show(show(add('a', '2026-12-28', '', opened), 'task', false), 'task', true)))
+  kept(saved)
+  kept(takeOver(parseState(stateText(saved)), initialState)) // from a folder or a backup
+  kept(goBack(saved, opened)) // an undo
+})
+
+test('untouched data is the same from before goals, and with none of them', () => {
+  const { goals, ...older } = { goals: [], ...initialState }
+  for (const s of [older, { ...older, goals: [] }]) assert.equal(stateText(parseState(JSON.stringify(s))), BLANK)
+  assert.equal(parseState(JSON.stringify({ ...older, theme: 'auto' })).theme, 'night')
 })
 
 test('data saved before the tree settings existed still loads', () => {
@@ -91,6 +102,6 @@ test('a piece that arrives damaged does not take the sound one here along', () =
 })
 
 test('what is in the data is said by the features that have something to say', () => {
-  assert.equal(aboutState(initialState), '0 goals, 0 tasks, 0 habits')
-  assert.equal(aboutState(add('a', '')), '0 goals, 1 task, 0 habits')
+  assert.equal(aboutState(initialState), '0 tasks, 0 habits')
+  assert.equal(aboutState(add('a', '')), '1 task, 0 habits')
 })
