@@ -3,10 +3,10 @@ import type { State } from '../../core/state.ts'
 import { Icon, PLUS } from '../../ui/icons.tsx'
 import { Moves, calm } from '../../ui/moves.ts'
 import { BOOK, Choice, PlanFields, Switches } from './TaskParts.tsx'
-import type { Area, Task } from './rules.ts'
+import { repeatAlong, type Area, type Task } from './rules.ts'
 
 /** `day` is null until one is chosen: today in All, or the task would not be seen there, and none in a book. */
-const EMPTY = { title: '', area: '' as Area, day: null as string | null, time: '', remind: undefined as Task['remind'], length: undefined as Task['length'], other: false, own: false }
+const EMPTY = { title: '', area: '' as Area, day: null as string | null, time: '', remind: undefined as Task['remind'], length: undefined as Task['length'], repeat: undefined as Task['repeat'], other: false, own: false }
 /** What was filled in, kept while a task's details are in place of the form. */
 export type Kept = { task: typeof EMPTY; chosen: string }
 
@@ -15,7 +15,7 @@ export function NewTask({ books, openBook, today, narrow, add, leave, kept, ref 
   today: string
   narrow: boolean
   /** Gives back the id. */
-  add: (task: Pick<Task, 'title' | 'area' | 'day' | 'time' | 'remind' | 'length' | 'book'>) => string
+  add: (task: Pick<Task, 'title' | 'area' | 'day' | 'time' | 'remind' | 'length' | 'repeat' | 'book'>) => string
   leave: () => void
   kept: RefObject<Kept | null>
   /** Opens the form, and puts the focus in it. */
@@ -36,7 +36,7 @@ export function NewTask({ books, openBook, today, narrow, add, leave, kept, ref 
   }
   const book = [chosen, openBook].find((id) => books.some((b) => b.id === id)) ?? books[0].id
   useLayoutEffect(() => void (kept.current = { task, chosen }), [task, chosen])
-  const { area, time, remind, length } = task
+  const { area, time, remind, length, repeat } = task
   const day = task.day ?? (openBook ? '' : today)
   const set = (edit: Partial<typeof EMPTY>) => setTask({ ...task, ...edit })
 
@@ -65,14 +65,14 @@ export function NewTask({ books, openBook, today, narrow, add, leave, kept, ref 
     if (!task.title.trim()) return
     const name = books.find((b) => b.id === book)!.name
     setSaid('')
-    added.current = { id: add({ title: task.title, area, day, time, remind, length, book }), text: `Added to ${name}${openBook || day ? '' : ', as it has no day'}` }
+    added.current = { id: add({ title: task.title, area, day, time, remind, length, repeat, book }), text: `Added to ${name}${openBook || day ? '' : ', as it has no day'}` }
     setTask(EMPTY)
     focus()
   }
 
   return (
     <>
-      <Moves when={[open, task.other, task.own, day, task.time, remind, said].join()} />
+      <Moves when={[open, task.other, task.own, day, task.time, remind, JSON.stringify(repeat), said].join()} />
       <button ref={button} id="new-task" data-glide className="quiet new-task" aria-expanded={open} onClick={() => setOpen(!open)}><Icon path={PLUS} />New task</button>
       {open && (
         <form
@@ -91,7 +91,7 @@ export function NewTask({ books, openBook, today, narrow, add, leave, kept, ref 
             <input ref={title} id="new-title" data-glide value={task.title} onChange={(e) => { set({ title: e.target.value }); setSaid('') }} maxLength={200} required autoComplete="off" placeholder="What needs doing?" aria-label="Title" />
             <Choice icon={BOOK} label="Book" value={book} options={books.map((b) => [b.id, b.name] as const)} set={setChosen} />
             <Switches area={area} set={(area) => set({ area })} />
-            <PlanFields plan={{ ...task, day }} today={today} min={today} set={set} />
+            <PlanFields plan={{ ...task, day }} today={today} min={today} set={(edit) => set(edit.day && repeat && !('repeat' in edit) ? { ...edit, repeat: repeatAlong(repeat, day, edit.day) } : edit)} />
           </div>
           <button data-glide>Add task</button>
           <p role="status">{said && <span key={said} data-glide>{said}</span>}</p>

@@ -4,7 +4,7 @@ import type { State } from '../../core/state.ts'
 import { Panel } from '../../ui/Panel.tsx'
 import { CLOSE, Icon } from '../../ui/icons.tsx'
 import { Moves } from '../../ui/moves.ts'
-import { BOOK, DAY, dayText } from './TaskParts.tsx'
+import { BOOK, DAY, dayText, nextText } from './TaskParts.tsx'
 import { cancelTask, deleteTask, finishTasks, moveTasks, rescheduleTasks, severalDone, severalMoved, severalRescheduled } from './rules.ts'
 import './several.css'
 
@@ -135,7 +135,7 @@ export function SeveralBar({ choice, shown, state, today, act }: {
         <button aria-pressed={all} disabled={!shown.length} title="Select all (Ctrl+A)" onClick={all ? choice.none : choice.all}>All</button>
       </div>
       <div className="several-acts">
-        <button disabled={!open} onClick={() => act(severalDone('Finished', tasks, ids), (s) => finishTasks(s, ids, today))}><Icon path="M5 12.500l4.500 4.500L19 7.500" />Done</button>
+        <button disabled={!open} onClick={() => act(severalDone('Finished', tasks, ids) + nextText(tasks, ids, today), (s) => finishTasks(s, ids, today))}><Icon path="M5 12.500l4.500 4.500L19 7.500" />Done</button>
         <span>
           <button disabled={!open} {...panelOf('day')}><Icon path={DAY} />Reschedule</button>
           {panel === 'day' && (
@@ -161,7 +161,7 @@ export function SeveralBar({ choice, shown, state, today, act }: {
             )}
           </span>
         )}
-        <button disabled={!open} title="Cancel tasks" onClick={() => act(severalDone('Cancelled', tasks, ids), (s) => cancelTask(s, ids, today))}><Icon path="M12 4a8 8 0 100 16 8 8 0 000-16zM6.500 6.500l11 11" />Cancel</button>
+        <button disabled={!open} title="Cancel tasks" onClick={() => act(severalDone('Cancelled', tasks, ids) + nextText(tasks, ids, today), (s) => cancelTask(s, ids, today))}><Icon path="M12 4a8 8 0 100 16 8 8 0 000-16zM6.500 6.500l11 11" />Cancel</button>
         <button className="several-delete" disabled={!ids.size} onClick={() => act(severalDone('Deleted', tasks, ids), (s) => deleteTask(s, ids))}><Icon path="M5 7h14M10 4h4M7 7l1 13h8l1-13" />Delete</button>
       </div>
     </div>

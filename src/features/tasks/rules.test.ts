@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { initialState, parseState, type State } from '../../core/state.ts'
 import {
-  LATER, NO_FILTER, addBook, addTask, areaOf, branchOf, cancelTask, cancelled, deleteBook, deleteTask, dueTasks, editTask, findTasks, finishTasks, finishedIn, groupTasks, matrixOf, moveBook, moveTask, moveTasks, isFilter, isImportant, isUrgent, leftOver, lengthText, outline, remindAt, renameBook, rescheduleTasks, setArea, severalDone, severalMoved, severalRescheduled, stepTask, tasksFor, toggleTask, topOf, type Filter,
+  LATER, NO_FILTER, addBook, addTask, areaOf, branchOf, cancelTask, cancelled, deleteBook, deleteTask, dueTasks, editTask, findTasks, finishTasks, finishedIn, groupTasks, matrixOf, moveBook, moveTask, moveTasks, isFilter, isImportant, isUrgent, leftOver, lengthText, outline, nextDay, remindAt, renameBook, repeatAlong, repeatFrom, rescheduleTasks, setArea, severalDone, severalMoved, severalRescheduled, stepTask, tasksFor, toggleTask, topOf, type Filter, type Repeat, type Task,
 } from './rules.ts'
 import { periodOf } from '../analytics/rules.ts'
 
@@ -388,4 +388,126 @@ test('two thousand at once take no time', () => {
   const from = performance.now()
   for (const does of [() => finishTasks(s, ids, DAY), () => cancelTask(s, ids, DAY), () => deleteTask(s, ids), () => moveTasks(s, ids, 'other'), () => rescheduleTasks(s, ids, DAY), () => severalDone('Finished', s.tasks, ids)]) does()
   assert.ok(performance.now() - from < 500)
+})
+
+const week = (...days: number[]): Repeat => ({ kind: 'week', days })
+const month = (on: number): Repeat => ({ kind: 'month', on })
+const daily: Repeat = { kind: 'day' }
+const NOW = '2026-12-30' // a Wednesday
+const repeated = (repeat: Repeat, edit: Partial<Task> = {}) => addTask(initialState, { id: 'x', title: 'x', day: NOW, time: '', repeat, ...edit })
+const brief = (s: State) => s.tasks.map((t) => `${t.id}${t.done ? (t.cancelled ? ' cancelled' : ' done') : ''}${t.repeat ? ' repeats' : ''}`)
+const openOnes = (s: State) => s.tasks.filter((t) => !t.done)
+
+test('the next day is today or later, and after the day of the one just closed', () => {
+  const cases: [string, Repeat, string, string][] = [
+    // every day: on time, missed for weeks, early, over a new year
+    [NOW, daily, NOW, '2026-12-31'], ['2026-12-01', daily, NOW, NOW], ['2027-01-04', daily, NOW, '2027-01-05'], ['2026-12-31', daily, '2026-12-31', '2027-01-01'],
+    // weekdays: the same week, the next one, missed, missed and due again today, early
+    [NOW, week(1, 4), NOW, '2026-12-31'], ['2026-12-31', week(1, 4), '2026-12-31', '2027-01-04'], [NOW, week(3), NOW, '2027-01-06'],
+    ['2026-12-07', week(1), NOW, '2027-01-04'], ['2026-12-09', week(3), NOW, NOW], ['2027-01-04', week(1), NOW, '2027-01-11'], ['2027-01-03', week(7), '2027-01-03', '2027-01-10'],
+    // months: short ones, back to the 31st, leap years, a new year, missed, early, moved within the month
+    ['2027-01-31', month(31), '2027-01-31', '2027-02-28'], ['2027-02-28', month(31), '2027-02-28', '2027-03-31'], ['2027-03-31', month(31), '2027-03-31', '2027-04-30'],
+    ['2028-01-31', month(31), '2028-01-31', '2028-02-29'], ['2028-01-30', month(30), '2028-01-30', '2028-02-29'], ['2028-02-29', month(30), '2028-02-29', '2028-03-30'], ['2100-01-29', month(29), '2100-01-29', '2100-02-28'],
+    ['2026-12-05', month(5), '2026-12-05', '2027-01-05'], ['2026-08-31', month(31), NOW, '2026-12-31'], ['2026-08-30', month(30), NOW, NOW], ['2027-01-05', month(5), NOW, '2027-02-05'],
+    ['2027-01-03', month(5), '2027-01-03', '2027-01-05'], ['2027-01-08', month(5), '2027-01-08', '2027-02-05'],
+    // after finishing: from today, also when missed, but never before the one closed early
+    [NOW, { kind: 'after', after: 3 }, NOW, '2027-01-02'], ['2026-11-01', { kind: 'after', after: 3 }, NOW, '2027-01-02'], ['2027-02-01', { kind: 'after', after: 3 }, NOW, '2027-02-02'], ['2026-12-31', { kind: 'after', after: 1 }, NOW, '2027-01-01'],
+    // where dates end
+    ['9999-12-31', daily, NOW, ''], ['9999-12-31', month(31), NOW, ''], ['9999-12-27', { kind: 'after', after: 9 }, '9999-12-27', ''],
+  ]
+  for (const [day, repeat, today, next] of cases) assert.equal(nextDay(day, repeat, today), next, `${day} ${JSON.stringify(repeat)} on ${today}`)
+})
+
+test('finishing brings the next with all of it, in the same place, and cancelling skips it', () => {
+  let s = repeated(month(31), { day: '2027-01-31', time: '09:00', notes: 'n', length: 30, area: 'now', remind: 10, again: 5 })
+  s = addTask(addTask(s, { id: 'step', title: 'step', day: '2027-01-29', time: '', parent: 'x', remind: 0 }), { id: 'end', title: 'end', day: '', time: '' })
+  s = toggleTask(s, 'step', '2027-01-29')
+  const [x] = s.tasks
+  for (const close of [toggleTask, cancelTask, finishTasks]) {
+    const next = close(s, 'x', '2027-01-31')
+    assert.deepEqual(close(s, 'x', '2027-01-31'), next, 'the same each time')
+    assert.deepEqual(next.tasks.map((t) => t.id), ['x', 'x@2027-02-28', 'step@2027-02-28', 'step', 'end'])
+    const { again, ...rest } = x
+    assert.deepEqual(next.tasks[1], { ...rest, id: 'x@2027-02-28', day: '2027-02-28' })
+    assert.deepEqual(next.tasks[2], { ...s.tasks[1], id: 'step@2027-02-28', parent: 'x@2027-02-28', day: '2027-02-26', done: null })
+    assert.ok(!('repeat' in next.tasks[0]) && !('remind' in next.tasks[0]) && !('remind' in next.tasks[3]))
+    assert.equal(next.tasks[0].cancelled, close === cancelTask || undefined)
+    assert.deepEqual(parseState(JSON.stringify(next)), next)
+    assert.deepEqual(openOnes(toggleTask(next, 'x@2027-02-28', '2027-02-28')).map((t) => t.day), ['2027-03-31', '2027-03-29', ''])
+  }
+})
+
+test('there is one open task, however often it was missed, finished again or reopened', () => {
+  let s = repeated(daily, { day: '2026-12-01' })
+  s = finishTasks(finishTasks(s, 'x', NOW), 'x', NOW)
+  assert.deepEqual(brief(s), ['x done', `x@${NOW} repeats`])
+  s = toggleTask(s, `x@${NOW}`, NOW)
+  assert.deepEqual(brief(s), ['x done', `x@${NOW} done`, 'x@2026-12-31 repeats'])
+  const again = toggleTask(s, `x@${NOW}`, NOW)
+  assert.deepEqual(brief(again), ['x done', `x@${NOW}`, 'x@2026-12-31 repeats'], 'reopened, it is just that one')
+  assert.deepEqual(toggleTask(again, `x@${NOW}`, NOW), s, 'and brings nothing when finished again')
+  const twice = toggleTask(editTask(again, `x@${NOW}`, { repeat: daily }), `x@${NOW}`, NOW)
+  assert.deepEqual(brief(twice), ['x done', `x@${NOW} done`, 'x@2026-12-31.2 repeats', 'x@2026-12-31 repeats'], 'unless it is told to repeat again')
+  assert.equal(new Set(twice.tasks.map((t) => t.id)).size, 4)
+  assert.deepEqual(brief(toggleTask(twice, 'x@2026-12-31.2', NOW)).at(2), 'x@2026-12-31.2 done')
+  assert.equal(openOnes(toggleTask(twice, 'x@2026-12-31.2', NOW))[0].id, 'x@2027-01-01')
+})
+
+test('a step that repeats goes on by itself, and ends with the task it is inside', () => {
+  const s = addTask(addTask(initialState, { id: 'p', title: 'p', day: '', time: '' }), { id: 'x', title: 'x', day: NOW, time: '', parent: 'p', repeat: daily })
+  const one = toggleTask(s, 'x', NOW)
+  assert.deepEqual(one.tasks.map((t) => [t.id, t.parent]), [['p', null], ['x', 'p'], ['x@2026-12-31', 'p']])
+  for (const ids of ['p', new Set(['p', 'x@2026-12-31'])]) {
+    const both = finishTasks(one, ids, NOW)
+    assert.equal(openOnes(both).length, 0)
+    assert.deepEqual(brief(toggleTask(both, 'x@2026-12-31', NOW)), ['p', 'x done', 'x@2026-12-31 repeats'], 'as nothing came after it, it still repeats when reopened')
+  }
+})
+
+test('inside a task that repeats, a step that repeats comes along once, on a day of its own', () => {
+  let s = addTask(repeated(daily), { id: 'y', title: 'y', day: NOW, time: '', parent: 'x', repeat: week(3, 5) })
+  s = addTask(s, { id: 'z', title: 'z', day: '', time: '', parent: 'y' })
+  s = toggleTask(toggleTask(s, 'y', NOW), 'y@2027-01-01', NOW)
+  assert.deepEqual(brief(s), ['x repeats', 'y done', 'y@2027-01-01 done', 'y@2027-01-06 repeats', 'z@2027-01-06', 'z@2027-01-01 done', 'z done'])
+  const next = openOnes(toggleTask(s, 'x', NOW))
+  assert.deepEqual(next.map((t) => [t.id, t.parent, t.day]), [['x@2026-12-31', null, '2026-12-31'], ['y@2026-12-31', 'x@2026-12-31', '2027-01-06'], ['z@2026-12-31', 'y@2026-12-31', '']])
+  assert.deepEqual(brief(toggleTask(s, 'x', NOW)).filter((b) => b.endsWith('repeats')), ['x@2026-12-31 repeats', 'y@2026-12-31 repeats'])
+})
+
+test('a step that repeats still does when it was moved above the one finished before it', () => {
+  const s = toggleTask(addTask(repeated(daily), { id: 'y', title: 'y', day: NOW, time: '', parent: 'x', repeat: daily }), 'y', NOW)
+  const moved = moveTask(s, 'y@2026-12-31', { book: s.books[0].id, parent: 'x', before: 'y' })
+  assert.deepEqual(openOnes(toggleTask(moved, 'x', NOW)).map((t) => [t.id, t.day, t.repeat]), [['x@2026-12-31', '2026-12-31', daily], ['y@2026-12-31.2', '2026-12-31', daily]])
+})
+
+test('a step never comes back on a day that has passed', () => {
+  const s = addTask(repeated(daily), { id: 'y', title: 'y', day: '2026-12-20', time: '', parent: 'x' })
+  assert.equal(openOnes(toggleTask(s, 'x', NOW))[1].day, NOW)
+})
+
+test('several at once each bring their next', () => {
+  let s = addTask(repeated(daily), { id: 'y', title: 'y', day: NOW, time: '', repeat: week(1) })
+  s = addTask(s, { id: 'z', title: 'z', day: NOW, time: '' })
+  assert.deepEqual(brief(finishTasks(s, new Set(['x', 'y', 'z']), NOW)), ['x done', 'x@2026-12-31 repeats', 'y done', 'y@2027-01-04 repeats', 'z done'])
+})
+
+test('another day moves only this one, and no day ends the repeating', () => {
+  const s = editTask(repeated(week(3)), 'x', { day: '2027-01-01' })
+  assert.deepEqual(s.tasks[0].repeat, week(3))
+  assert.equal(openOnes(toggleTask(s, 'x', '2027-01-01'))[0].day, '2027-01-06')
+  for (const none of [editTask(s, 'x', { day: '' }), rescheduleTasks(s, new Set('x'), '')]) assert.ok(!('repeat' in none.tasks[0]))
+  assert.ok(!('repeat' in editTask(s, 'x', { repeat: undefined }).tasks[0]))
+  assert.deepEqual(repeatAlong(repeatFrom('month', NOW), NOW, '2027-01-05'), month(5))
+  assert.deepEqual(repeatAlong(repeatFrom('week', NOW), NOW, '2027-01-03'), week(7))
+  assert.deepEqual(repeatAlong(week(1, 3), NOW, '2027-01-03'), week(1, 3), 'chosen by hand')
+})
+
+test('a damaged repeat is repaired or dropped, and the task stays', () => {
+  const s = repeated(daily)
+  const load = (repeat: unknown, edit = {}) => parseState(JSON.stringify({ ...s, tasks: [{ ...s.tasks[0], repeat, ...edit }] })).tasks[0]
+  const { repeat, ...bare } = s.tasks[0]
+  for (const bad of [null, 1, 'day', [], {}, { kind: 'year' }, { kind: 'week' }, { kind: 'week', days: [] }, { kind: 'week', days: [0, 8, '1'] }, { kind: 'month', on: 0 }, { kind: 'month', on: 32 }, { kind: 'month', on: '5' }, { kind: 'after' }, { kind: 'after', after: 0 }, { kind: 'after', after: 1.5 }, { kind: 'after', after: 1e9 }]) assert.deepEqual(load(bad), bare, JSON.stringify(bad))
+  assert.deepEqual(load({ kind: 'week', days: [5, 1, 9, 1, null] }).repeat, week(1, 5))
+  assert.ok(!('repeat' in load(daily, { day: '' })))
+  for (const good of [daily, week(1, 4), month(31), { kind: 'after', after: 365 }]) assert.deepEqual(load(good).repeat, good)
 })

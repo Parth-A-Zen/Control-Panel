@@ -31,7 +31,7 @@
 /* As fast as the books move out of the way (moves.ts), so that the two never overlap. */
 @keyframes unfold { from { clip-path: inset(0 0 100%); } to { clip-path: inset(0); } }
 .new-fields { position: relative; flex: 0 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); align-items: start; gap: 0.5rem; margin-bottom: 0.625rem; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; border-radius: 1rem; }
-.new-fields > :is(#new-title, .remind-note, textarea) { grid-column: 1 / -1; }
+.new-fields > :is(#new-title, .remind-note, .new-week, textarea) { grid-column: 1 / -1; }
 :is(.new-form, .details) input:not([type='checkbox']), .details textarea, .choose { width: 100%; min-width: 0; min-height: 2.75rem; padding: 0 1rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--well); }
 :is(.new-form, .details) :focus-visible, .choose:focus-within { outline-offset: -3px; }
 .all-tasks .new-form > button { flex: none; min-height: 2.75rem; margin-bottom: 0.25rem; border-radius: 1rem; }
@@ -44,6 +44,7 @@
 .new-day { display: grid; grid-template-columns: repeat(3, auto) minmax(2.5rem, auto); border-radius: 1rem; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); }
 .all-tasks .new-day > button { padding: 0 0.6875rem; background: none; box-shadow: none; font-size: 1rem; }
 .all-tasks .new-day > [aria-label] { padding: 0; }
+.new-week { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .own-length { position: relative; }
 .own-length > span { position: absolute; right: 1rem; top: 0; line-height: 2.75rem; color: var(--muted); pointer-events: none; }
 .own-length > input { padding-right: 3rem; appearance: textfield; }

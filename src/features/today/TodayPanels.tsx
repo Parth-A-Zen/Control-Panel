@@ -4,8 +4,8 @@ import type { State } from '../../core/state.ts'
 import { SmallMonth } from '../../ui/SmallMonth.tsx'
 import { clockAt, format } from '../../ui/format.ts'
 import { Moves, calm } from '../../ui/moves.ts'
-import { DayPanel, LeftActs, rescheduled } from '../tasks/TaskParts.tsx'
-import { addTask, cancelTask, cancelled, deleteTask, deleted, editTask, leftOver, tasksFor, toggleTask, toggled } from '../tasks/rules.ts'
+import { DayPanel, LeftActs, cancelText, rescheduled, toggleText } from '../tasks/TaskParts.tsx'
+import { addTask, cancelTask, deleteTask, deleted, editTask, leftOver, tasksFor, toggleTask } from '../tasks/rules.ts'
 
 export type Update = (change: (state: State) => State) => void
 /** Makes a change and offers to undo it. */
@@ -43,7 +43,7 @@ export function TasksPanel({ state, update, day, today, pick, time, setTime, tit
           {tasks.map((t) => (
             <li key={t.id} data-name={t.id}>
               <label>
-                <input type="checkbox" checked={!!t.done} onChange={() => change(toggled(t, state.tasks), (s) => toggleTask(s, t.id, today))} />
+                <input type="checkbox" checked={!!t.done} onChange={() => change(toggleText(t, state.tasks, today), (s) => toggleTask(s, t.id, today))} />
                 <span className="title">{t.title}</span>
               </label>
               <span className="when">
@@ -98,11 +98,11 @@ function LeftOver({ state, today, pick, change }: Pick<View, 'state' | 'today' |
           {tasks.map((t, i) => (
             <li key={t.id} data-name={t.id}>
               <label>
-                <input type="checkbox" checked={false} onChange={() => act(i, toggled(t, state.tasks), (s) => toggleTask(s, t.id, today))} />
+                <input type="checkbox" checked={false} onChange={() => act(i, toggleText(t, state.tasks, today), (s) => toggleTask(s, t.id, today))} />
                 <span className="title">{t.title}</span>
               </label>
               <span className="when">{format(t.day, { day: 'numeric', month: 'short' })}{t.time && `, ${clockAt(t.time)}`}</span>
-              <LeftActs task={t} open={open === t.id} reschedule={() => setOpen(open === t.id ? '' : t.id)} cancel={() => act(i, cancelled(t, state.tasks), (s) => cancelTask(s, t.id, today))} />
+              <LeftActs task={t} open={open === t.id} reschedule={() => setOpen(open === t.id ? '' : t.id)} cancel={() => act(i, cancelText(t, state.tasks, today), (s) => cancelTask(s, t.id, today))} />
               {open === t.id && <DayPanel task={t} today={today} close={() => setOpen('')} pick={pick} save={(when) => act(i, rescheduled(t, when, today), (s) => editTask(s, t.id, when))} />}
             </li>
           ))}

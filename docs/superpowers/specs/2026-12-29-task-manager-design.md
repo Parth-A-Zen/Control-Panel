@@ -10,9 +10,9 @@ The list is in the middle. The panel on the right has New task on top, then all 
 
 1. **New task and reminders** (done). Book, important, urgent, day, time, reminder.
 2. **Left over** (done). See below.
-3. **Inbox.** Tasks without a day are in one visible place until they get one, as All shows only tasks with a day.
+3. **Inbox** (next). Tasks without a day are in one visible place until they get one, as All shows only tasks with a day.
 4. **Task details** (done). Notes, length, day, repeat, book and the steps inside, in the panel on the right.
-5. **Repeating** (next). Daily, chosen weekdays, weekly, monthly, or some days after finishing. Finishing one brings the next. Missed ones never pile up.
+5. **Repeating** (done). Daily, chosen weekdays, weekly, monthly, or some days after finishing. Finishing one brings the next. Missed ones never pile up.
 6. **Search and filters** (done). By words, book, day and length.
 7. **Several at once** (done). Move, reschedule, finish or cancel, with one undo.
 8. **Quick add in plain words.** "Pay rent tomorrow 5pm 15m", showing what was understood before it is added.

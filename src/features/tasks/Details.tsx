@@ -2,8 +2,8 @@ import { startTransition, useLayoutEffect, useRef, useState } from 'react'
 import type { State } from '../../core/state.ts'
 import { Icon, PLUS } from '../../ui/icons.tsx'
 import { Moves } from '../../ui/moves.ts'
-import { BOOK, Choice, PlanFields, Switches, rescheduled, type Plan } from './TaskParts.tsx'
-import { addTask, editTask, isLeftOver, moveTask, setArea, stepTask, toggleTask, toggled, type Task } from './rules.ts'
+import { BOOK, Choice, PlanFields, Switches, rescheduled, toggleText, type Plan } from './TaskParts.tsx'
+import { addTask, editTask, isLeftOver, moveTask, setArea, stepTask, toggleTask, type Task } from './rules.ts'
 
 type Edit = (state: State) => State
 type Save = (change: Edit) => void
@@ -81,12 +81,12 @@ export function Details({ task: t, state, today, listed, update, change, back, o
       <div className="new-fields">
         <Text label="Title" value={t.title} save={(title) => update((s) => editTask(s, t.id, { title }))} />
         <Text label="Notes" long value={t.notes ?? ''} save={(notes) => update((s) => editTask(s, t.id, { notes }))} />
-        <div className="inside" role="group" aria-label="Steps inside">
+        <div className="inside" data-glide role="group" aria-label="Steps inside">
           {inside.length > 0 && (
             <ul className="tasks">
               {[...inside.filter((x) => !x.done), ...inside.filter((x) => x.done)].map((x) => (
                 <li key={x.id}>
-                  <input type="checkbox" checked={!!x.done} aria-label={x.title} onChange={() => change(toggled(x, state.tasks), (s) => toggleTask(s, x.id, today))} />
+                  <input type="checkbox" checked={!!x.done} aria-label={x.title} onChange={() => change(toggleText(x, state.tasks, today), (s) => toggleTask(s, x.id, today))} />
                   <button className="quiet title" aria-description="Details" onClick={() => open(x.id)}>{x.title}</button>
                 </li>
               ))}
@@ -104,14 +104,14 @@ export function Details({ task: t, state, today, listed, update, change, back, o
         }} />
         <Switches area={t.area} set={(area) => update((s) => setArea(s, t.id, area))} />
         {listed && (
-          <div className="steps">
+          <div className="steps" data-glide>
             {STEPS.map(([step, name, icon]) => {
               const stuck = stepTask(state, t.id, step) === state
               return <button key={step} aria-label={name} title={name} aria-disabled={stuck} onClick={() => stuck || update((s) => stepTask(s, t.id, step))}><Icon path={icon} /></button>
             })}
           </div>
         )}
-        <div className="steps">
+        <div className="steps" data-glide>
           {!t.done && <button onClick={cancel}>Cancel task</button>}
           <button onClick={remove}>Delete</button>
         </div>
@@ -138,6 +138,7 @@ function Text({ label, value, long, save }: { label: string; value: string; long
   }
   return (
     <textarea
+      data-glide
       className={long ? 'details-notes' : 'details-title'}
       rows={1}
       ref={box}
@@ -156,25 +157,25 @@ function Text({ label, value, long, save }: { label: string; value: string; long
   )
 }
 
-function PlanPart({ task, today, save }: { task: Task; today: string; save: (plan: Pick<Plan, 'day' | 'time' | 'remind' | 'length'>) => void }) {
+function PlanPart({ task, today, save }: { task: Task; today: string; save: (plan: Pick<Plan, 'day' | 'time' | 'remind' | 'length' | 'repeat'>) => void }) {
   const box = useRef<HTMLDivElement>(null)
   /** Half typed. */
   const wrong = () => !!box.current?.querySelector('input:invalid')
   const [fields, setFields] = useState({ other: false, own: false })
-  const saved = { day: task.day, time: task.time, remind: task.remind, length: task.length }
+  const saved = { day: task.day, time: task.time, remind: task.remind, length: task.length, repeat: task.repeat }
   const [plan, write, flush] = useDraft(saved, (plan) => !wrong() && save(plan))
   return (
     // Stays known on its way out, as that is when the last is saved.
     <div ref={(el) => void (el && (box.current = el))} className="plan" onBlur={() => (wrong() ? write(saved) : flush())}>
-      <Moves when={[fields.other, fields.own, plan.day, plan.time, plan.remind].join()} />
+      <Moves when={[fields.other, fields.own, plan.day, plan.time, plan.remind, JSON.stringify(plan.repeat)].join()} />
       <PlanFields
         plan={{ ...plan, ...fields }}
         today={today}
         min="2000-01-01"
         set={(edit) => {
-          const { other, own, day, time, remind, length } = { ...plan, ...fields, ...edit }
+          const { other, own, day, time, remind, length, repeat } = { ...plan, ...fields, ...edit }
           setFields({ other, own })
-          write({ day, time, remind, length })
+          write({ day, time, remind, length, repeat })
           if (!document.activeElement?.matches('input')) flush() // chosen, not typed
         }}
       />
@@ -194,7 +195,7 @@ function NewStep({ add }: { add: (title: string) => void }) {
   }
   useLayoutEffect(() => () => save(), [])
   return (
-    <label className="new-step">
+    <label className="new-step" data-glide>
       <Icon path={PLUS} />
       <input
         value={text}

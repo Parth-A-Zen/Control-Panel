@@ -5,7 +5,8 @@ import { format, sameYear } from '../../ui/format.ts'
 import { Moves } from '../../ui/moves.ts'
 import type { CalendarView } from '../../ui/nav.tsx'
 import { Panel } from '../../ui/Panel.tsx'
-import { addTask, deleteTask, editTask, toggleTask, deleted, toggled, type Task } from '../tasks/rules.ts'
+import { addTask, deleteTask, editTask, toggleTask, deleted, type Task } from '../tasks/rules.ts'
+import { toggleText } from '../tasks/TaskParts.tsx'
 import { CalendarHead } from './CalendarHead.tsx'
 import { CalendarSide } from './CalendarSide.tsx'
 import { blank, timesOf, type Values } from './items/EntryForm.tsx'
@@ -151,7 +152,7 @@ export function CalendarPage({ view, state, now, chosen, setChosen, change, upda
     const next = edited(state, id, values)
     if (JSON.stringify(next) !== JSON.stringify(state)) change(`Changed “${values.title.trim()}”`, (s) => edited(s, id, values))
   }
-  const toggle = (task: Task) => change(toggled(task, state.tasks), (s) => toggleTask(s, task.id, today))
+  const toggle = (task: Task) => change(toggleText(task, state.tasks, today), (s) => toggleTask(s, task.id, today))
 
   const open = (item: Item, from: HTMLElement) => {
     const times = item.start ? { allDay: false, start: item.start, end: item.end === '24:00' ? '00:00' : item.end || '10:00' } : {}
@@ -261,7 +262,12 @@ export function CalendarPage({ view, state, now, chosen, setChosen, change, upda
           setValues={(values) => setCard({ ...card, values })}
           close={() => setCard(null)}
           save={() => save(card)}
-          toggle={(valid) => task && change(toggled(task, state.tasks), (s) => toggleTask(valid ? edited(s, task.id, card.values) : s, task.id, today))}
+          toggle={(valid) => {
+            const typed = (s: State) => (valid ? edited(s, card.id!, card.values) : s)
+            const { tasks } = typed(state)
+            const now = tasks.find((t) => t.id === card.id)
+            if (now) change(toggleText(now, tasks, today), (s) => toggleTask(typed(s), now.id, today))
+          }}
           remove={() =>
             task
               ? change(deleted(task, state.tasks), (s) => deleteTask(s, task.id))
