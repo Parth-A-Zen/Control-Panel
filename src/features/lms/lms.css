@@ -91,6 +91,7 @@
 .lms-standing dt, .lms-standing dd { color: var(--muted); }
 .lms-standing dd { margin: 0; }
 .lms-standing b { display: block; color: var(--title); font-size: 1.75rem; line-height: 1.2; font-variant-numeric: lining-nums; }
+.lms-standing .lms-plan { grid-column: 1 / -1; }
 .lms-standing small { display: block; font-size: 0.875rem; }
 /* The last eight weeks, as the columns of Analytics. */
 .lms-weeks { margin: 0.75rem 0 0; color: var(--muted); --full: light-dark(color-mix(in srgb, var(--lamp) 65%, var(--ink)), var(--lamp)); }
@@ -147,6 +148,10 @@
 .lms-icons input:hover + span { color: var(--ink); }
 .lms-icons input:checked + span { background: var(--metal); color: var(--lit-ink); }
 .lms-icons input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
+.lms .lms-days legend { margin-bottom: 0.375rem; font-family: inherit; font-size: inherit; color: inherit; }
+.lms-days legend b { font-weight: 500; }
+.lms-days legend small { color: var(--muted); font-size: 0.9375rem; font-weight: 400; }
+.lms-days span { width: 3.25rem; }
 .lms-form-end { display: flex; justify-content: flex-end; gap: 0.5rem; }
 
 /* One lesson */

@@ -34,6 +34,10 @@ export type Course = {
   from?: Link
   sections: Section[]
   expected?: number
+  /** The day it should be finished. */
+  finish?: string
+  /** The days of the week for it, with Sunday as 0. Without them it is every day. */
+  days?: number[]
   /** The day it was put away. It keeps everything, but is no longer carried on with or counted. */
   archived?: string
   /** The lecture opened last, and when. */
@@ -124,6 +128,23 @@ export function paceOf(courses: Course[], today: string): { week: number; until:
   if (span < 7 || new Set(lately).size < 3) return null
   const { done, all } = countOf(courses)
   return { week: (lately.length * 7) / span, until: all > done ? addDays(today, Math.ceil(((all - done) * span) / lately.length)) : null }
+}
+const WEEK = [0, 1, 2, 3, 4, 5, 6]
+/**
+ * What it takes from today on to be finished in time, or null without a day for it or with nothing left to do. `days` are the days that are left for it, today too, and `week`
+ * and `each` the lectures for a week and for one of those days. `share` is the part of what is left that a week takes. `reached` is null while there is no pace to go by.
+ */
+export function planOf(course: Course, today: string): { left: number; days: number; week: number; each: number; share: number; short: boolean; reached: boolean | null } | null {
+  const { done, all } = countOf([course])
+  const left = all - done
+  if (!course.finish || !left) return null
+  const own = course.days?.length ? course.days : WEEK
+  const span = Math.max(0, dayNumber(course.finish) - dayNumber(today) + 1)
+  // Day 0 was a Thursday.
+  const days = Math.floor(span / 7) * own.length + WEEK.slice(0, span % 7).filter((n) => own.includes((dayNumber(today) + 4 + n) % 7)).length
+  const share = days ? Math.min(1, own.length / days) : 1
+  const pace = paceOf([course], today)
+  return { left, days, week: left * share, each: left / (days || 1), share, short: days <= own.length, reached: pace?.until ? pace.until <= course.finish : null }
 }
 /** Lectures finished in each of the last eight weeks of seven days, the latest last. */
 export function weeksOf(courses: Course[], today: string): number[] {
@@ -234,6 +255,10 @@ export const numberOf = (v: unknown) => {
 }
 /** Something finished on a day that cannot be read is still finished. */
 const dayOf = (v: unknown) => (v === undefined || v === null || v === false ? undefined : isDay(v) ? (v as string) : '')
+const weekdaysOf = (v: unknown) => {
+  const days = Array.isArray(v) ? WEEK.filter((d) => v.includes(d)) : []
+  return days.length ? days : undefined
+}
 const linkOf = (l: any): Link => ({ ...l, name: textOf(l.name), url: textOf(l.url) })
 const placeOf = (v: any): Place | undefined => (typeof v?.url === 'string' && Number.isFinite(v.at) && v.at >= 0 ? v : undefined)
 /** One that is missing, cannot be in an address or is there twice gets another, always the same one. */
@@ -276,6 +301,8 @@ export function readCourses(saved: unknown): Course[] {
         expected: numberOf(s.expected),
       })),
       expected: numberOf(c.expected),
+      finish: isDay(c.finish) ? c.finish : undefined,
+      days: weekdaysOf(c.days),
       archived: dayOf(c.archived),
       last: typeof c.last?.lecture === 'string' && Number.isFinite(c.last.at) ? c.last : undefined,
     })

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { initialState, parseState, stateText } from '../../core/state.ts'
 import { addDays } from '../../core/dates.ts'
 import {
-  addLectures, changeCourse, changeLecture, changeSection, countIn, guessText, countOf, courseNow, currentIn, deleteLecture, deleteSection, finishedIn, lecturesOf, moveCourse, moveSection, paceOf, percent, putLecture, readCourses, retype, sizeOf, stepLecture, stopAt, timeOf, timeText, toggleLecture, visit, weeksOf, writeNote,
+  addLectures, changeCourse, changeLecture, changeSection, countIn, guessText, countOf, courseNow, currentIn, deleteLecture, deleteSection, finishedIn, lecturesOf, moveCourse, moveSection, paceOf, percent, planOf, putLecture, readCourses, retype, sizeOf, stepLecture, stopAt, timeOf, timeText, toggleLecture, visit, weeksOf, writeNote,
   type Course, type Lecture,
 } from './rules.ts'
 
@@ -85,6 +85,28 @@ test('a pace is only given once there is enough to go by', () => {
   assert.equal(paceOf([{ ...on(6, 3, 0), expected: 3 }], TODAY)!.until, null, 'nothing left')
   assert.equal(paceOf([course('a', [[lecture('1', { done: '' })]])], TODAY), null)
   assert.deepEqual(weeksOf([on(0, 6, 7, 55, 56, -1)], TODAY), [1, 0, 0, 0, 0, 0, 1, 2])
+})
+
+test('a day to finish says what it takes from now on', () => {
+  // TODAY is a Tuesday.
+  const by = (finish: string | undefined, more: Partial<Course> = {}) => planOf(course('a', [['1', '2', '3']], { expected: 12, finish, ...more }), TODAY)
+  assert.equal(by(undefined), null)
+  assert.deepEqual(by(addDays(TODAY, 27)), { left: 12, days: 28, week: 3, each: 12 / 28, share: 0.25, short: false, reached: null })
+  assert.deepEqual(by(addDays(TODAY, 27), { days: [1, 3] }), { left: 12, days: 8, week: 3, each: 1.5, share: 0.25, short: false, reached: null })
+  assert.equal(by(addDays(TODAY, 8), { days: [2] })!.days, 2, 'this Tuesday and the next')
+  assert.deepEqual([by(TODAY)!.days, by(TODAY)!.week, by(TODAY)!.short], [1, 12, true])
+  assert.deepEqual([by(TODAY, { days: [1] })!.days, by(addDays(TODAY, -5))!.days, by(addDays(TODAY, -5))!.week], [0, 0, 12])
+  assert.equal(planOf(course('a', [[]], { finish: TODAY }), TODAY), null, 'no lectures yet')
+  assert.equal(planOf(finish(course('a', [['1']], { finish: TODAY }), '1'), TODAY), null, 'finished')
+  const paced = (until: number) => planOf(course('a', [[6, 3, 0].map((n, i) => lecture(`${i}`, { done: addDays(TODAY, -n) }))], { expected: 20, finish: addDays(TODAY, until) }), TODAY)!.reached
+  assert.deepEqual([paced(39), paced(40)], [false, true])
+})
+
+test('a damaged day or week is left out, and the course stays', () => {
+  const read = (more: object) => readCourses([{ id: 'a', title: 'a', icon: 'book', sections: [], ...more }])[0]
+  assert.deepEqual(read({ finish: TODAY, days: [1, 3] }), { ...course('a', []), finish: TODAY, days: [1, 3] })
+  for (const more of [{ finish: 'soon', days: 5 }, { finish: 5, days: [] }, { finish: '2026-02-30', days: [9, 'x', null] }]) assert.deepEqual(read(more), course('a', []))
+  assert.deepEqual(read({ days: [3, 1, 1, '2', 8] }).days, [1, 3])
 })
 
 test('lectures, sections and courses change place', () => {

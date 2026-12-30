@@ -1,7 +1,7 @@
 import { useState, type ClipboardEvent, type CSSProperties, type FormEvent } from 'react'
 import { addDays, dayNumber } from '../../core/dates.ts'
 import { BIN, PEN, TileMenu } from '../../ui/TileMenu.tsx'
-import { format, longDate } from '../../ui/format.ts'
+import { format, longDate, sameYear } from '../../ui/format.ts'
 import { DOWN, Icon } from '../../ui/icons.tsx'
 import { Moves } from '../../ui/moves.ts'
 import { PageLink } from '../../ui/nav.tsx'
@@ -9,7 +9,7 @@ import { BOX, RETURN, weekText } from './Courses.tsx'
 import { lecturesFrom, openable } from './links.ts'
 import { BACK, Bar, CHECK, CourseForm, Emblem, LOWER, LectureForm, NEXT, NOTE, OUT, SectionForm, Track, UP, linkName, plural, useFocusNext, verb } from './parts.tsx'
 import {
-  addLectures, changeLecture, changeSection, countIn, countOf, currentIn, deleteLecture, deleteSection, guessText, isArchived, isFinished, keyOf, lecturesOf, moveSection, paceOf, percent, putLecture, sizeOf, roomIn, stepLecture, timeOf, timeText, toggleLecture, weeksOf,
+  addLectures, changeLecture, changeSection, countIn, countOf, currentIn, deleteLecture, deleteSection, guessText, isArchived, isFinished, keyOf, lecturesOf, moveSection, paceOf, percent, planOf, putLecture, sizeOf, roomIn, stepLecture, timeOf, timeText, toggleLecture, weeksOf,
   type Course, type Lecture, type Section,
 } from './rules.ts'
 
@@ -149,6 +149,7 @@ export function CoursePage({ course, now, today, edit, archive, remove }: Props)
             {course.about && <p>{course.about}</p>}
             <p className="when">
               {isArchived(course) && <span data-glide>Archived</span>}
+              {course.finish && !sizeOf(course) && <span data-glide>Finish by {shortDate(course.finish, today)}</span>}
               {link ? <a href={link} target="_blank" rel="noreferrer">{linkName(course.from!, link)}<Icon path={OUT} /><span className="sr-only">, opens a new tab</span></a> : course.from && <span>{course.from.name || course.from.url}</span>}
             </p>
           </div>
@@ -173,6 +174,27 @@ export function CoursePage({ course, now, today, edit, archive, remove }: Props)
   )
 }
 
+const shortDate = (day: string, today: string) => format(day, { day: 'numeric', month: 'long', ...(!sameYear(day, today) && { year: 'numeric' }) })
+
+/** What it takes to finish in time. */
+function PlanPart({ course, today }: { course: Course; today: string }) {
+  const plan = planOf(course, today)
+  if (!plan || isArchived(course)) return null
+  const { left, days, week, each, share, short, reached } = plan
+  const time = timeOf([course])
+  const [day, passed] = [course.days ? 'study day' : 'day', course.finish! < today]
+  return (
+    <div className="lms-plan" data-glide>
+      <dt>Finish by {shortDate(course.finish!, today)}</dt>
+      <dd>
+        <b>{short ? `${left} to go` : `${weekText(Math.max(0.1, week))} a week`}</b>
+        {passed ? 'that day has passed' : !days ? 'no study day before then' : short ? `${plural(days, day)} left` : [time && guessText(time.left * share, time.leftGuessed), course.days && `${weekText(Math.max(0.1, each))} each study day`].filter(Boolean).join(', ')}
+        {days > 0 && reached !== null && <small>{reached ? 'Your pace gets you there' : 'Your pace is too slow for it'}</small>}
+      </dd>
+    </div>
+  )
+}
+
 /** How far the course is: of what is here, and of all of it. */
 function Standing({ course, today, at }: { course: Course; today: string; at?: string }) {
   const { done, here, all } = countOf([course])
@@ -189,6 +211,7 @@ function Standing({ course, today, at }: { course: Course; today: string; at?: s
         {here < all && <div data-glide><dt>What is here</dt><dd><b>{percent(done, here)}%</b>{here ? `${done} of ${here}` : 'nothing yet'}</dd></div>}
         {time && <div data-glide><dt>Time left</dt><dd><b>{guessText(time.left, time.leftGuessed)}</b>{guessText(time.done, time.doneGuessed)} done{(time.leftGuessed || time.doneGuessed) && <small>Unknown ones count as {timeText(time.average)}</small>}</dd></div>}
         {pace && <div data-glide><dt>Lately</dt><dd><b>{weekText(pace.week)} a week</b>{pace.until && `done about ${format(pace.until, far ? { month: 'long', year: 'numeric' } : { day: 'numeric', month: 'short' })}`}</dd></div>}
+        <PlanPart course={course} today={today} />
       </dl>
       {most > 0 && (
         <figure className="lms-weeks" data-glide>
