@@ -25,6 +25,8 @@ export const PIPS = [1, 2, 3, 4, 5]
 export const DIFFICULTIES = { easy: 'Easy', medium: 'Medium', hard: 'Hard' }
 /** One step of the way to learn a skill. Its id is never used again, so that other things can point to it. */
 export type Step = { id: string; name: string; /** The day it was ticked, or only that it was. */ done?: string | true; /** To be done by. */ day?: string }
+/** Where a branch is to grow, with milestones on the way. It has no end, so nothing says how much of it is done. */
+export type Direction = { id: string; name: string; steps?: Step[] }
 /** A page of the skill's own. As in the LMS, the address is checked again where it opens. */
 export type Resource = Link & { id: string }
 export type Skill = {
@@ -46,6 +48,8 @@ export type Skill = {
   steps?: Step[]
   start?: string
   finish?: string
+  /** Only shown on a branch. */
+  directions?: Direction[]
 }
 /** In order, for those with the same parent. Not there until the first skill, so that data without it stays the same. */
 export type SkillData = { skills?: Skill[] }
@@ -149,9 +153,9 @@ export const toggleCourse = (skills: Skill[], id: string, course: string) => {
   const courses = linked.includes(course) ? linked.filter((c) => c !== course) : [...linked, course]
   return changeSkill(skills, id, { courses: courses.length ? courses : undefined })
 }
-const filled = <T>(list: T[]) => (list.length ? list : undefined)
+export const filled = <T>(list: T[]) => (list.length ? list : undefined)
 /** Changes one of the lists of a skill. An empty one is not kept. */
-export const changeList = <K extends 'steps' | 'links'>(skills: Skill[], id: string, key: K, how: (list: NonNullable<Skill[K]>) => NonNullable<Skill[K]>) =>
+export const changeList = <K extends 'steps' | 'links' | 'directions'>(skills: Skill[], id: string, key: K, how: (list: NonNullable<Skill[K]>) => NonNullable<Skill[K]>) =>
   skills.map((s) => (s.id === id ? clean({ ...s, [key]: filled<unknown>(how(s[key] ?? [])) }) : s))
 type One = { id: string }
 export const addTo = <T extends One>(list: T[], one: T) => (list.some((o) => o.id === one.id) ? list : [...list, one])
@@ -183,6 +187,22 @@ export function timelineOf({ start, finish, steps = [] }: Skill, today: string):
   return all.map((m, i) => ({ ...m, gap: i ? (dayNumber(m.day) - dayNumber(all[i - 1].day)) / days : 0 }))
 }
 
+/** How far a direction got: what was reached last, and what comes next. */
+export function wayOn({ steps = [] }: Direction): { reached?: Step; next?: Step } {
+  const dayOf = ({ done }: Step) => (typeof done === 'string' ? done : '')
+  return { reached: steps.filter((s) => s.done).reduce<Step | undefined>((last, s) => (last && dayOf(last) > dayOf(s) ? last : s), undefined), next: steps.find((s) => !s.done) }
+}
+/** Directions on the same days, from 0 to 1: a milestone stands where it was reached, or else where it is planned. Nothing until there are two different days. */
+export function linesOf(directions: Direction[], today: string): { today: number; lines: { step: Step; at: number }[][] } | undefined {
+  const lines = directions.map(({ steps = [] }) => steps.flatMap((step) => {
+    const day = typeof step.done === 'string' ? step.done : step.done ? undefined : step.day
+    return day ? [{ step, at: dayNumber(day) }] : []
+  }))
+  const days = [dayNumber(today), ...lines.flat().map((m) => m.at)]
+  const [from, to] = [Math.min(...days), Math.max(...days)]
+  return from === to ? undefined : { today: (dayNumber(today) - from) / (to - from), lines: lines.map((line) => line.map((m) => ({ ...m, at: (m.at - from) / (to - from) }))) }
+}
+
 /** Whether something can go in another, or to the top (''), where it is not yet. */
 export const canMove = (tree: Skills, id: string, to: string) => tree.byId.has(id) && parentOf(tree, id) !== to && (!to || (tree.byId.has(to) && !isWithin(tree, to, id) && kindsIn(tree.standing.get(to)!.kind).includes(tree.standing.get(id)!.kind)))
 /** Moves a skill with everything in it, to the end of another or of the top (''). All stay the kind they are. The same skills if it cannot go there. */
@@ -210,12 +230,17 @@ const wordsOf = (v: unknown) => (typeof v === 'string' || typeof v === 'number' 
 const dayOf = (v: unknown) => (isDay(v) ? (v as string) : undefined)
 /** What can still be read of a list. A text alone becomes the `main` field of one. */
 const partsOf = (list: unknown, main: string): any[] => (Array.isArray(list) ? list : []).flatMap((one) => (wordsOf(one) ? { [main]: one } : typeof one === 'object' && one && !Array.isArray(one) ? one : []))
-/** The details of a skill. Damage in one is no reason to set all the skills aside, so each is repaired by itself, or left out. */
+const readSteps = (list: unknown, id: string, ids: Set<string>) => filled(partsOf(list, 'name').map((one, i): Step => clean({ ...one, id: idOf(ids, one.id, `${id}-step-${i + 1}`), name: wordsOf(one.name) || 'Untitled', done: dayOf(one.done) ?? (one.done ? true : undefined), day: dayOf(one.day) })))
+/** The details of a skill or a branch. Damage in one is no reason to set all the skills aside, so each is repaired by itself, or left out. */
 const readDetails = (s: any, id: string, ids: Set<string>) => ({
   difficulty: typeof s.difficulty === 'string' && Object.hasOwn(DIFFICULTIES, s.difficulty) ? s.difficulty : undefined,
   start: dayOf(s.start),
   finish: dayOf(s.finish),
-  steps: filled(partsOf(s.steps, 'name').map((one, i): Step => clean({ ...one, id: idOf(ids, one.id, `${id}-step-${i + 1}`), name: wordsOf(one.name) || 'Untitled', done: dayOf(one.done) ?? (one.done ? true : undefined), day: dayOf(one.day) }))),
+  steps: readSteps(s.steps, id, ids),
+  directions: filled(partsOf(s.directions, 'name').map((one, i): Direction => {
+    const own = idOf(ids, one.id, `${id}-direction-${i + 1}`)
+    return clean({ ...one, id: own, name: wordsOf(one.name) || 'Untitled', steps: readSteps(one.steps, own, ids) })
+  })),
   links: filled(partsOf(s.links, 'url').map((one) => ({ ...one, name: wordsOf(one.name), url: wordsOf(one.url) })).filter((one) => one.name || one.url).map((one, i): Resource => ({ ...one, id: idOf(ids, one.id, `${id}-link-${i + 1}`) }))),
 })
 
