@@ -8,7 +8,7 @@ export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
  * and after it, such as a day: it slides to the side the next one comes from. In style.css, --from says how far.
  * `data-name` is for one that can turn up elsewhere as a new element: it carries on from where the last one with that name was.
  */
-const PIECES = '.page main:not(.skills) > *, .paths > *, .plate, .plate > *, .band, .band > *, .tasks li, .tasks li > :not(label), .widget-more, .tiles li, .tiles li > *, .panels li, .choice > *, .path li, .path i, .start-line, .finance-spent i, .rows-line i, .hours i, .week button > *, .toast, .problem, .dock, .dock-time > *, .week > *, .note, .skill-card, [data-glide], [data-order], [data-name], .calendar, .row, .row > .grip, .row-end, .row-end > *, .books li, .books li > *, .panel, .lms-foot > *, .turn, .day > small, .chip, .timeline-head, .timeline-body, .day-panel > *, .day-panel li, .entry > *, .entry-time > *, .card, .ask, .tool > .tile-more'
+const PIECES = '.page main:not(.skills) > *, .paths > *, .plate, .plate > *, .band, .band > *, .tasks li, .tasks li > :not(label), .widget-more, .tiles li, .tiles li > *, .panels li, .choice > *, .path li, .path i, .start-line, .finance-spent i, .rows-line i, .hours i, .week button > *, .toast, .problem, .dock, .dock-time > *, .week > *, .note, .skill-card, [data-glide], [data-order], [data-name], .calendar, .row, .row > .grip, .row-end, .row-end > *, .books li, .books li > *, .panel, .lms-foot > *, .turn, .day > :is(small, .mark, .icon), .chip, .timeline-head, .timeline-body, .day-panel > *, .day-panel li, .entry > *, .entry-time > *, .card, .ask, .tool > .tile-more'
 /** Nothing in these is a piece, which saves looking. */
 const WHOLE = 'svg, .chip, .block, [data-whole]'
 /** These have a background of their own in ::before, which can change size without stretching what is on it. */
@@ -161,11 +161,13 @@ function glide(was: Map<HTMLElement, Seen>) {
     }
     // What is on it goes along, wherever that was before.
     const { x, y } = shift(old, spots.get(heir)!)
+    const olds = [...el.querySelectorAll<HTMLElement>(`${PARTS}, .row-end > *`)]
     const [buttons, twins] = [heir, el].map((one) => [...one.querySelectorAll<HTMLElement>('.tile-more')])
     for (const [part, spot] of spots) {
       if (part === heir || !heir.contains(part) || fresh.has(part)) continue
-      const twin = was.get(twins[buttons.indexOf(part)]) // its buttons fade from how they were, or they would be gone at once
-      was.set(part, { ...old, left: spot.left + x, top: spot.top + y, width: spot.width, height: spot.height, opacity: twin?.opacity ?? '1', moving: !!twin })
+      const same = was.get(olds.find((one) => one.isEqualNode(part))!) // it may have been elsewhere on it, such as beside a mark that is gone
+      const twin = same ?? was.get(twins[buttons.indexOf(part)]) // its buttons fade from how they were, or they would be gone at once
+      was.set(part, { ...old, left: same?.left ?? spot.left + x, top: same?.top ?? spot.top + y, width: spot.width, height: spot.height, opacity: twin?.opacity ?? '1', moving: !!twin })
     }
   }
   for (const el of leaving.keys()) if (!el.isConnected) leaving.delete(el)
@@ -234,7 +236,7 @@ function glide(was: Map<HTMLElement, Seen>) {
     if (el.matches(PICTURES) && Math.abs(w) > 0.5) play(el, [{ scale: `${old.width / is.width} ${old.height / is.height}`, transformOrigin: '0 0' }, { scale: '1', transformOrigin: '0 0' }])
     if (el.matches(BOXES) && (Math.abs(w) > 0.5 || Math.abs(h) > 0.5)) play(el, [{ inset: `0px ${w}px ${h}px 0px` }, { inset: '0px' }], { pseudoElement: '::before' })
     if (el.matches(FILLS) && Math.abs(h) > 0.5) play(el, [{ marginBottom: `${h}px`, offset: 0 }])
-    if (el.matches(`${SIZES}, .new-when > input`) && (Math.abs(w) > 0.5 || Math.abs(h) > 0.5)) play(el, [{ width: `${old.width}px`, height: `${old.height}px`, offset: 0 }])
+    if (el.matches(`${SIZES}, .new-when > *`) && (Math.abs(w) > 0.5 || Math.abs(h) > 0.5)) play(el, [{ width: `${old.width}px`, height: `${old.height}px`, offset: 0 }])
   }
   for (const [el, place, own] of starts) {
     play(el, [{ ...(!own && place), opacity: 0, offset: 0 }])

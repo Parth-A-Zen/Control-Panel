@@ -559,7 +559,7 @@ function Books({ state, narrow, open, update, change, focusTop, over, dragging }
           )
         })}
       </ul>
-      {naming === '' ? field('', '') : <button className="quiet book-add" aria-label="New book" onClick={() => setNaming('')}><Icon path={PLUS} />{!narrow && 'New book'}</button>}
+      {naming === '' ? field('', '') : <button data-glide className="quiet book-add" aria-label="New book" onClick={() => setNaming('')}><Icon path={PLUS} />{!narrow && 'New book'}</button>}
       {/* The row cuts off what is in it, so there it goes below. */}
       {narrow && menu}
     </nav>

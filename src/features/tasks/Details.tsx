@@ -81,7 +81,7 @@ export function Details({ task: t, state, today, listed, update, change, back, o
       <div className="new-fields">
         <Text label="Title" value={t.title} save={(title) => update((s) => editTask(s, t.id, { title }))} />
         <Text label="Notes" long value={t.notes ?? ''} save={(notes) => update((s) => editTask(s, t.id, { notes }))} />
-        <div className="inside" role="group" aria-label="Steps inside">
+        <div className="inside" data-glide role="group" aria-label="Steps inside">
           {inside.length > 0 && (
             <ul className="tasks">
               {[...inside.filter((x) => !x.done), ...inside.filter((x) => x.done)].map((x) => (
@@ -104,14 +104,14 @@ export function Details({ task: t, state, today, listed, update, change, back, o
         }} />
         <Switches area={t.area} set={(area) => update((s) => setArea(s, t.id, area))} />
         {listed && (
-          <div className="steps">
+          <div className="steps" data-glide>
             {STEPS.map(([step, name, icon]) => {
               const stuck = stepTask(state, t.id, step) === state
               return <button key={step} aria-label={name} title={name} aria-disabled={stuck} onClick={() => stuck || update((s) => stepTask(s, t.id, step))}><Icon path={icon} /></button>
             })}
           </div>
         )}
-        <div className="steps">
+        <div className="steps" data-glide>
           {!t.done && <button onClick={cancel}>Cancel task</button>}
           <button onClick={remove}>Delete</button>
         </div>
@@ -138,6 +138,7 @@ function Text({ label, value, long, save }: { label: string; value: string; long
   }
   return (
     <textarea
+      data-glide
       className={long ? 'details-notes' : 'details-title'}
       rows={1}
       ref={box}
@@ -194,7 +195,7 @@ function NewStep({ add }: { add: (title: string) => void }) {
   }
   useLayoutEffect(() => () => save(), [])
   return (
-    <label className="new-step">
+    <label className="new-step" data-glide>
       <Icon path={PLUS} />
       <input
         value={text}
