@@ -6,6 +6,7 @@ import { Moves } from '../../ui/moves.ts'
 import { PageLink } from '../../ui/nav.tsx'
 import { walk } from '../analytics/shared.tsx'
 import { pauseText } from './Pauses.tsx'
+import { Times } from './Reminders.tsx'
 import { Amount, type Edit } from './Target.tsx'
 import { amountOf, bringBack, keptIn, marksNow, press, runOf, setAmount, targetOn, type Habit, type Mark } from './rules.ts'
 import { amountText, plural, pressText } from './words.ts'
@@ -36,6 +37,10 @@ export function HabitPage({ habit, today, edit }: { habit: Habit; today: string;
       <section className="plate" aria-label="Note">
         <h2>Note</h2>
         <Note habit={habit} edit={edit} />
+      </section>
+      <section className="plate" aria-label="Reminders">
+        <h2>Reminders</h2>
+        <Times habit={habit} edit={edit} />
       </section>
     </>
   )

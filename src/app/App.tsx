@@ -7,6 +7,7 @@ import { Files } from '../features/files/Files.tsx'
 import { goBack } from '../features/files/rules.ts'
 import { Finance } from '../features/finance/Finance.tsx'
 import { Habits } from '../features/habits/Habits.tsx'
+import { HabitReminders } from '../features/habits/Reminders.tsx'
 import { Home } from '../features/home/Home.tsx'
 import { Settings } from '../features/settings/Settings.tsx'
 import { Capture } from '../features/tasks/Capture.tsx'
@@ -279,6 +280,7 @@ export function App() {
       </div>
 
       <Reminders state={state} now={now} today={today} update={update} change={change} />
+      <HabitReminders habits={state.habits} now={now} today={today} change={change} />
       <Capture ref={openCapture} books={state.books} now={now} update={update} />
       <Ask />
       <Side page={around.page} />

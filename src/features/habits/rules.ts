@@ -16,6 +16,8 @@ export type Habit = {
   /** The day it was put away. It asks for nothing from then on. */
   archived?: string
   note?: string
+  /** Times of day (HH:MM), earliest first. */
+  reminders?: string[]
 }
 export type Pause = { from: string; until?: string }
 /** Yes or no, unless there is an `amount` to reach in a day. */
@@ -240,8 +242,23 @@ export function isHabit(h: Habit | null): boolean {
     (h.amounts === undefined || (!!h.amounts && !Array.isArray(h.amounts) && Object.entries(h.amounts).every(([day, amount]) => isDay(day) && isAmount(amount)))) &&
     (h.pauses === undefined || (Array.isArray(h.pauses) && h.pauses.every((p) => p && isDay(p.from) && (p.until === undefined || (isDay(p.until) && p.until >= p.from))))) &&
     (h.archived === undefined || isDay(h.archived)) &&
-    (h.note === undefined || typeof h.note === 'string')
+    (h.note === undefined || typeof h.note === 'string') &&
+    (h.reminders === undefined || (Array.isArray(h.reminders) && h.reminders.every((t) => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t))))
   )
+}
+
+/**
+ * The habits to remind of now: those that still wait today, once for the last of their times that has come.
+ * `dealt` says up to which one each was dealt with. `at` is a day and a time, which can be compared as text.
+ */
+export function habitsDue(habits: Habit[], today: string, time: string, dealt: Record<string, string>): { habit: Habit; at: string }[] {
+  return habits.flatMap((habit) => {
+    const last = habit.reminders?.findLast((t) => t <= time)
+    const at = `${today} ${last}`
+    if (!last || dealt[habit.id] >= at) return []
+    const mark = marksNow(habit, today)[0]
+    return mark === 'open' || mark === 'free' ? { habit, at } : []
+  })
 }
 
 /**

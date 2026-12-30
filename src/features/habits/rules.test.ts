@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { addDays } from '../../core/dates.ts'
 import { initialState, parseState } from '../../core/state.ts'
 import {
-  addHabit, amountOf, archive, bringBack, daysOf, isHabit, keptIn, linksOf, marksOf, moveHabit, pause, pauseNow, press, replan, runOf, takeUp, setAmount, shareOf, streakOf, toggleDay, toggleWeekday, type Habit,
+  addHabit, amountOf, archive, bringBack, daysOf, habitsDue, isHabit, keptIn, linksOf, marksOf, moveHabit, pause, pauseNow, press, replan, runOf, takeUp, setAmount, shareOf, streakOf, toggleDay, toggleWeekday, type Habit,
 } from './rules.ts'
 import { periodOf } from '../analytics/rules.ts'
 
@@ -261,5 +261,20 @@ test('damaged pauses and notes are refused', () => {
   const h = habit('2026-12-28', [])
   assert.ok(isHabit({ ...h, archived: '2026-12-28', pauses: [{ from: '2026-12-28' }, { from: '2026-12-28', until: '2026-12-28' }] }))
   assert.ok(isHabit({ ...h, note: 'Ten pages' }))
-  for (const bad of [{ note: 1 }, { archived: 'x' }, { archived: null }, { pauses: {} }, { pauses: [null] }, { pauses: [{ from: 1 }] }, { pauses: [{ from: '2026-12-28', until: '2026-12-27' }] }]) assert.equal(isHabit({ ...h, ...bad } as unknown as Habit), false, JSON.stringify(bad))
+  for (const bad of [{ reminders: ['24:00'] }, { reminders: '08:00' }, { note: 1 }, { archived: 'x' }, { archived: null }, { pauses: {} }, { pauses: [null] }, { pauses: [{ from: 1 }] }, { pauses: [{ from: '2026-12-28', until: '2026-12-27' }] }]) assert.equal(isHabit({ ...h, ...bad } as unknown as Habit), false, JSON.stringify(bad))
+})
+
+test('a reminder speaks up once for each time, only on its days and only while the habit waits', () => {
+  const h = { ...habit('2026-12-21', [], WORK), reminders: ['08:00', '20:00'] }
+  const at = (time: string, x: Habit = h, dealt = {}, day = '2026-12-28') => habitsDue([x], day, time, dealt).map((d) => d.at).join()
+  assert.equal(at('07:59'), '')
+  assert.equal(at('08:00'), '2026-12-28 08:00')
+  assert.equal(at('21:00'), '2026-12-28 20:00', 'only the last one')
+  assert.equal(at('19:59', h, { h: '2026-12-28 08:00' }), '')
+  assert.equal(at('20:00', h, { h: '2026-12-28 08:00' }), '2026-12-28 20:00')
+  assert.equal(at('08:00', h, { h: '2026-12-28 20:00' }, '2026-12-29'), '2026-12-29 08:00', 'the next day anew')
+  assert.equal(at('08:00', toggleDay(h, '2026-12-28', '2026-12-28')), '')
+  assert.equal(at('08:00', h, {}, '2026-12-27'), '', 'a Sunday')
+  assert.equal(at('08:00', pause(h, '2026-12-28')), '')
+  assert.equal(at('08:00', archive(h, '2026-12-28')), '')
 })

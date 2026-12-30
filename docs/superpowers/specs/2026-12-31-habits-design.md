@@ -58,3 +58,13 @@ At `/habits#<id>`, reached by "Calendar and note" in the editor of its row, so t
 A habit begins with the first day it was kept. So ticking a day long before that makes the days between count as missed, as it always did in the row.
 
 Saved: `note`, absent while empty.
+
+## Reminders
+
+Any number of times a day, on the page of the habit. A reminder comes only while the app is open, only on a day of the habit and only while it still waits. If several times have passed, only the last one speaks up. It stays until the habit is kept or it is dismissed, and the next time comes anew. For an amount, adding a step deals with it too.
+
+**Apart from the reminders of tasks.** Their code leads one tab with a lock, and closes every notification that is not on its list, so sharing either would silence one of the two. Habits have their own lock, list, notification and place on the screen: the right corner, or the top on a phone, while those of tasks are at the bottom left. Only asking for permission is shared, so it is asked once.
+
+Saved: `reminders: ["08:00"]` on the habit, absent until used. What was dealt with is kept in this browser only. Other tabs hear of it, other computers do not.
+
+Outside the folder: `HabitReminders` in `app/App.tsx`, one line and its import, as it has to be there on every page.
