@@ -12,6 +12,7 @@ export const PAGES = [
   { path: '/files', name: 'Files', icon: 'M4 5.500h5.500l2.500 3h8v10.500H4z' },
   { path: '/tools', name: 'Tools', icon: 'M14.700 6.300a1 1 0 000 1.400l1.600 1.600a1 1 0 001.400 0l3.770-3.770a6 6 0 01-7.940 7.940l-6.910 6.910a2.120 2.120 0 01-3-3l6.910-6.910a6 6 0 017.940-7.940l-3.760 3.760z' },
   { path: '/analytics', name: 'Analytics', icon: 'M4 20h16M7 16v-4M12 16V5M17 16V9', keyless: true }, // no number key, as they are all taken
+  { path: '/achievements', name: 'Achievements', icon: 'M8.500 7.500L12 3.500l3.500 4M4 7.500h16v13H4zM7.500 17l3-4.500 2.500 3 1.500-1.500 2 3', keyless: true },
   { path: '/lms', name: 'LMS', icon: 'M12 5L2.500 9.500 12 14l9.500-4.500zM6.500 11.500V16c1.500 1.500 3.500 2.200 5.500 2.200s4-.7 5.500-2.200v-4.500M21.500 9.500v5' },
   { path: '/tree', name: 'Tree', icon: 'M12 21V8M12 18l-6-5v-2M12 15l6-5V8M12 3.500a2 2 0 100 4 2 2 0 000-4zM6 7a2 2 0 100 4 2 2 0 000-4zM18 4a2 2 0 100 4 2 2 0 000-4z' },
   { path: '/settings', name: 'Settings', icon: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5' },

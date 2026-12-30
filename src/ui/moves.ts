@@ -14,7 +14,7 @@ const WHOLE = 'svg, .chip, .block, [data-whole]'
 /** These have a background of their own in ::before, which can change size without stretching what is on it. */
 const BOXES = '.plate, .band, .dock, .week > *, .note, .book, .card, .calendar, .day-panel, .timeline-head, .storage-card, .ask, .panel, .skill-card'
 /** Small pictures, which can be stretched a little. */
-const PICTURES = '.choice > *, .tool'
+const PICTURES = '.choice > *, .tool, .poster'
 /** What has nothing around it to push, so that its real size can follow. */
 const SIZES = '.block, .finance-spent i, .rows-line i'
 /** These fill what is left over, so that an edge has to follow what makes them smaller. */
