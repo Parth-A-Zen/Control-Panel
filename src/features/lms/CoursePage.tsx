@@ -7,7 +7,7 @@ import { Moves } from '../../ui/moves.ts'
 import { PageLink } from '../../ui/nav.tsx'
 import { BOX, RETURN, weekText } from './Courses.tsx'
 import { lecturesFrom, openable } from './links.ts'
-import { BACK, Bar, CHECK, CourseForm, Emblem, LOWER, LectureForm, NEXT, OUT, SectionForm, Track, UP, linkName, plural, useFocusNext, verb } from './parts.tsx'
+import { BACK, Bar, CHECK, CourseForm, Emblem, LOWER, LectureForm, NEXT, NOTE, OUT, SectionForm, Track, UP, linkName, plural, useFocusNext, verb } from './parts.tsx'
 import {
   addLectures, changeLecture, changeSection, countIn, countOf, currentIn, deleteLecture, deleteSection, guessText, isArchived, isFinished, keyOf, lecturesOf, moveSection, paceOf, percent, putLecture, sizeOf, roomIn, stepLecture, timeOf, timeText, toggleLecture, weeksOf,
   type Course, type Lecture, type Section,
@@ -72,6 +72,7 @@ export function CoursePage({ course, now, today, edit, archive, remove }: Props)
         <button className="lms-tick" role="checkbox" aria-checked={done} aria-label={`${l.title}, finished`} onClick={() => edit('', (c) => toggleLecture(c, l.id, today))}><i className="gem"><Icon path={CHECK} shown={done} /></i></button>
         <PageLink id={`at-${l.id}`} href={`/lms#${keyOf(course, l)}`} aria-current={l === next ? 'step' : undefined}>
           <span className="title">{l.title}</span>
+          {l.notes && <span key="note" className="lms-has" data-glide title="Has notes"><Icon path={NOTE} /><span className="sr-only">, has notes</span></span>}
           {l.minutes && <span className="when">{timeText(l.minutes)}</span>}
         </PageLink>
         <TileMenu name={l.title} {...menuOf(l.id)}>

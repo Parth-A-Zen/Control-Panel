@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { lecturesFrom, openable, playerOf, siteOf } from './links.ts'
+import { lecturesFrom, momentText, momentsIn, noteMoment, openable, playerOf, siteOf, tellingOf } from './links.ts'
 
 const ID = 'abcDEF_-123'
 const at = (rest: string) => `https://www.youtube-nocookie.com/embed/${rest}`
@@ -27,6 +27,27 @@ test('nothing else gets a player', () => {
     assert.equal(playerOf(url), null, url)
   assert.equal(siteOf('https://ocw.mit.edu/courses/x/'), 'MIT OpenCourseWare')
   assert.equal(siteOf('https://www.example.com/a'), 'example.com')
+})
+
+test('a player tells this page how far it is, and starts where it is asked to', () => {
+  const page = '&enablejsapi=1&origin=http%3A%2F%2Flocalhost%3A5173'
+  assert.equal(tellingOf(at(`${ID}?autoplay=1&start=90`), 'http://localhost:5173'), at(`${ID}?autoplay=1&start=90${page}`))
+  assert.equal(tellingOf(at(`${ID}?autoplay=1&start=90`), 'http://localhost:5173', 754), at(`${ID}?autoplay=1&start=754${page}`))
+})
+
+test('the moments in a note are found, and nothing of it is lost', () => {
+  assert.deepEqual([5, 754.9, 3723].map(momentText), ['0:05', '12:34', '1:02:03'])
+  const text = 'Start 0:05, then (12:34) and\n1:02:03: the end, 100:00'
+  assert.deepEqual(momentsIn(text).flatMap((p) => p.at ?? []), [5, 754, 3723, 6000])
+  assert.equal(momentsIn(text).map((p) => p.text).join(''), text)
+  for (const none of ['', '1:75', '12:345', '1:2:3:44', 'a:bc', '1:02:03:04']) assert.ok(momentsIn(none).every((p) => p.at === undefined), none)
+})
+
+test('a moment goes where the cursor is', () => {
+  assert.deepEqual(noteMoment('', 0, 754), { note: '12:34 ', cursor: 6 })
+  assert.deepEqual(noteMoment('Forces', 6, 5), { note: 'Forces\n0:05 ', cursor: 12 })
+  assert.deepEqual(noteMoment('Forces\n', 7, 5), { note: 'Forces\n0:05 ', cursor: 12 })
+  assert.deepEqual(noteMoment('see and more', 3, 5), { note: 'see 0:05 and more', cursor: 8 })
 })
 
 test('one line makes one lecture, and a range makes them all', () => {

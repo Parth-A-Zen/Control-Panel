@@ -10,6 +10,8 @@ export type Lecture = {
   links?: Link[]
   /** The day it was finished, or '' when that is not known. */
   done?: string
+  /** What was written about it, as typed. */
+  notes?: string
 }
 export type Section = {
   id: string
@@ -177,6 +179,23 @@ export function stepLecture(course: Course, id: string, step: -1 | 1): Course {
 }
 
 export const toggleLecture = (course: Course, id: string, today: string) => changeLecture(course, id, ({ done, ...l }) => (done === undefined ? { ...l, done: today } : l))
+/**
+ * Puts what was typed, which made `is` out of `was`, in the text as it is now. Those differ when another tab saved something at the same moment, and then both stay.
+ * What was taken out is only taken out where it still is.
+ */
+export function retype(now: string, was: string, is: string): string {
+  if (now === was || now === is) return is
+  let [from, end] = [0, 0]
+  while (from < Math.min(was.length, is.length) && was[from] === is[from]) from++
+  while (end < Math.min(was.length, is.length) - from && was.at(-1 - end) === is.at(-1 - end)) end++
+  const [old, made] = [was.slice(0, was.length - end), is.slice(from, is.length - end)]
+  return now.startsWith(old) ? now.slice(0, from) + made + now.slice(old.length) : now + made
+}
+/** An empty note is none. */
+export const writeNote = (course: Course, id: string, was: string, is: string) => changeLecture(course, id, ({ notes = '', ...l }) => {
+  const next = retype(notes, was, is)
+  return next ? { ...l, notes: next } : l
+})
 /** Remembers the lecture that is on screen. The same courses when it is the last one already. */
 export function visit(courses: Course[], id: string, lecture: string, at: number): Course[] {
   const course = courses.find((c) => c.id === id)
@@ -197,6 +216,8 @@ export function textOf(v: unknown, or = ''): string {
   if (typeof v === 'object' && v) throw damaged()
   return String(v ?? '').trim() ? String(v) : or
 }
+/** What was written, whatever became of it. Nothing of it is refused, as that would set all the courses aside. */
+const writtenOf = (v: unknown) => (v === undefined || v === null || v === '' ? undefined : typeof v === 'string' ? v : JSON.stringify(v))
 export const numberOf = (v: unknown) => {
   const n = typeof v === 'number' || typeof v === 'string' ? Math.round(Number(v)) : 0
   return n > 0 ? Math.min(n, MOST) : undefined
@@ -238,6 +259,7 @@ export function readCourses(saved: unknown): Course[] {
           minutes: numberOf(l.minutes),
           links: l.links === undefined ? undefined : listOf(l.links, linkOf),
           done: dayOf(l.done),
+          notes: writtenOf(l.notes),
         })),
         expected: numberOf(s.expected),
       })),

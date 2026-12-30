@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { initialState, parseState, stateText } from '../../core/state.ts'
 import { addDays } from '../../core/dates.ts'
 import {
-  addLectures, changeCourse, changeLecture, changeSection, countIn, guessText, countOf, courseNow, currentIn, deleteLecture, deleteSection, finishedIn, lecturesOf, moveCourse, moveSection, paceOf, percent, putLecture, readCourses, sizeOf, stepLecture, timeOf, timeText, toggleLecture, visit, weeksOf,
+  addLectures, changeCourse, changeLecture, changeSection, countIn, guessText, countOf, courseNow, currentIn, deleteLecture, deleteSection, finishedIn, lecturesOf, moveCourse, moveSection, paceOf, percent, putLecture, readCourses, retype, sizeOf, stepLecture, timeOf, timeText, toggleLecture, visit, weeksOf, writeNote,
   type Course, type Lecture,
 } from './rules.ts'
 
@@ -114,8 +114,28 @@ test('finishing and reopening leaves nothing behind', () => {
   assert.deepEqual(finish(c, '1', '1'), c)
 })
 
+test('a note is saved as typed, and one typed in two tabs at once keeps both', () => {
+  let c = writeNote(course('a', [['1', '2']]), '1', '', ' Forces\n')
+  assert.equal(lecturesOf(c)[0].notes, ' Forces\n')
+  assert.ok(!('notes' in lecturesOf(writeNote(c, '1', ' Forces\n', ''))[0]), 'an empty one leaves nothing behind')
+  assert.equal(lecturesOf(putLecture(c, '1', 's1'))[1].notes, ' Forces\n', 'it moves along')
+  assert.equal(retype('ab', 'ab', 'abc'), 'abc')
+  // Letter by letter on top of what the other tab saved meanwhile.
+  assert.equal(retype(retype('theirs', '', 'a'), 'a', 'ab'), 'abtheirs')
+  assert.equal(retype('one TWO', 'one', 'one!'), 'one! TWO')
+  assert.equal(retype('one TWO', 'one', 'o'), 'o TWO')
+  assert.equal(retype('other', 'one two', 'one 2 two'), 'other2 ')
+  assert.equal(retype('other', 'one', ''), 'other', 'what they wrote is not taken out')
+  assert.equal(retype('aa', 'a', 'aa'), 'aa')
+})
+
+test('damaged notes keep what was written, and never set the courses aside', () => {
+  const read = (notes: unknown) => lecturesOf(readCourses([{ id: 'a', sections: [{ id: 's', lectures: [{ id: 'l', notes }] }] }])[0])[0].notes
+  assert.deepEqual([undefined, null, '', ' x\n', 5, { a: 'b' }, ['c']].map(read), [undefined, undefined, undefined, ' x\n', '5', '{"a":"b"}', '["c"]'])
+})
+
 test('sound courses are read as they are, and data without them stays the same', () => {
-  const all = [course('a', [[lecture('1', { minutes: 5, links: [{ name: '', url: 'https://a.b/' }], done: TODAY })], []], { expected: 9, about: 'x', from: { name: 'y', url: '' }, archived: TODAY, last: { lecture: '1', at: 5 }, later: 1 } as object)]
+  const all = [course('a', [[lecture('1', { minutes: 5, links: [{ name: '', url: 'https://a.b/' }], done: TODAY, notes: ' 0:05 x\n' })], []], { expected: 9, about: 'x', from: { name: 'y', url: '' }, archived: TODAY, last: { lecture: '1', at: 5 }, later: 1 } as object)]
   assert.deepEqual(readCourses(all), all)
   assert.equal(JSON.stringify(readCourses(all)), JSON.stringify(all))
   assert.ok(!('courses' in parseState(JSON.stringify(initialState))))

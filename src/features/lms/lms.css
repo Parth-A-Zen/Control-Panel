@@ -167,6 +167,18 @@
 .lms-link:hover b { text-decoration: underline; text-underline-offset: 0.25rem; }
 .lms .lms-none { justify-content: center; color: var(--muted); }
 .lms .lms-none:hover { color: var(--ink); }
+/* A note is a field with the same text over it, unseen but for the moments, so both have to break their lines alike. */
+.lms .lms-note { flex: none; }
+.lms-note > * { grid-area: 1 / 1; min-width: 0; min-height: 6.5rem; margin: 0; padding: 0.875rem 1.125rem; border: 1px solid transparent; line-height: 1.5; font-variant-numeric: lining-nums; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lms-note > textarea { height: 100%; overflow: hidden; }
+.lms-note > div { color: transparent; pointer-events: none; }
+.lms-moment { --tint: color-mix(in srgb, var(--lamp) 30%, var(--well)); border-radius: 0.25rem; background: var(--tint); box-shadow: 0 0.125rem var(--tint), 0 -0.125rem var(--tint); color: var(--ink); pointer-events: auto; cursor: pointer; }
+.lms-moment:hover { --tint: color-mix(in srgb, var(--lamp) 50%, var(--well)); }
+.lms-has { flex: none; display: grid; color: var(--muted); }
+.lms-has .icon { width: 1.125rem; height: 1.125rem; }
+/* What a lecture does not have yet. */
+.lms-tools { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: -0.5rem 0 -0.75rem -0.625rem; }
+.lms-tools button { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; }
 .lms-foot { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 0.5rem; }
 .lms-foot > a:first-child { margin-right: auto; }
 .lms-foot > button { min-width: 11.5rem; } /* room for both texts, so that it keeps its size */

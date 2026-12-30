@@ -33,6 +33,52 @@ export function playerOf(url: string): string | null {
   return list && /^[\w-]+$/.test(list) && (['playlist', 'watch'].includes(first) || second === 'videoseries') ? `${player}videoseries?list=${list}&autoplay=1` : null
 }
 
+/** The site that the player is on, which is the only one that is listened to and spoken with. */
+export const PLAYER = 'https://www.youtube-nocookie.com'
+/** The player for this page: it tells how far it is, and does what it is told. */
+export const tellingOf = (player: string, page: string, from = 0) => {
+  const url = new URL(player)
+  if (from) url.searchParams.set('start', String(from))
+  url.searchParams.set('enablejsapi', '1')
+  url.searchParams.set('origin', page)
+  return url.href
+}
+
+/** How far a player says it is, in seconds. */
+export function tellsOf(message: unknown): number | undefined {
+  try {
+    const at = JSON.parse(String(message)).info?.currentTime
+    return Number.isFinite(at) ? at : undefined
+  } catch {} // not one of those
+}
+
+const two = (n: number) => String(n).padStart(2, '0')
+/** A moment in a video, such as 12:34 or 1:02:03. */
+export function momentText(seconds: number): string {
+  const all = Math.floor(seconds)
+  const [h, m, s] = [Math.floor(all / 3600), Math.floor(all / 60) % 60, all % 60]
+  return h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`
+}
+const MOMENT = /(?<!\d:?)(?:(\d{1,2}):([0-5]\d)|(\d{1,3})):([0-5]\d)(?!:?\d)/g
+/** A text in pieces, with the moments in it apart. Together they are the text again. */
+export function momentsIn(text: string): { text: string; at?: number }[] {
+  let from = 0
+  const all: { text: string; at?: number }[] = []
+  for (const found of text.matchAll(MOMENT)) {
+    const [own, h, m, only, s] = found
+    if (found.index > from) all.push({ text: text.slice(from, found.index) })
+    all.push({ text: own, at: Number(h ?? 0) * 3600 + Number(m ?? only) * 60 + Number(s) })
+    from = found.index + own.length
+  }
+  return from < text.length ? [...all, { text: text.slice(from) }] : all
+}
+/** Puts a moment in a note where the cursor is, ready to write behind it. At the end of what is written it starts a line. */
+export function noteMoment(note: string, cursor: number, seconds: number): { note: string; cursor: number } {
+  const [before, after] = [note.slice(0, cursor), note.slice(cursor)]
+  const made = `${!before || /\s$/.test(before) ? '' : after ? ' ' : '\n'}${momentText(seconds)}${/^\s/.test(after) ? '' : ' '}`
+  return { note: before + made + after, cursor: cursor + made.length }
+}
+
 /** The most lectures that one line can make. */
 const RANGE = 500
 /** A link in running text. Without https:// only when it can hardly be anything else. */
