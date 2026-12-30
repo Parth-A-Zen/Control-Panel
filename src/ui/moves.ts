@@ -94,6 +94,7 @@ function look() {
   tints.clear()
   for (const [el, spot] of all) if (el.matches('li') && spot.top < innerHeight && spot.bottom > 0) for (const part of el.querySelectorAll(TINTS)) tints.set(part, looksOf(part))
   if (document.activeElement?.matches('button')) tints.set(document.activeElement, looksOf(document.activeElement))
+  for (const el of document.querySelectorAll('.start')) tints.set(el, looksOf(el)) // underlined while the mouse is on it
   return new Map([...all].map(([el, spot]): [HTMLElement, Seen] => {
     const { left, top, width, height } = spot
     const seen = { left, top, width, height, parent: el.parentElement!, opacity: '1', padding: '', from: '', scroll: 0, moving: running.has(el) }
