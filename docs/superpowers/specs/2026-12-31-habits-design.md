@@ -20,3 +20,21 @@ One for the whole page, first on it. The run of each habit stays in its row.
 Nothing of this is saved. `streakOf` works it out from the days each time, freezes included, by going through them from the first to today. So old history counts at once, a corrected day corrects the streak, two tabs always agree, and the same data gives the same streak.
 
 What follows from that: deleting a habit takes its days out of the streak too, and correcting an old day can change what came after it.
+
+## Targets
+
+A habit asks for **yes or no**, or for **an amount a day** with any unit ("8 glasses"). It is for **chosen weekdays**, or for **so many times a week** on any days. The two choices are independent, and both are made where the weekdays already were. A yes or no habit on weekdays looks as it did.
+
+| | kept | missed | open | rest |
+|---|---|---|---|---|
+| Yes or no | ticked | a planned day that is over | today, planned | not planned |
+| Amount | the goal was reached | over, with less than the goal | today, with less | not planned |
+| Times a week | as above | see below | never | every other day |
+
+- **Times a week.** Weeks begin on Monday. A week that is over has as many missed days as it was short of, at its end. One that is still going has none, and neither has one that did not have such a target on all its days, such as the week the habit began in. Today is `free` until there are enough: it can be kept, and looks open, but the ring does not wait for it.
+- **Runs** count kept days. Rest does not end them, and a week that was short does.
+- **Ring, half year and Analytics** compare kept with kept and missed. So 2 of 3 times is 67%.
+- **Amounts.** One press adds a step, and the exact number can be typed in the row. A day can hold more than the goal. 0 clears it.
+- **Another target** counts from today. `done` says whether a day was kept, so a new goal never changes the past. Only what was counted today is held against it. A tick made before there was an amount stays, and counts as the whole goal.
+
+Saved: `times` and `amount: { goal, unit, step }` in the newest of `plans`, and `amounts: { day: number }` on the habit. All are absent until used. A version of the app from before this keeps them, and shows a habit with `times` on its weekdays.

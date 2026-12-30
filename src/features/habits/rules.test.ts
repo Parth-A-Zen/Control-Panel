@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { addDays } from '../../core/dates.ts'
 import { initialState, parseState } from '../../core/state.ts'
-import { keptIn, addHabit, daysOf, isHabit, linksOf, marksOf, moveHabit, runOf, shareOf, streakOf, toggleDay, toggleWeekday, type Habit } from './rules.ts'
+import {
+  addHabit, amountOf, daysOf, isHabit, keptIn, linksOf, marksOf, moveHabit, press, replan, runOf, setAmount, shareOf, streakOf, toggleDay, toggleWeekday, type Habit,
+} from './rules.ts'
 import { periodOf } from '../analytics/rules.ts'
 
 const EVERY = [0, 1, 2, 3, 4, 5, 6]
@@ -155,4 +157,66 @@ test('correcting a day corrects the streak, and nothing given is changed', () =>
   const before = [...marks]
   assert.deepEqual(streakOf([marks]), streakOf([marks]))
   assert.deepEqual(marks, before)
+})
+
+const water = { goal: 8, unit: 'glasses', step: 1 }
+
+test('an amount is added press by press or typed, and the day is kept once it is enough', () => {
+  const h = replan(habit('2026-12-28', []), () => ({ amount: water }), '2026-12-28')
+  assert.deepEqual(h.plans, [{ from: '2026-12-28', days: EVERY, amount: water }])
+  const three = [1, 2, 3].reduce((x) => press(x, '2026-12-28', '2026-12-28'), h)
+  assert.deepEqual([amountOf(three, '2026-12-28'), three.done], [3, []])
+  const full = setAmount(three, '2026-12-28', 8.5, '2026-12-28')
+  assert.deepEqual([full.amounts, full.done], [{ '2026-12-28': 8.5 }, ['2026-12-28']])
+  assert.equal(amountOf(press(full, '2026-12-28', '2026-12-28'), '2026-12-28'), 9.5, 'more than enough is fine')
+  assert.deepEqual(setAmount(full, '2026-12-28', 0, '2026-12-28'), h, 'nothing leaves no trace')
+  assert.equal(setAmount(h, '2026-12-29', 8, '2026-12-28'), h, 'a day to come')
+  const tenths = replan(h, () => ({ amount: { ...water, step: 0.1 } }), '2026-12-28')
+  assert.equal(amountOf([1, 2, 3].reduce((x) => press(x, '2026-12-28', '2026-12-28'), tenths), '2026-12-28'), 0.3)
+})
+
+test('another target counts from today, and the past stays as it was', () => {
+  const ticked = habit('2026-12-26', ['2026-12-26', '2026-12-28'])
+  const h = replan(ticked, () => ({ amount: water }), '2026-12-28')
+  assert.deepEqual(marksOf(h, '2026-12-28'), ['kept', 'missed', 'kept'], 'nor is the tick of today lost')
+  assert.equal(amountOf(h, '2026-12-28'), 8)
+  assert.deepEqual(press(h, '2026-12-27', '2026-12-28').done, ['2026-12-26', '2026-12-27', '2026-12-28'], 'yesterday it was yes or no')
+  const six = setAmount(h, '2026-12-28', 6, '2026-12-28')
+  assert.deepEqual(six.done, ['2026-12-26'])
+  const less = replan(six, () => ({ amount: { ...water, goal: 5 } }), '2026-12-28')
+  assert.deepEqual(marksOf(less, '2026-12-28')[0], 'kept')
+  assert.deepEqual(replan(less, () => ({ amount: water }), '2026-12-28'), six)
+  const next = replan(setAmount(h, '2026-12-28', 8, '2026-12-28'), () => ({ amount: { ...water, goal: 10 } }), '2026-12-29')
+  assert.deepEqual(marksOf(next, '2026-12-29').slice(0, 2), ['open', 'kept'])
+  assert.deepEqual(replan(h, () => ({}), '2026-12-28'), ticked)
+})
+
+test('so many times a week, on any days: only a whole week that is over can be missed', () => {
+  // 7 December 2026 is a Monday.
+  const run3 = (done: string[], from = '2026-12-07'): Habit => ({ ...habit(from, done), plans: [{ from, days: EVERY, times: 3 }] })
+  const marks = (h: Habit, today: string) => marksOf(h, today).toReversed().map((m) => m[0]).join('')
+  assert.equal(marks(run3(['2026-12-07', '2026-12-09']), '2026-12-13'), 'krkrrrf', 'still time on Sunday')
+  assert.equal(marks(run3(['2026-12-07', '2026-12-09']), '2026-12-14'), 'krkrrrm' + 'f', 'one was missing')
+  assert.equal(marks(run3(['2026-12-07', '2026-12-09', '2026-12-13']), '2026-12-14'), 'krkrrrk' + 'f')
+  assert.equal(marks(run3(span('2026-12-07', 3)), '2026-12-10'), 'kkkr', 'enough for this week')
+  assert.equal(marks(run3([], '2026-12-08'), '2026-12-14'), 'rrrrrr' + 'f', 'a week that was not whole asks for nothing')
+  assert.equal(run(run3([...span('2026-12-07', 3), ...span('2026-12-15', 3)]), '2026-12-18'), 6)
+  const fewer = replan(run3(['2026-12-07', '2026-12-08']), () => ({ times: 2 }), '2026-12-10')
+  assert.equal(marks(fewer, '2026-12-14'), 'kkrrrrr' + 'f')
+  const back = replan(run3(['2026-12-07']), () => ({}), '2026-12-09')
+  assert.equal(marks(back, '2026-12-14'), 'krmmmmm' + 'o', 'every day from Wednesday on')
+  assert.equal(shareOf([marksOf(run3([]), '2026-12-08'), ['kept']], 0), 1, 'today is not asked for')
+})
+
+test('damaged targets and amounts are refused, sound ones come back as they were', () => {
+  const plan = { from: '2026-12-28', days: EVERY }
+  const good = { ...habit('2026-12-28', []), plans: [{ ...plan, times: 3, amount: water }], amounts: { '2026-12-28': 2.5 } }
+  assert.ok(isHabit(good))
+  const text = JSON.stringify({ ...initialState, habits: [good] })
+  assert.equal(JSON.stringify(parseState(text).habits), JSON.stringify([good]))
+  for (const bad of [
+    { ...good, amounts: { x: 1 } }, { ...good, amounts: { '2026-12-28': 0 } }, { ...good, amounts: { '2026-12-28': '3' } }, { ...good, amounts: [] }, { ...good, amounts: null },
+    ...[0, 8, 1.5, '3'].map((times) => ({ ...good, plans: [{ ...plan, times }] })),
+    ...[null, { ...water, goal: 0 }, { ...water, step: -1 }, { ...water, unit: 1 }, { goal: 8 }].map((amount) => ({ ...good, plans: [{ ...plan, amount }] })),
+  ]) assert.equal(isHabit(bad as unknown as Habit), false, JSON.stringify(bad))
 })

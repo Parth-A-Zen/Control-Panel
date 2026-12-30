@@ -3,7 +3,8 @@ import { Icon } from '../../ui/icons.tsx'
 import { PageLink } from '../../ui/nav.tsx'
 import type { Widget } from '../home/widget.ts'
 import { CHECK, FLAME } from './Habits.tsx'
-import { marksNow, changeHabit, runOf, shareOf, toggleDay } from './rules.ts'
+import { changeHabit, marksNow, press, runOf, shareOf } from './rules.ts'
+import { amountText, pressText, timesText } from './words.ts'
 
 export const habits: Widget = {
   id: 'habits',
@@ -30,9 +31,10 @@ export const habits: Widget = {
             {shown.map(({ habit, marks }) => {
               const kept = marks[0] === 'kept'
               const run = runOf(marks)
+              const note = amountText(habit, today) || timesText(habit, marks, today)
               return (
                 <li key={habit.id} className="habit-week">
-                  <button data-today="true" data-mark={marks[0]} aria-pressed={kept} onClick={() => change(`${kept ? 'Cleared' : 'Kept'} “${habit.name}”`, (s) => ({ ...s, habits: changeHabit(s.habits, habit.id, (x) => toggleDay(x, today, today)) }))}><i /><span>{habit.name}</span></button>
+                  <button data-today="true" data-mark={marks[0]} aria-pressed={kept} onClick={() => change(pressText(habit, today, today), (s) => ({ ...s, habits: changeHabit(s.habits, habit.id, (x) => press(x, today, today)) }))}><i /><span>{habit.name}{note && <small key={note} data-glide> {note}</small>}</span></button>
                   <span className="habit-run" data-shown={run > 0} role="img" aria-label={`${run} in a row`}><Icon path={FLAME} /><span key={run} data-glide>{run}</span></span>
                 </li>
               )

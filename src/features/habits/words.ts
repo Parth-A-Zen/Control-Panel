@@ -1,0 +1,21 @@
+import { format } from '../../ui/format.ts'
+import { amountOf, keptThisWeek, press, targetOf, targetOn, type Habit, type Mark } from './rules.ts'
+
+/** “3 of 8 glasses” */
+export function amountText(habit: Habit, day: string): string {
+  const { amount } = targetOn(habit, day)
+  return amount ? `${amountOf(habit, day)} of ${amount.goal} ${amount.unit}`.trim() : ''
+}
+
+export function timesText(habit: Habit, marks: Mark[], today: string): string {
+  const { times } = targetOf(habit)
+  return times ? `${keptThisWeek(marks, today)} of ${times} this week` : ''
+}
+
+/** What a press on a day did, for the undo. */
+export function pressText(habit: Habit, day: string, today: string): string {
+  const after = press(habit, day, today)
+  const on = day === today ? '' : ` on ${format(day, { weekday: 'long' })}`
+  const amount = amountText(after, day)
+  return amount ? `“${habit.name}”${on}: ${amount}` : `${after.done.includes(day) ? 'Kept' : 'Cleared'} “${habit.name}”${on}`
+}
