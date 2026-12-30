@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Moves } from '../../ui/moves.ts'
 import { BIN, PEN, TileMenu } from '../../ui/TileMenu.tsx'
 import { FOLDER, Icon, SEARCH } from '../../ui/icons.tsx'
+import { FindSkill } from './FindSkill.tsx'
 import { isArchived, type Course } from '../lms/rules.ts'
-import { Completion, Directions, Form, NextStep, Resources, SkillDetails, Way } from './SkillDetails.tsx'
+import { Completion, Directions, Form, Needs, NextStep, Resources, SkillDetails, Way } from './SkillDetails.tsx'
 import type { Task } from '../tasks/rules.ts'
-import { DIFFICULTIES, KINDS, PIPS, addSkill, canMove, changeSkill, deleteSkill, deletedSkill, findSkills, kindsFor, kindsIn, levelAt, moveSkill, parentOf, pathTo, progressOf, setKind, stepSkill, toggleCourse, usualIn, type Kind, type Skill, type Skills, type Step } from './rules.ts'
+import { DIFFICULTIES, KINDS, PIPS, addSkill, canMove, changeSkill, deleteSkill, deletedSkill, kindsFor, kindsIn, levelAt, missingOf, moveSkill, parentOf, pathTo, progressOf, readyIn, setKind, stepSkill, toggleCourse, usualIn, type Kind, type Skill, type Skills, type Step } from './rules.ts'
 
 const LINES = 'M5 7h14M5 12h14M5 17h9'
 const STEPS = 'M4 7l1.500 1.500L9 5M4 16l1.500 1.500L9 14M13 7h7M13 16h7'
@@ -14,8 +14,11 @@ const CAP = 'M12 5L2.500 9.500 12 14l9.500-4.500zM6.500 11.500V16c1.500 1.500 3.
 
 /** Without words for it, there is nothing to undo. */
 export type EditSkills = (what: string, how: (skills: Skill[]) => Skill[]) => void
+/** The parts of the details of a skill. */
+const PARTS = { details: 'Plan', needs: 'Learn first' }
+const PART = Object.keys(PARTS) as (keyof typeof PARTS)[]
 /** What is open on the card: its menu, or one of the forms that menu leads to. */
-export type Open = 'menu' | 'find' | 'details' | 'name' | 'note' | 'courses' | 'move' | 'kind' | null
+export type Open = 'menu' | 'find' | 'ready' | keyof typeof PARTS | 'name' | 'note' | 'courses' | 'move' | 'kind' | null
 type Props = { tree: Skills; skills: Skill[]; courses: Course[]; tasks: Task[]; today: string; toTasks: (id: string, step: Step) => void; here?: Skill; open: Open; setOpen: (open: Open) => void; go: (id: string) => void; edit: EditSkills; across: string; down: string }
 
 /** The branch, set or skill being looked at, and the place to add more to it. From the main root it only adds. */
@@ -27,8 +30,9 @@ export function SkillCard({ tree, skills, courses, tasks, today, toTasks, here, 
     if (next.current) document.querySelector<HTMLElement>(next.current)?.focus({ preventScroll: true })
     next.current = ''
   })
+  const finding = open === 'find' || open === 'ready'
   const close = () => {
-    next.current = open === 'find' ? '.skill-find' : '.skill-card .tile-more'
+    next.current = finding ? '.skill-find' : '.skill-card .tile-more'
     setOpen(null)
   }
   /** One that was put away is only offered to unlink it. */
@@ -45,7 +49,10 @@ export function SkillCard({ tree, skills, courses, tasks, today, toTasks, here, 
   const few = links.slice(0, Math.max(0, 3 - linked.length))
   const branch = own?.kind === 'branch' ? here : undefined
   const { directions = [] } = branch ?? {}
-  const detailed = !!(skill ?? branch) && open === 'details'
+  const part = PART.find((one) => one === open)
+  const detailed = !!(skill ?? branch) && !!part
+  const missing = skill ? missingOf(tree, skill.id) : []
+  const ready = here && !finding ? [] : readyIn(tree, skills)
 
   const step = (by: -1 | 1, name: string, icon: string) => {
     const end = stepSkill(skills, here!.id, by) === skills
@@ -78,7 +85,7 @@ export function SkillCard({ tree, skills, courses, tasks, today, toTasks, here, 
             {/* Deep down, only the start and the nearest steps fit. */}
             {['', ...pathTo(tree, here.id).slice(0, -1)].filter((_, i, all) => i === 0 || i > all.length - 3).map((id) => <button key={id} data-glide className="quiet" onClick={() => go(id)}>{tree.byId.get(id)?.name ?? 'Tree'}</button>)}
           </nav> : <b aria-hidden="true">Tree</b>}
-          <button className="quiet skill-find" aria-label="Search the tree" title="Search (/)" aria-expanded={open === 'find'} onClick={() => (open === 'find' ? close() : setOpen('find'))}><Icon path={SEARCH} /></button>
+          <button className="quiet skill-find" aria-label="Search the tree" title="Search (/)" aria-expanded={finding} onClick={() => (finding ? close() : setOpen('find'))}><Icon path={SEARCH} /></button>
           {here && <TileMenu name={here.name} open={open === 'menu'} setOpen={(on) => setOpen(on ? 'menu' : null)}>
             <div className="steps">
               {step(-1, 'Move earlier', 'M19 12H5M11 6l-6 6 6 6')}
@@ -94,10 +101,14 @@ export function SkillCard({ tree, skills, courses, tasks, today, toTasks, here, 
           </TileMenu>}
         </header>
       )}
-      {open === 'find' ? <div key="find" className="skill-body" data-glide><FindSkill {...{ tree, skills }} go={(id) => {
+      {finding ? <div key="find" className="skill-body" data-glide><FindSkill key={open} tree={tree} among={skills} label="Search the tree" autoFocus={open === 'find'} title="Ready to start" idle={ready} pick={(id) => {
         next.current = '.skill-find'
         go(id)
       }} /></div> : <div key="body" className="skill-body" data-glide>
+        {!here && ready.length > 0 && <button key="ready" className="skill-row" data-glide onClick={() => {
+          next.current = '.skill-found button'
+          setOpen('ready')
+        }}>{ready.length} ready to start</button>}
         {here && (open === 'name' ? (
           <Form key="name" label={`Rename ${here.name}`} close={close} save={(data) => {
             const name = String(data.get('name')).trim()
@@ -118,11 +129,22 @@ export function SkillCard({ tree, skills, courses, tasks, today, toTasks, here, 
           </div>
         )}
         {steps.length > 0 && <Completion key="far" steps={steps} part={own!.part} />}
-        {detailed && (skill ? <SkillDetails key="details" {...{ skill, courses: linked, tasks, today, edit, toTasks }} /> : <Directions key="directions" {...{ skill: here!, today, edit }} />)}
+        {detailed && skill && (
+          <div key="parts" className="skill-choice" data-glide role="group" aria-label="Details">
+            {PART.map((one) => <button key={one} autoFocus={one === part} className="quiet" aria-pressed={one === part} onClick={() => setOpen(one)}>{PARTS[one]}</button>)}
+          </div>
+        )}
+        {detailed && (skill ? part === 'needs' ? <Needs key="needs" {...{ tree, skills, skill, edit, go }} /> : <SkillDetails key="details" {...{ skill, courses: linked, tasks, today, edit, toTasks }} /> : <Directions key="directions" {...{ skill: here!, today, edit }} />)}
         {!detailed && directions.slice(0, 3).map((one) => (
           <button key={one.id} className="skill-row" data-glide onClick={() => setOpen('details')}><span>{one.name}</span><Way direction={one} today={today} /></button>
         ))}
         {!detailed && directions.length > 3 && <button key="ways" className="skill-row" data-glide onClick={() => setOpen('details')}>{directions.length - 3} more</button>}
+        {missing.length > 0 && !detailed && (
+          <button key="needs" className="skill-row" data-glide onClick={() => setOpen('needs')}>
+            <small>Learn first</small>
+            <span>{missing.slice(0, 3).map((s) => s.name).join(', ')}{missing.length > 3 && ` and ${missing.length - 3} more`}</span>
+          </button>
+        )}
         {steps.length > 0 && !detailed && <NextStep key="next" steps={steps} today={today} open={() => setOpen('details')} />}
         {here && !detailed && (open === 'courses' ? (
           <Form key="courses" label="Courses" close={close}>
@@ -172,41 +194,6 @@ export function SkillCard({ tree, skills, courses, tasks, today, toTasks, here, 
         edit(`Added “${name}”`, (all) => addSkill(all, { id, name, kind, parent: here?.id }))
       }} />}
     </section>
-  )
-}
-
-/** Finds something anywhere in the tree, and goes there. */
-function FindSkill({ tree, skills, go }: { tree: Skills; skills: Skill[]; go: (id: string) => void }) {
-  const [words, setWords] = useState('')
-  const found = findSkills(skills, words)
-  // shortcut: the first 30 only, as nobody reads further. Upgrade when that hides something.
-  const shown = found.slice(0, 30)
-  return (
-    <search onKeyDown={(e) => {
-      if (e.key !== 'Escape' || !words) return
-      e.stopPropagation()
-      setWords('')
-    }}>
-      <Moves when={words} />
-      <form className="find" onSubmit={(e) => {
-        e.preventDefault()
-        if (found[0]) go(found[0].id)
-      }}>
-        <Icon path={SEARCH} />
-        <input autoFocus type="search" value={words} onChange={(e) => setWords(e.target.value)} placeholder="Search" aria-label="Search the tree" />
-      </form>
-      <ul className="skill-found">
-        {shown.map((s) => (
-          <li key={s.id} data-glide>
-            <button className="skill-row" onClick={() => go(s.id)}>
-              <i data-kind={tree.standing.get(s.id)!.kind} /><span>{s.name}</span>
-              <small>{[KINDS[tree.standing.get(s.id)!.kind][0], ...(s.parent ? [`in ${pathTo(tree, s.parent).map((id) => tree.byId.get(id)!.name).join(', ')}`] : [])].join(' ')}</small>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <p className="skill-kind" role="status">{words.trim() && (found.length > shown.length ? `The first ${shown.length} of ${found.length}` : found.length ? `${found.length} found` : 'Nothing found')}</p>
-    </search>
   )
 }
 

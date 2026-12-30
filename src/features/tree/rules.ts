@@ -49,6 +49,8 @@ export type Skill = {
   steps?: Step[]
   start?: string
   finish?: string
+  /** The ids of skills to learn first. Never in a circle. */
+  needs?: string[]
   /** Only shown on a branch. */
   directions?: Direction[]
 }
@@ -103,11 +105,38 @@ export function treeOf(skills: Skill[]): Skills {
 /** How many skills something has, such as "12 skills", and for a set how far they are, such as "43%". Nothing without any. */
 export const progressOf = ({ kind, count, part }: Standing) => (count ? [`${count} ${KINDS.skill[+(count > 1)]}`, ...(kind === 'set' ? [`${percentOf(part)}%`] : [])] : [])
 export const percentOf = (part: number) => percent(Math.round(part * FINE), FINE)
+/** Learned well enough for what needs it. */
+export const isLearned = (skill: Skill) => skill.level >= 3 || partOf(skill) === 1
+/** What to learn before a skill. Only skills count, so one that was made a set is left out until it is a skill again. */
+export const needsOf = (tree: Skills, id: string) => {
+  const isSkill = (one: string) => tree.standing.get(one)?.kind === 'skill'
+  return isSkill(id) ? (tree.byId.get(id)!.needs ?? []).filter(isSkill).map((one) => tree.byId.get(one)!) : []
+}
+export const missingOf = (tree: Skills, id: string) => needsOf(tree, id).filter((s) => !isLearned(s))
+const isNew = (tree: Skills, { id, level }: Skill) => tree.standing.get(id)!.kind === 'skill' && !level && !tree.standing.get(id)!.part
+/** Not started, with something to learn first. Nothing stops it from being started all the same. */
+export const isWaiting = (tree: Skills, skill: Skill) => isNew(tree, skill) && missingOf(tree, skill.id).length > 0
+export const readyIn = (tree: Skills, skills: Skill[]) => skills.filter((s) => isNew(tree, s) && !missingOf(tree, s.id).length)
+/** Whether one needs another, itself or through what it needs. One needs itself. */
+function reaches(byId: Skills['byId'], id: string, other: string) {
+  const all = new Set([id])
+  for (const one of all) for (const need of byId.get(one)?.needs ?? []) all.add(need)
+  return all.has(other)
+}
+export const canNeed = (tree: Skills, id: string, other: string) => [id, other].every((one) => tree.standing.get(one)?.kind === 'skill') && !tree.byId.get(id)!.needs?.includes(other) && !reaches(tree.byId, other, id)
+/** Adds or takes away something to learn first. The same skills if that would make a circle. */
+export function toggleNeed(skills: Skill[], id: string, other: string): Skill[] {
+  const tree = treeOf(skills)
+  const needs = tree.byId.get(id)?.needs ?? []
+  if (needs.includes(other)) return changeSkill(skills, id, { needs: filled(needs.filter((one) => one !== other)) })
+  return canNeed(tree, id, other) ? changeSkill(skills, id, { needs: [...needs, other] }) : skills
+}
+
 /** What something is and how far, in words. */
 export function saidOf(tree: Skills, id: string): string {
   const own = tree.standing.get(id)!
   const { level, steps } = tree.byId.get(id)!
-  return [KINDS[own.kind][0], ...(own.kind === 'skill' ? !level && !steps ? ['not started'] : [...(level ? [`level ${level} of 5`] : []), ...(steps ? [`${percentOf(own.part)}% complete`] : [])] : progressOf(own))].join(', ')
+  return [KINDS[own.kind][0], ...(own.kind === 'skill' ? !level && !steps ? ['not started'] : [...(level ? [`level ${level} of 5`] : []), ...(steps ? [`${percentOf(own.part)}% complete`] : [])] : progressOf(own)), ...(isWaiting(tree, tree.byId.get(id)!) ? [`learn ${missingOf(tree, id).map((s) => s.name).join(' and ')} first`] : [])].join(', ')
 }
 export const parentOf = (tree: Skills, id: string) => tree.byId.get(id)?.parent ?? ''
 /** From the top down to the skill itself. */
@@ -273,7 +302,7 @@ export function stepSkill(skills: Skill[], id: string, step: -1 | 1): Skill[] {
 }
 export function deleteSkill(skills: Skill[], id: string): Skill[] {
   const gone = branchOf(treeOf(skills), id)
-  return skills.filter((s) => !gone.has(s.id))
+  return skills.filter((s) => !gone.has(s.id)).map((s) => (s.needs?.some((n) => gone.has(n)) ? clean({ ...s, needs: filled(s.needs.filter((n) => !gone.has(n))) }) : s))
 }
 /** What deleting is about to do, for the undo message. */
 export const deletedSkill = (skills: Skill[], id: string) => withInside('Deleted', skills.find((s) => s.id === id)!.name, branchOf(treeOf(skills), id).size - 1)
@@ -314,6 +343,7 @@ export function readSkills(saved: unknown): Skill[] {
       level: Math.min(numberOf(s.level) ?? 0, 5),
       note: textOf(s.note) || undefined,
       courses: courses.length ? courses : undefined,
+      needs: Array.isArray(s.needs) ? s.needs : undefined,
     })
   })
   const { byId } = treeOf(skills)
@@ -327,6 +357,12 @@ export function readSkills(saved: unknown): Skill[] {
     }
     for (const id of path) sound.add(id)
   }
+  // One after another, so that only the need that closes a circle is left out.
+  const wanted = skills.map((s) => s.needs ?? [])
+  for (const s of skills) delete s.needs
+  skills.forEach((s, i) => {
+    for (const need of new Set(wanted[i])) if (byId.has(need) && !reaches(byId, need, s.id)) (s.needs ??= []).push(need)
+  })
   const { standing } = treeOf(skills)
   for (const s of skills) if (s.kind) s.kind = standing.get(s.id)!.kind
   return skills

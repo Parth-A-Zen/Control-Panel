@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { BLANK, aboutState, initialState, parseState, stateText, type State } from '../../core/state.ts'
 import { goBack } from '../files/rules.ts'
 import { cancelTask, deleteTask, editTask, isFinished, isInInbox, toggleTask } from '../tasks/rules.ts'
-import { addSkill, addStepTask, addTo, canMove, changeIn, changeList, changeSkill, deleteSkill, deletedSkill, dropFrom, editSkills, findSkills, isLate, isWithin, kindsFor, kindsIn, levelAt, linesOf, moveSkill, parentOf, pathTo, putIn, readSkills, saidOf, setKind, stepSkill, timelineOf, toggleCourse, treeOf, usualIn, wayOn, withTasks, type Direction, type Kind, type Skill, type Step } from './rules.ts'
+import { addSkill, addStepTask, addTo, canMove, changeIn, changeList, changeSkill, deleteSkill, deletedSkill, dropFrom, editSkills, findSkills, isLate, isWaiting, isWithin, kindsFor, kindsIn, levelAt, linesOf, moveSkill, needsOf, parentOf, pathTo, putIn, readSkills, readyIn, saidOf, setKind, stepSkill, timelineOf, toggleCourse, toggleNeed, treeOf, usualIn, wayOn, withTasks, type Direction, type Kind, type Skill, type Step } from './rules.ts'
 
 /** 'a b/a c/b' is a, with b in it, and c in that. */
 const make = (text: string): Skill[] => text.split(' ').filter(Boolean).map((one) => {
@@ -215,6 +215,33 @@ test('how far something is, in words', () => {
 test('progress is worked out for a very deep tree too', () => {
   const chain = Array.from({ length: 20000 }, (_, i) => ({ id: `s${i}`, ...(i && { parent: `s${i - 1}` }), name: 'x', level: 5 }))
   assert.deepEqual(standing(chain, 's1'), ['set', 19998, 1])
+})
+
+test('a skill can need others, never itself or in a circle, and waits until they are learned', () => {
+  const start = make('t s/t a/s b/s c/s d/s')
+  const need = (skills: Skill[], pairs: string) => pairs.split(' ').reduce((all, [id, other]) => toggleNeed(all, id, other), skills)
+  const needs = (skills: Skill[]) => skills.filter((s) => s.needs).map((s) => s.id + s.needs!.join('')).join(' ')
+  const skills = need(start, 'ba cb')
+  assert.equal(needs(skills), 'ba cb')
+  for (const [id, other] of ['aa', 'ab', 'ac', 'as', 'sa', 'ax', 'xa']) assert.equal(toggleNeed(skills, id, other), skills, id + other)
+  assert.deepEqual(need(skills, 'ba cb'), start, 'taken away again')
+
+  const ids = (list: Skill[]) => list.map((s) => s.id).join('')
+  const about = (list: Skill[], tree = treeOf(list)) => [ids(readyIn(tree, list)), ids(list.filter((s) => isWaiting(tree, s)))]
+  assert.deepEqual(about(skills), ['ad', 'bc'])
+  assert.deepEqual(about(changeSkill(skills, 'a', { level: 2 })), ['d', 'bc'])
+  assert.deepEqual(about(changeSkill(skills, 'a', { level: 3 })), ['bd', 'c'])
+  assert.deepEqual(about(changeSkill(skills, 'a', { steps: [{ id: 'x', name: 'X', done: true }] })), ['bd', 'c'])
+  assert.deepEqual(about(changeSkill(skills, 'b', { level: 1 })), ['ad', 'c'], 'nothing is locked')
+  assert.match(saidOf(treeOf(skills), 'b'), /not started, learn A first$/)
+  assert.deepEqual(ids(needsOf(treeOf(setKind(skills, 'a', 'set')), 'b')), '', 'a set is not learned')
+
+  assert.equal(needs(deleteSkill(skills, 'a')), 'cb')
+  assert.equal(needs(moveSkill(skills, 'b', 't')), 'cb ba')
+  const read = (...list: unknown[]) => needs(readSkills(start.map((s, i) => ({ ...s, needs: list[i - 2] }))))
+  assert.equal(read(['b'], ['c', 'c', 5, null, 'gone', 'b'], ['a', 'd']), 'ab bc cd')
+  assert.equal(read('b', 7, {}), '')
+  assert.deepEqual(readSkills(skills), skills)
 })
 
 test('a skill is found by its name or note, with all the words, and names come first', () => {

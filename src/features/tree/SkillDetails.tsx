@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type P
 import { BIN, PEN } from '../../ui/TileMenu.tsx'
 import { follow } from '../../ui/followPointer.ts'
 import { format } from '../../ui/format.ts'
-import { Icon, PLUS } from '../../ui/icons.tsx'
+import { CLOSE, Icon, PLUS } from '../../ui/icons.tsx'
 import { Moves } from '../../ui/moves.ts'
 import { PAGES, PageLink } from '../../ui/nav.tsx'
 import { openable, siteOf } from '../lms/links.ts'
@@ -10,8 +10,9 @@ import { countOf, percent, type Course } from '../lms/rules.ts'
 import { GRIP, dayText } from '../tasks/TaskParts.tsx'
 import type { Task } from '../tasks/rules.ts'
 import { addressOf } from '../tools/rules.ts'
+import { FindSkill } from './FindSkill.tsx'
 import type { EditSkills } from './SkillCard.tsx'
-import { DIFFICULTIES, addTo, changeIn, changeList, changeSkill, dropFrom, isLate, percentOf, putIn, timelineOf, wayOn, linesOf, filled, type Direction, type Resource, type Skill, type Step } from './rules.ts'
+import { DIFFICULTIES, addTo, canNeed, changeIn, changeList, changeSkill, dropFrom, isLate, isLearned, needsOf, percentOf, putIn, timelineOf, toggleNeed, wayOn, linesOf, filled, type Direction, type Resource, type Skill, type Skills, type Step } from './rules.ts'
 
 const OUT = 'M8 16L17 7M9.500 7H17v7.500'
 const TASK = PAGES.find((p) => p.path === '/tasks')!.icon
@@ -112,8 +113,8 @@ export function SkillDetails({ skill, courses, tasks, today, edit, toTasks }: { 
       <section aria-label="Difficulty">
         <h3>Difficulty</h3>
         <div className="skill-choice">
-          {(Object.keys(DIFFICULTIES) as (keyof typeof DIFFICULTIES)[]).map((one, i) => (
-            <button key={one} autoFocus={!i} className="quiet" aria-pressed={one === difficulty} onClick={() => edit('', (all) => changeSkill(all, id, { difficulty: one === difficulty ? undefined : one }))}>{DIFFICULTIES[one]}</button>
+          {(Object.keys(DIFFICULTIES) as (keyof typeof DIFFICULTIES)[]).map((one) => (
+            <button key={one} className="quiet" aria-pressed={one === difficulty} onClick={() => edit('', (all) => changeSkill(all, id, { difficulty: one === difficulty ? undefined : one }))}>{DIFFICULTIES[one]}</button>
           ))}
         </div>
       </section>
@@ -170,6 +171,34 @@ export function SkillDetails({ skill, courses, tasks, today, edit, toTasks }: { 
         {open === 'link' || changed ? linkForm(changed) : <button key="add" id="edit-link" className="skill-row" data-glide onClick={() => setOpen('link')}>Add a link</button>}
       </section>
     </div>
+  )
+}
+
+/** What to learn before a skill, found by name. */
+export function Needs({ tree, skills, skill: { id, name }, edit, go }: { tree: Skills; skills: Skill[]; skill: Skill; edit: EditSkills; go: (id: string) => void }) {
+  const needs = needsOf(tree, id)
+  const toggle = (other: Skill, what: string) => {
+    document.getElementById('find-skill')!.focus({ preventScroll: true })
+    edit(what, (all) => toggleNeed(all, id, other.id))
+  }
+  return (
+    <section className="skill-details" data-glide aria-label="Learn first">
+      {needs.length > 0 && (
+        <ul key="needs" className="skill-needs" data-glide>
+          {needs.map((s) => (
+            <li key={s.id} data-glide>
+              <button className="skill-row" onClick={() => go(s.id)}>
+                <i data-kind="skill" data-hollow={!isLearned(s)} /><span>{s.name}</span>
+                <small>{isLearned(s) ? 'Learned' : 'Not learned yet'}{s.steps ? `, ${percentOf(tree.standing.get(s.id)!.part)}%` : s.level > 0 && `, level ${s.level}`}</small>
+              </button>
+              <button className="quiet" aria-label={`Do not learn ${s.name} first`} title="Remove" onClick={() => toggle(s, `“${name}” no longer needs “${s.name}”`)}><Icon path={CLOSE} /></button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <FindSkill key="find" tree={tree} among={skills.filter((s) => canNeed(tree, id, s.id))} label="Add a skill to learn first" pick={(other) => toggle(tree.byId.get(other)!, `“${name}” now needs “${tree.byId.get(other)!.name}”`)} />
+      <p className="skill-hint">Learned means level 3 or 100% complete.</p>
+    </section>
   )
 }
 

@@ -45,8 +45,9 @@ const css = (c: Colour) => `rgb(${c[0] | 0} ${c[1] | 0} ${c[2] | 0})`
 const SIZES = Object.fromEntries(Object.entries(REMS).map(([kind, [among, entered]]) => [kind, [among, among * 1.3, entered]])) as Record<Kind, number[]>
 const LARGEST = Math.max(...Object.values(SIZES).flat())
 const CELL = 1.5
-/** The pictures of each kind: empty, which for a branch is all there is, full, finished, and the dark rim that goes under them. */
-const [EMPTY, FULL, DONE, RIM] = [0, 1, 2, 3]
+/** The pictures of each kind: empty, which for a branch is all there is, full, finished, the dark rim that goes under them, and hollow for a skill that waits. */
+const [EMPTY, FULL, DONE, RIM, HOLLOW] = [0, 1, 2, 3, 4]
+const PICTURES = 5
 const CHECK = new Path2D('M-0.25 0.02l0.17 0.17L0.26 -0.16')
 /** A branch is round, a set of skills square, and a skill a diamond. `half` is how far each reaches up and down from its middle. */
 const FORMS: Record<Kind, { path: Path2D; half: number }> = { branch: { path: new Path2D(), half: 0.54 }, set: { path: new Path2D(), half: 0.5 }, skill: { path: new Path2D(), half: 0.59 } }
@@ -96,6 +97,8 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
   let last = 0
   let colours = {} as Record<(typeof TOKENS)[number], Colour>
   let view = { scale: 1, x: 0, y: 0, dpr: 1 }
+  /** From what is learned first to what needs it, and how visible that is. `on` is false once it is no longer so. */
+  let links: { from: Id; to: Id; on: boolean; shown: number }[] = []
   const widths = new Map<string, number>()
   const calm = matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -174,6 +177,9 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
         busy = true
       }
     }
+    // Only those of the skill that is pointed at, or else looked at.
+    for (const l of links) l.shown = towards(l.shown, l.on && [l.from, l.to].includes(near ?? focus) ? 1 : 0)
+    links = links.filter((l) => l.on || l.shown)
     if (t === 1 && live.some((l) => l.leaving && (l.grown === 0 || l.now[SHAPE.alpha] === 0))) show(live.filter((l) => !l.leaving))
     if (t === 1 && live.every((l) => l.grown === 1 && l.turned === 1 && !l.leaving)) drawAwake()
     else {
@@ -181,6 +187,7 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
       clear()
       draw(live)
     }
+    drawLinks()
     frame = busy ? requestAnimationFrame(step) : 0
   }
 
@@ -309,12 +316,12 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
           const box = (cell / k) * (size / SIZES[kind][row])
           const start = whole(y - box / 2, top)
           const [a, b] = [from, to].map((n) => (n % 1 ? ((Math.round((start + n * box) * k + top) - top) / k - start) / box : n))
-          if (b > a) ctx.drawImage(sheet.canvas, (KINDS.indexOf(kind) * 4 + picture) * sheetCell, row * sheetCell + a * cell, cell, (b - a) * cell, whole(x - box / 2, left), start + a * box, box, (b - a) * box)
+          if (b > a) ctx.drawImage(sheet.canvas, (KINDS.indexOf(kind) * PICTURES + picture) * sheetCell, row * sheetCell + a * cell, cell, (b - a) * cell, whole(x - box / 2, left), start + a * box, box, (b - a) * box)
         }
         const { was, branch, turned } = l
         const filled = was.part + (branch.part - was.part) * turned
         const done = +(was.part === 1) + (+(branch.part === 1) - +(was.part === 1)) * turned
-        const node = (kind: Kind, alpha: number) => {
+        const node = ({ kind, waits }: Branch, alpha: number) => {
           const plain = kind === 'branch'
           ctx.globalAlpha = l.now[SHAPE.alpha] * alpha
           paste(kind, RIM)
@@ -322,15 +329,16 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
           // Filled from the bottom up.
           const line = plain || filled <= 0 ? 1 : filled >= 1 ? 0 : 0.5 + (FORMS[kind].half * (1 - 2 * filled)) / CELL
           if (plain || done < 1) {
-            paste(kind, EMPTY, 0, line)
+            paste(kind, waits ? HOLLOW : EMPTY, 0, line)
             paste(kind, FULL, line)
           }
           ctx.globalAlpha *= done
           if (done && !plain) paste(kind, DONE)
         }
-        // The new kind comes in over the old one, which only then goes, or the wood would show through both.
-        if (was.kind !== branch.kind && turned < 1) node(was.kind, Math.min(1, 2 - 2 * turned))
-        node(branch.kind, was.kind === branch.kind ? 1 : Math.min(1, 2 * turned))
+        const same = was.kind === branch.kind && was.waits === branch.waits
+        // The new look comes in over the old one, which only then goes, or the wood would show through both.
+        if (!same && turned < 1) node(was, Math.min(1, 2 - 2 * turned))
+        node(branch, same ? 1 : Math.min(1, 2 * turned))
       }
     }
 
@@ -361,17 +369,51 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
     ctx.globalAlpha = 1
   }
 
-  /** The four pictures of each kind of node, in each of its sizes. */
+  /** Thin lines with an arrow, over the tree. */
+  function drawLinks() {
+    const { scale, dpr, x, y } = view
+    const rem = 16 / scale
+    ctx.setTransform(scale * dpr, 0, 0, scale * dpr, x * dpr, y * dpr)
+    ctx.strokeStyle = css(colours.ink)
+    ctx.lineWidth = 0.125 * rem
+    ctx.lineCap = ctx.lineJoin = 'round'
+    for (const { from, to, shown } of links) {
+      const [a, b] = [byId.get(from), byId.get(to)]
+      if (shown < 0.02 || !a || !b) continue
+      const [ax, ay, bx, by] = [a.now[12], a.now[13], b.now[12], b.now[13]]
+      const bend = { x: (ax + bx) / 2 - (by - ay) * 0.15, y: (ay + by) / 2 + (bx - ax) * 0.15 }
+      /** Just outside a node, on the way to the bend. */
+      const edge = (l: Live) => {
+        const [dx, dy] = [bend.x - l.now[12], bend.y - l.now[13]]
+        const by = Math.min(0.5, ((l.now[SHAPE.size] * 0.75 + 0.25) * rem) / (Math.hypot(dx, dy) || 1))
+        return [l.now[12] + dx * by, l.now[13] + dy * by]
+      }
+      const [start, end] = [edge(a), edge(b)]
+      const heading = Math.atan2(end[1] - bend.y, end[0] - bend.x)
+      ctx.globalAlpha = shown * Math.min(a.grown * a.now[SHAPE.alpha], b.grown * b.now[SHAPE.alpha])
+      ctx.beginPath()
+      ctx.moveTo(start[0], start[1])
+      ctx.quadraticCurveTo(bend.x, bend.y, end[0], end[1])
+      for (const turn of [-2.6, 2.6]) {
+        ctx.moveTo(end[0], end[1])
+        ctx.lineTo(end[0] + Math.cos(heading + turn) * 0.625 * rem, end[1] + Math.sin(heading + turn) * 0.625 * rem)
+      }
+      ctx.stroke()
+    }
+    ctx.globalAlpha = 1
+  }
+
+  /** The pictures of each kind of node, in each of its sizes. */
   function drawSheet() {
     const { dpr } = view
     sheetCell = Math.ceil(LARGEST * 16 * dpr * CELL) + 2
-    sheet.canvas.width = sheetCell * KINDS.length * 4
+    sheet.canvas.width = sheetCell * KINDS.length * PICTURES
     sheet.canvas.height = sheetCell * 3
     KINDS.forEach((kind, k) => SIZES[kind].forEach((rems, row) => {
       const size = rems * 16 * dpr
       const middle = Math.ceil(size * CELL) / 2
-      for (const picture of kind === 'branch' ? [EMPTY, RIM] : [EMPTY, FULL, DONE, RIM]) {
-        const place = (by: number, down = 0) => sheet.setTransform(size * by, 0, 0, size * by, (k * 4 + picture) * sheetCell + middle, row * sheetCell + middle + size * down)
+      for (const picture of kind === 'branch' ? [EMPTY, RIM] : [EMPTY, FULL, DONE, RIM, HOLLOW]) {
+        const place = (by: number, down = 0) => sheet.setTransform(size * by, 0, 0, size * by, (k * PICTURES + picture) * sheetCell + middle, row * sheetCell + middle + size * down)
         const fill = (name: (typeof TOKENS)[number]) => {
           sheet.fillStyle = css(colours[name])
           sheet.fill(FORMS[kind].path)
@@ -384,7 +426,11 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
         place(1, 0.1)
         fill('low')
         place(1)
-        fill(kind === 'branch' ? 'branch' : picture === EMPTY ? 'rest' : picture === FULL ? 'lamp' : 'metal')
+        fill(kind === 'branch' ? 'branch' : picture === EMPTY || picture === HOLLOW ? 'rest' : picture === FULL ? 'lamp' : 'metal')
+        if (picture === HOLLOW) {
+          place(0.6)
+          fill('wall')
+        }
         if (picture !== DONE) continue
         sheet.strokeStyle = css(colours['lit-ink'])
         sheet.lineWidth = 0.07
@@ -478,7 +524,7 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
       const firstNew = Math.min(...branches.filter((b) => !was.has(b.id)).map((b) => b.depth))
       const staying = branches.map((branch): Live => {
         const old = was.get(branch.id)
-        const changed = old && (old.branch.name !== branch.name || old.branch.kind !== branch.kind || old.branch.part !== branch.part)
+        const changed = old && (old.branch.name !== branch.name || old.branch.kind !== branch.kind || old.branch.part !== branch.part || old.branch.waits !== branch.waits)
         const motion = old
           ? { grown: old.grown, growFrom: old.grown, growTo: 1, growStart: now, growTime: 400 }
           : way === 'in'
@@ -505,6 +551,13 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
       moveStart = now
       rested = false
       show([...leaving, ...staying])
+      wake()
+    },
+    link(next: [Id, Id][]) {
+      const old = new Map(links.map((l) => [`${l.from} ${l.to}`, l]))
+      const now = next.map(([from, to]) => ({ from, to, on: true, shown: old.get(`${from} ${to}`)?.shown ?? 0 }))
+      const kept = new Set(now.map((l) => `${l.from} ${l.to}`))
+      links = [...now, ...links.filter((l) => !kept.has(`${l.from} ${l.to}`)).map((l) => ({ ...l, on: false }))]
       wake()
     },
     point(id: Id | null) {

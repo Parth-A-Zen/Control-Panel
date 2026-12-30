@@ -6,7 +6,7 @@ import type { Task } from '../tasks/rules.ts'
 import { SkillCard, type EditSkills, type Open } from './SkillCard.tsx'
 import { layout, type Branch, type Id } from './branches.ts'
 import { painter } from './canvas.ts'
-import { addStepTask, editSkills, originAt, parentOf, pathTo, saidOf, treeOf, withTasks, type Skill, type TreeData } from './rules.ts'
+import { addStepTask, editSkills, isWaiting, needsOf, originAt, parentOf, pathTo, saidOf, treeOf, withTasks, type Skill, type TreeData } from './rules.ts'
 import './tree.css'
 
 type Edit = (state: State) => State
@@ -53,7 +53,7 @@ export function Tree({ leaves, growth, origin, skills: saved = NONE, courses = N
   const setOpen = (what: Open) => setOpened({ id: focus, what })
 
   // Only what is drawn counts, so that writing a note does not redraw the tree.
-  const drawn = useMemo(() => JSON.stringify(skills.map((s) => [s.id, s.parent, s.name, all.standing.get(s.id)!.kind, all.standing.get(s.id)!.part])), [skills])
+  const drawn = useMemo(() => JSON.stringify(skills.map((s) => [s.id, s.parent, s.name, all.standing.get(s.id)!.kind, all.standing.get(s.id)!.part, isWaiting(all, s)])), [skills])
   const branches = useMemo(() => layout(all, focus, origin), [drawn, focus, origin])
 
   // When the tree is wider than the screen, start where it is rooted.
@@ -76,6 +76,7 @@ export function Tree({ leaves, growth, origin, skills: saved = NONE, courses = N
     else if (shown.current.branches !== branches) paint.current!.turn(branches, focus, all)
     shown.current = { branches, look }
   }, [branches, times, leaves, growth, origin])
+  useLayoutEffect(() => paint.current!.link(skills.flatMap((s) => needsOf(all, s.id).map((need): [Id, Id] => [need.id, s.id]))), [skills])
 
   useEffect(() => {
     // Choosing the tree again while it is showing grows it afresh.
