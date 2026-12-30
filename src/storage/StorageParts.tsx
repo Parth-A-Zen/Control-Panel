@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { Icon, CLOSE, FOLDER } from '../ui/icons.tsx'
+import { Icon, FOLDER } from '../ui/icons.tsx'
 import { Moves } from '../ui/moves.ts'
 import { PageLink } from '../ui/nav.tsx'
-import { chooseFolder, reconnect, useStorage, type Question } from './sync.ts'
+import { reconnect, useStorage, type Question } from './sync.ts'
 import './storage.css'
 
-/** On every page, as long as the folder cannot be reached. A tool in a tab of its own has no settings to go to. */
+/** On every page, when saving in the folder goes wrong. A folder that only waits for the browser's permission is told in Settings alone. A tool in a tab of its own has no settings to go to. */
 export function StorageNotice({ alone = false }: { alone?: boolean }) {
-  const { at, name, why, unsaved } = useStorage()
+  const { at, name, why } = useStorage()
   const [text, button] = {
-    locked: [unsaved ? 'Your last changes are only in this browser, not in the folder yet.' : 'The folder is not connected.', 'Reconnect'],
     stuck: [`${why} Changes are kept in this browser.`, 'Try again'],
     asking: ['The folder and this browser have different data. Changes are only kept in this browser.', 'Choose'],
   }[at as string] ?? []
@@ -22,35 +21,6 @@ export function StorageNotice({ alone = false }: { alone?: boolean }) {
           <span key={text} data-glide><b>{name}</b> {text}</span>
           <button onClick={() => void reconnect()}><span key={button} data-glide>{button}</span></button>
         </div>
-      )}
-    </>
-  )
-}
-
-const ASKED = 'control-panel-folder-asked'
-/** Shown on Home until it is answered. */
-export function Invite() {
-  const { at, name } = useStorage()
-  const [asked, setAsked] = useState(() => {
-    try {
-      return !!localStorage.getItem(ASKED)
-    } catch {
-      return true // it could not be put away
-    }
-  })
-  const shown = at === 'off' && !name && !asked // with a name, its folder is still being opened
-  return (
-    <>
-      <Moves when={shown} />
-      {shown && (
-        <section className="storage-invite" aria-label="Storage">
-          <PageLink href="/settings#storage"><Icon path={FOLDER} /><span><b>Keep everything in a folder</b> on this computer, where you can see it.</span></PageLink>
-          <button onClick={() => void chooseFolder()}>Choose folder</button>
-          <button className="quiet" aria-label="Not now" title="Not now" onClick={() => {
-            localStorage.setItem(ASKED, '1')
-            setAsked(true)
-          }}><Icon path={CLOSE} /></button>
-        </section>
       )}
     </>
   )
