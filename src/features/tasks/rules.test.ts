@@ -474,6 +474,12 @@ test('inside a task that repeats, a step that repeats comes along once, on a day
   assert.deepEqual(brief(toggleTask(s, 'x', NOW)).filter((b) => b.endsWith('repeats')), ['x@2026-12-31 repeats', 'y@2026-12-31 repeats'])
 })
 
+test('a step that repeats still does when it was moved above the one finished before it', () => {
+  const s = toggleTask(addTask(repeated(daily), { id: 'y', title: 'y', day: NOW, time: '', parent: 'x', repeat: daily }), 'y', NOW)
+  const moved = moveTask(s, 'y@2026-12-31', { book: s.books[0].id, parent: 'x', before: 'y' })
+  assert.deepEqual(openOnes(toggleTask(moved, 'x', NOW)).map((t) => [t.id, t.day, t.repeat]), [['x@2026-12-31', '2026-12-31', daily], ['y@2026-12-31.2', '2026-12-31', daily]])
+})
+
 test('a step never comes back on a day that has passed', () => {
   const s = addTask(repeated(daily), { id: 'y', title: 'y', day: '2026-12-20', time: '', parent: 'x' })
   assert.equal(openOnes(toggleTask(s, 'x', NOW))[1].day, NOW)

@@ -265,7 +265,8 @@ export function CalendarPage({ view, state, now, chosen, setChosen, change, upda
           toggle={(valid) => {
             const typed = (s: State) => (valid ? edited(s, card.id!, card.values) : s)
             const { tasks } = typed(state)
-            change(toggleText(tasks.find((t) => t.id === card.id)!, tasks, today), (s) => toggleTask(typed(s), card.id!, today))
+            const now = tasks.find((t) => t.id === card.id)
+            if (now) change(toggleText(now, tasks, today), (s) => toggleTask(typed(s), now.id, today))
           }}
           remove={() =>
             task

@@ -208,9 +208,9 @@ const rootOf = (id: string) => id.replace(/@[\d.-]+$/, '')
 function nextOf(tasks: Task[], task: Task, day: string, today: string, taken: Set<string>): Task[] {
   const inside = branchOf(tasks, task.id)
   const all = tasks.filter((t) => inside.has(t.id))
-  // Of a step that itself repeats only the last goes along, and not those closed before it.
+  // Of a step that itself repeats only the one that still does goes along, or else the last one open, wherever it was moved to.
   const row = (t: Task) => `${t.parent} ${rootOf(t.id)}`
-  const last = new Map(all.map((t) => [row(t), t]))
+  const last = new Map(all.toSorted((a, b) => +!!a.repeat - +!!b.repeat || +!a.done - +!b.done).map((t) => [row(t), t]))
   const old = branchOf(tasks, new Set(all.filter((t) => last.get(row(t)) !== t).map((t) => t.id)))
   const later = dayNumber(day) - dayNumber(task.day)
   const dayOf = (t: Task) => {
