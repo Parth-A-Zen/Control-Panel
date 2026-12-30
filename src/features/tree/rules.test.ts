@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { BLANK, aboutState, initialState, parseState, stateText } from '../../core/state.ts'
 import { goBack } from '../files/rules.ts'
-import { addSkill, canMove, changeSkill, deleteSkill, deletedSkill, isWithin, kindsFor, kindsIn, levelAt, moveSkill, parentOf, pathTo, readSkills, saidOf, setKind, stepSkill, toggleCourse, treeOf, usualIn, type Kind, type Skill } from './rules.ts'
+import { addSkill, addTo, canMove, changeIn, changeList, changeSkill, deleteSkill, deletedSkill, dropFrom, isLate, isWithin, kindsFor, kindsIn, levelAt, moveSkill, parentOf, pathTo, putIn, readSkills, saidOf, setKind, stepSkill, timelineOf, toggleCourse, treeOf, usualIn, type Kind, type Skill, type Step } from './rules.ts'
 
 /** 'a b/a c/b' is a, with b in it, and c in that. */
 const make = (text: string): Skill[] => text.split(' ').filter(Boolean).map((one) => {
@@ -223,4 +223,120 @@ test('a skill knows what it is inside of', () => {
   assert.equal(parentOf(tree, 'a'), '')
   assert.ok(isWithin(tree, 'c', 'a') && isWithin(tree, 'c', 'c') && isWithin(tree, 'c', ''))
   assert.ok(!isWithin(tree, 'a', 'c') && !isWithin(tree, 'd', 'a'))
+})
+
+const steps = (text: string) => text.split(' ').map((one) => ({ id: one.replace('!', ''), name: one.replace('!', '').toUpperCase(), ...(one.endsWith('!') && { done: true as const }) }))
+const FULL: Skill = {
+  id: 'c', parent: 'b', name: 'C', level: 4, note: 'n', courses: ['x'], difficulty: 'hard', start: '2026-01-01', finish: '2026-02-01',
+  links: [{ id: 'l1', name: 'Docs', url: 'https://example.com/' }],
+  steps: [{ id: 's1', name: 'Read', done: '2026-01-07', day: '2026-01-05' }, { id: 's2', name: 'Write' }],
+}
+
+test('all that a skill can have is read as it is, and is not there until it is used', () => {
+  const all = [...make('a b/a'), FULL]
+  assert.deepEqual(readSkills(all), all)
+  const text = stateText({ ...initialState, skills: all })
+  assert.equal(stateText(parseState(text)), text)
+  assert.deepEqual(Object.keys(addSkill([], { id: 'a', name: 'A' })[0]), ['id', 'name', 'level'])
+})
+
+test('each damaged detail is repaired by itself, and the skill stays', () => {
+  const read = (more: object) => {
+    const [first] = readSkills([{ id: 'a', name: 'A', level: 2, ...more }])
+    assert.deepEqual(readSkills([first]), [first], 'the same the next time')
+    const { id, name, level, ...rest } = first
+    assert.deepEqual([id, name, level], ['a', 'A', 2])
+    return rest
+  }
+  for (const difficulty of ['', 'Hard', 5, null, {}]) assert.deepEqual(read({ difficulty }), {})
+  assert.deepEqual(read({ start: '2026-02-30', finish: '2026-02-01' }), { finish: '2026-02-01' })
+  assert.deepEqual(read({ start: 5, finish: null }), {})
+  for (const broken of [null, 5, {}, [], [null]]) assert.deepEqual(read({ steps: broken, links: broken }), {})
+  assert.deepEqual(read({ steps: [null, 'Read', { name: { a: 1 }, done: 'yes' }, { id: 's', name: 'X', day: 'soon', done: false, later: 1 }, { id: 's', name: 'Y', day: '2026-01-01' }, [1]] }).steps, [
+    { id: 'a-step-1', name: 'Read' },
+    { id: 'a-step-2', name: 'Untitled', done: true },
+    { id: 's', name: 'X', later: 1 },
+    { id: 's-', name: 'Y', day: '2026-01-01' },
+  ])
+  assert.deepEqual(read({ links: ['https://a.example/', { name: '', url: '' }, { name: 'Only a name', url: [] }, { id: 'l', name: 5, url: 'javascript:alert(1)' }] }).links, [
+    { id: 'a-link-1', name: '', url: 'https://a.example/' },
+    { id: 'a-link-2', name: 'Only a name', url: '' },
+    { id: 'l', name: '5', url: 'javascript:alert(1)' },
+  ], 'it is checked again where it opens')
+  const [one, two] = readSkills([{ id: 'a', steps: [{ id: 's', name: 'X' }] }, { id: 'b', steps: [{ id: 's', name: 'X' }] }])
+  assert.notEqual(one.steps![0].id, two.steps![0].id, 'a step can be found by its id alone')
+})
+
+test('with a path, a skill is as far as its steps, and its level is a thing of its own', () => {
+  const all = [...make('a b/a'), { ...FULL, steps: steps('p! q r') }, { id: 'd', parent: 'b', name: 'D', level: 5 }]
+  assert.deepEqual(standing(all, 'c'), ['skill', 1, 1 / 3])
+  assert.equal(saidOf(treeOf(all), 'c'), 'skill, level 4 of 5, 33% complete')
+  assert.equal(saidOf(treeOf(all), 'b'), 'skill set, 2 skills, 66%')
+  const none = ['p', 'q', 'r'].reduce((skills, id) => changeList(skills, 'c', 'steps', (list) => dropFrom(list, id)), all)
+  assert.ok(!('steps' in none[2]))
+  assert.equal(saidOf(treeOf(none), 'c'), 'skill, level 4 of 5')
+  assert.equal(saidOf(treeOf([...make('a b/a'), { ...FULL, level: 0, steps: steps('p q') }]), 'c'), 'skill, 0% complete')
+})
+
+test('an average is exact: all done is all, and no percent is lost in adding', () => {
+  const of = (...parts: string[]) => [...make('a b/a'), ...parts.map((text, i) => ({ id: `c${i}`, parent: 'b', name: 'C', level: 0, steps: steps(text) }))]
+  assert.deepEqual(standing(of(...Array(49).fill('x! y! z!')), 'b'), ['set', 49, 1])
+  assert.deepEqual(standing(of('x! y z', 'x! y z', 'x! y z'), 'b').slice(1), [3, 1 / 3])
+  for (let done = 0; done <= 10; done++) {
+    const tree = treeOf(levels('a b/a c/b d/b', { c: Math.min(done, 5), d: Math.max(0, done - 5) }))
+    assert.equal(saidOf(tree, 'b'), `skill set, 2 skills, ${done * 10}%`)
+  }
+  assert.equal(saidOf(treeOf(of('x! y! z', 'x! y! z!')), 'b'), 'skill set, 2 skills, 83%')
+})
+
+test('steps and links are added, changed, moved and deleted, each by its id', () => {
+  const path = (list: { id: string }[]) => list.map((s) => s.id).join('')
+  const all = ['p', 'q', 'r'].map((id): Step => ({ id, name: id }))
+  assert.equal(path(all.reduce<Step[]>(addTo, [])), 'pqr')
+  assert.equal(addTo(all, { id: 'q', name: 'again' }), all, 'once')
+  assert.deepEqual(changeIn(all, 'q', { done: '2026-01-02', day: '2026-01-01' })[1], { id: 'q', name: 'q', done: '2026-01-02', day: '2026-01-01' })
+  assert.deepEqual(changeIn(changeIn(all, 'q', { done: '2026-01-02' }), 'q', { done: undefined }), all)
+  assert.deepEqual(changeIn(all, 'gone', { name: 'x' }), all)
+  for (const [id, before, is] of [['r', 'p', 'rpq'], ['p', 'r', 'qpr'], ['p', null, 'qrp'], ['q', 'q', 'pqr'], ['gone', 'p', 'pqr'], ['p', 'gone', 'qrp']] as const) assert.equal(path(putIn(all, id, before)), is, `${id} before ${before}`)
+  const link = { id: 'l', name: 'Docs', url: 'https://example.com/' }
+  const linked = changeList(make('a b'), 'a', 'links', (list) => addTo(list, link))
+  assert.deepEqual(linked, [{ ...make('a')[0], links: [link] }, make('a b')[1]])
+  assert.deepEqual(changeList(linked, 'a', 'links', (list) => dropFrom(list, 'l')), make('a b'), 'nothing is left behind')
+})
+
+test('moving and deleting take all of it along, hidden where it is no skill', () => {
+  const all = [...make('a b/a z'), FULL]
+  const top = moveSkill(all, 'c', '')
+  const { parent: _, ...rest } = FULL
+  assert.deepEqual(top.at(-1), { ...rest, kind: 'skill' })
+  const set = setKind(top, 'c', 'set')
+  assert.deepEqual(standing(set, 'c'), ['set', 0, 0])
+  assert.deepEqual(readSkills(set), set)
+  assert.deepEqual(moveSkill(setKind(set, 'c', 'skill'), 'c', 'b').at(-1), { ...FULL, kind: 'skill' })
+  assert.deepEqual(readSkills(top), top)
+  const before = { ...initialState, skills: all }
+  assert.deepEqual(goBack({ ...before, skills: deleteSkill(all, 'a') }, before), before)
+})
+
+test('a step is late from the day after, until it is done', () => {
+  const late = (more: object) => isLate({ id: 's', name: 'S', ...more }, '2026-01-10')
+  assert.deepEqual([late({}), late({ day: '2026-01-10' }), late({ day: '2026-01-09' }), late({ day: '2026-01-09', done: true })], [false, false, true, false])
+})
+
+test('the timeline is made of the plan and today, in order', () => {
+  const line = (more: object, today = '2026-01-10') => timelineOf({ id: 'a', name: 'A', level: 0, ...more }, today).map(({ what, day, name, gap }) => `${name ?? what} ${day.slice(5)} ${Math.round(gap * 100)}`)
+  assert.deepEqual(line({}), [])
+  assert.deepEqual(line({ start: '2026-01-01' }), [], 'one day is no line')
+  assert.deepEqual(line({ start: '2026-01-01', finish: '2026-01-01', steps: [{ id: 's', name: 'S', day: '2026-01-01' }] }), [])
+  assert.deepEqual(line({ start: '2026-01-01', finish: '2026-01-21', steps: [{ id: 'q', name: 'Q', day: '2026-01-21' }, { id: 'p', name: 'P', day: '2026-01-06' }, { id: 'r', name: 'R' }, { id: 't', name: 'T', day: '2026-01-06' }] }), ['start 01-01 0', 'P 01-06 25', 'T 01-06 0', 'today 01-10 20', 'Q 01-21 55', 'finish 01-21 0'])
+  assert.deepEqual(line({ steps: [{ id: 'p', name: 'P', day: '2026-01-12' }, { id: 'q', name: 'Q', day: '2026-01-20' }] }), ['today 01-10 0', 'P 01-12 20', 'Q 01-20 80'])
+  assert.deepEqual(line({ start: '2026-01-12', finish: '2026-01-10' }), ['today 01-10 0', 'finish 01-10 0', 'start 01-12 100'], 'the wrong way round')
+})
+
+test('300 skills with 20 steps each are read and counted fast', () => {
+  const all: Skill[] = [...make('a b/a'), ...Array.from({ length: 300 }, (_, i): Skill => ({ id: `k${i}`, parent: 'b', name: 'K', level: 0, steps: Array.from({ length: 20 }, (_, n) => ({ id: `k${i}s${n}`, name: 'Step', ...(n % 2 && { done: true as const }) })) }))]
+  const from = performance.now()
+  assert.deepEqual(readSkills(all), all)
+  assert.deepEqual(standing(all, 'b'), ['set', 300, 0.5])
+  assert.ok(performance.now() - from < 500)
 })

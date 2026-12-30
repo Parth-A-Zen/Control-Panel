@@ -1,22 +1,23 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { BIN, PEN, TileMenu } from '../../ui/TileMenu.tsx'
 import { FOLDER, Icon } from '../../ui/icons.tsx'
-import { PageLink } from '../../ui/nav.tsx'
-import { countOf, isArchived, percent, type Course } from '../lms/rules.ts'
-import { KINDS, PIPS, addSkill, canMove, changeSkill, deleteSkill, deletedSkill, kindsFor, kindsIn, levelAt, moveSkill, parentOf, pathTo, progressOf, setKind, stepSkill, toggleCourse, usualIn, type Kind, type Skill, type Skills } from './rules.ts'
+import { isArchived, type Course } from '../lms/rules.ts'
+import { Completion, Form, NextStep, Resources, SkillDetails } from './SkillDetails.tsx'
+import { DIFFICULTIES, KINDS, PIPS, addSkill, canMove, changeSkill, deleteSkill, deletedSkill, kindsFor, kindsIn, levelAt, moveSkill, parentOf, pathTo, progressOf, setKind, stepSkill, toggleCourse, usualIn, type Kind, type Skill, type Skills } from './rules.ts'
 
 const LINES = 'M5 7h14M5 12h14M5 17h9'
+const STEPS = 'M4 7l1.500 1.500L9 5M4 16l1.500 1.500L9 14M13 7h7M13 16h7'
 const SHAPES = 'M12 4a3.500 3.500 0 100 7 3.500 3.500 0 000-7zM4 14h6v6H4zM17 13.500l3.500 3.500-3.500 3.500-3.500-3.500z'
 const CAP = 'M12 5L2.500 9.500 12 14l9.500-4.500zM6.500 11.500V16c1.500 1.500 3.500 2.200 5.500 2.200s4-.7 5.500-2.200v-4.500'
 
 /** Without words for it, there is nothing to undo. */
 export type EditSkills = (what: string, how: (skills: Skill[]) => Skill[]) => void
 /** What is open on the card: its menu, or one of the forms that menu leads to. */
-export type Open = 'menu' | 'name' | 'note' | 'courses' | 'move' | 'kind' | null
-type Props = { tree: Skills; skills: Skill[]; courses: Course[]; here?: Skill; open: Open; setOpen: (open: Open) => void; go: (id: string) => void; edit: EditSkills; across: string; down: string }
+export type Open = 'menu' | 'details' | 'name' | 'note' | 'courses' | 'move' | 'kind' | null
+type Props = { tree: Skills; skills: Skill[]; courses: Course[]; today: string; here?: Skill; open: Open; setOpen: (open: Open) => void; go: (id: string) => void; edit: EditSkills; across: string; down: string }
 
 /** The branch, set or skill being looked at, and the place to add more to it. From the main root it only adds. */
-export function SkillCard({ tree, skills, courses, here, open, setOpen, go, edit, across, down }: Props) {
+export function SkillCard({ tree, skills, courses, today, here, open, setOpen, go, edit, across, down }: Props) {
   /** What gets the focus once the page has changed. */
   const next = useRef('')
   // Not a layout effect, as a menu that has just opened takes the focus in its own effect.
@@ -31,10 +32,16 @@ export function SkillCard({ tree, skills, courses, here, open, setOpen, go, edit
   /** One that was put away is only offered to unlink it. */
   const offered = courses.filter((c) => !isArchived(c) || here?.courses?.includes(c.id))
   const own = here && tree.standing.get(here.id)!
-  const about = own ? [KINDS[own.kind][0], ...(own.kind === 'skill' ? [] : progressOf(own))] : []
+  const about = own ? [KINDS[own.kind][0], ...(own.kind !== 'skill' ? progressOf(own) : here.difficulty ? [DIFFICULTIES[here.difficulty]] : [])] : []
   /** What it can be. */
   const kinds = here ? kindsFor(tree, here.id) : []
   const linked = here?.courses?.flatMap((id) => courses.find((c) => c.id === id) ?? []) ?? []
+  /** Only a skill has more than its level, note and courses. */
+  const skill = own?.kind === 'skill' ? here : undefined
+  const { steps = [], links = [] } = skill ?? {}
+  /** Few enough to keep the card small. The rest is in the details. */
+  const few = links.slice(0, Math.max(0, 3 - linked.length))
+  const detailed = !!skill && open === 'details'
 
   const step = (by: -1 | 1, name: string, icon: string) => {
     const end = stepSkill(skills, here!.id, by) === skills
@@ -72,6 +79,7 @@ export function SkillCard({ tree, skills, courses, here, open, setOpen, go, edit
               {step(-1, 'Move earlier', 'M19 12H5M11 6l-6 6 6 6')}
               {step(1, 'Move later', 'M5 12h14M13 6l6 6-6 6')}
             </div>
+            {skill && <button onClick={() => setOpen('details')}><Icon path={STEPS} />Details</button>}
             <button onClick={() => setOpen('name')}><Icon path={PEN} />Rename</button>
             <button onClick={() => setOpen('note')}><Icon path={LINES} />Note</button>
             {kinds.length > 1 && <button onClick={() => setOpen('kind')}><Icon path={SHAPES} />Type</button>}
@@ -93,14 +101,18 @@ export function SkillCard({ tree, skills, courses, here, open, setOpen, go, edit
         {here && (
           <p key={`kind ${here.id} ${about}`} className="skill-kind" data-glide>{about.map((text) => <span key={text}>{text}</span>)}</p>
         )}
-        {own?.kind === 'skill' && here && (
-          <div key="level" className="pips" data-glide role="group" aria-label={`Level ${here.level} of 5`}>
+        {skill && (
+          <div key="level" className="pips" data-glide role="group" aria-label={`Level ${skill.level} of 5`}>
+            {steps.length > 0 && <span key="word" data-glide aria-hidden="true">Level</span>}
             {PIPS.map((n) => (
-              <button key={n} data-on={n <= here.level} aria-pressed={n === here.level} aria-label={`Level ${n}`} title={n === here.level ? 'One down' : `Level ${n}`} onClick={() => edit('', (all) => changeSkill(all, here.id, { level: levelAt(here.level, n) }))}><i /></button>
+              <button key={n} data-on={n <= skill.level} aria-pressed={n === skill.level} aria-label={`Level ${n}`} title={n === skill.level ? 'One down' : `Level ${n}`} onClick={() => edit('', (all) => changeSkill(all, skill.id, { level: levelAt(skill.level, n) }))}><i /></button>
             ))}
           </div>
         )}
-        {here && (open === 'courses' ? (
+        {steps.length > 0 && <Completion key="far" steps={steps} part={own!.part} />}
+        {detailed && <SkillDetails key="details" {...{ skill, courses: linked, today, edit }} />}
+        {steps.length > 0 && !detailed && <NextStep key="next" steps={steps} today={today} open={() => setOpen('details')} />}
+        {here && !detailed && (open === 'courses' ? (
           <Form key="courses" label="Courses" close={close}>
             <ul>
               {offered.map((c, i) => (
@@ -113,15 +125,9 @@ export function SkillCard({ tree, skills, courses, here, open, setOpen, go, edit
               ))}
             </ul>
           </Form>
-        ) : linked.length > 0 && (
-          <ul key="linked" className="skill-courses" data-glide aria-label="Courses">
-            {linked.map((c) => {
-              const { done, all } = countOf([c])
-              return <li key={c.id} data-glide><PageLink href={`/lms#${c.id}`}><span>{c.title}</span><b>{percent(done, all)}%</b></PageLink></li>
-            })}
-          </ul>
-        ))}
-        {here && (open === 'note' ? (
+        ) : linked.length + few.length > 0 && <Resources key="resources" courses={linked} links={few} />)}
+        {links.length > few.length && !detailed && <button key="more" className="skill-row" data-glide onClick={() => setOpen('details')}>{links.length - few.length} more</button>}
+        {here && !detailed && (open === 'note' ? (
           <Form key="note" label="Note" close={close}>
             {/* Saved as it is typed, like the note on Today. */}
             <textarea rows={5} autoFocus onFocus={(e) => e.target.setSelectionRange(e.target.value.length, e.target.value.length)} value={here.note ?? ''} onChange={(e) => { const note = e.target.value || undefined; edit('', (all) => changeSkill(all, here.id, { note })) }} placeholder="Note" aria-label="Note" />
@@ -148,6 +154,7 @@ export function SkillCard({ tree, skills, courses, here, open, setOpen, go, edit
           </Form>
         )}
       </div>
+      {detailed && <button key="done" className="skill-done" data-glide onClick={close}>Done</button>}
       {(!open || open === 'menu') && <AddSkill key="add" to={here} within={own?.kind} add={(name, kind) => {
         const id = crypto.randomUUID()
         edit(`Added “${name}”`, (all) => addSkill(all, { id, name, kind, parent: here?.id }))
@@ -167,23 +174,6 @@ function places(tree: Skills, id: string): [Skill, number][] {
     left.push(...(tree.inside.get(skill.id) ?? []).map((s): [Skill, number] => [s, depth + 1]).reverse())
   }
   return found
-}
-
-/** Without `save`, everything in it is saved as it is changed. */
-function Form({ label, save, close, button = 'Save', children }: { label: string; save?: (data: FormData) => void; close: () => void; button?: string; children: ReactNode }) {
-  return (
-    <form className="skill-form" data-glide aria-label={label} onSubmit={(e) => {
-      e.preventDefault()
-      save?.(new FormData(e.currentTarget))
-      close()
-    }}>
-      {children}
-      <div className="skill-form-end">
-        {save && <button type="button" className="quiet" onClick={close}>Cancel</button>}
-        <button>{save ? button : 'Done'}</button>
-      </div>
-    </form>
-  )
 }
 
 /** Each kind with its shape on the tree. Without `set`, the form around it asks what was chosen. */

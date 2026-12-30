@@ -12,6 +12,7 @@ type Edit = (state: State) => State
 type Props = TreeData & {
   skills?: Skill[]
   courses?: Course[]
+  today: string
   /** Makes a change and offers to undo it. */
   change: (what: string, change: Edit) => void
   update: (change: Edit) => void
@@ -19,7 +20,7 @@ type Props = TreeData & {
 const NONE: never[] = []
 
 /** A tree to travel through: any branch can be entered, and then has the whole screen. The canvas shows it; the unseen buttons make it work with a keyboard and a screen reader. */
-export function Tree({ leaves, growth, origin, skills = NONE, courses = NONE, change, update }: Props) {
+export function Tree({ leaves, growth, origin, skills = NONE, courses = NONE, today, change, update }: Props) {
   const [wanted, setFocus] = useState<Id>('')
   const [times, setTimes] = useState(0)
   /** What is open on the card, for the skill it was opened on. */
@@ -45,7 +46,7 @@ export function Tree({ leaves, growth, origin, skills = NONE, courses = NONE, ch
   const setOpen = (what: Open) => setOpened({ id: focus, what })
 
   // Only what is drawn counts, so that writing a note does not redraw the tree.
-  const drawn = useMemo(() => JSON.stringify(skills.map((s) => [s.id, s.parent, s.name, s.level, all.standing.get(s.id)!.kind])), [skills])
+  const drawn = useMemo(() => JSON.stringify(skills.map((s) => [s.id, s.parent, s.name, all.standing.get(s.id)!.kind, all.standing.get(s.id)!.part])), [skills])
   const branches = useMemo(() => layout(all, focus, origin), [drawn, focus, origin])
 
   // When the tree is wider than the screen, start where it is rooted.
@@ -143,7 +144,7 @@ export function Tree({ leaves, growth, origin, skills = NONE, courses = NONE, ch
       <h1 className="sr-only">Tree</h1>
       <p className="sr-only" role="status">{here && `${here.name}, ${saidOf(all, here.id)}`}</p>
       <SkillCard
-        {...{ tree: all, skills, courses, here, open, setOpen, go, edit }}
+        {...{ tree: all, skills, courses, today, here, open, setOpen, go, edit }}
         // Kept to the part of the screen the branches leave free.
         across={from.x === 0.5 ? (from.y ? 'left' : 'right') : (from.x === 1) === (from.y !== 0.5) ? 'left' : 'right'}
         down={from.y === 1 ? 'top' : 'bottom'}
