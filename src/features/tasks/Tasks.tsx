@@ -10,8 +10,8 @@ import { Details, STEPS } from './Details.tsx'
 import { Find } from './Find.tsx'
 import { NewTask, type Kept } from './NewTask.tsx'
 import { Box, SeveralBar, newChoice, startWith } from './Several.tsx'
-import { BELL, BOLT, DAY, DayPanel, GRIP, LeftActs, NOTES, REMIND_NAMES, STAR, TitleField, bookName, dayText, rescheduled, type TitleProps } from './TaskParts.tsx'
-import { NO_FILTER, addBook, addTask, after, branchOf, cancelTask, cancelled, deleteBook, deleteTask, editTask, findTasks, groupTasks, isFilter, isFinished, isImportant, isLeftOver, isUrgent, lengthText, moveBook, moveTask, outline, placeTask, renameBook, stepTask, toggleTask, deleted, toggled, type Place, type Row, type Task } from './rules.ts'
+import { BELL, BOLT, DAY, DayPanel, GRIP, LeftActs, NOTES, REMIND_NAMES, REPEAT, STAR, TitleField, bookName, cancelText, dayText, repeatText, rescheduled, toggleText, type TitleProps } from './TaskParts.tsx'
+import { NO_FILTER, addBook, addTask, after, branchOf, cancelTask, deleteBook, deleteTask, editTask, findTasks, groupTasks, hasReminder, isFilter, isFinished, isImportant, isLeftOver, isUrgent, lengthText, moveBook, moveTask, outline, placeTask, renameBook, stepTask, toggleTask, deleted, type Place, type Row, type Task } from './rules.ts'
 import './tasks.css'
 
 type Edit = (state: State) => State
@@ -193,7 +193,7 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
   }
   const cancel = (task: Task) => {
     focusBeside(task.id)
-    change(cancelled(task, state.tasks), (s) => cancelTask(s, task.id, today))
+    change(cancelText(task, state.tasks, today), (s) => cancelTask(s, task.id, today))
     setPanel(null)
   }
   const details = detailed && (
@@ -282,7 +282,7 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
     const late = isLeftOver(t, today)
     const left = late && !book
     const day = t.day && (book || found || t.day !== today) && dayText(t.day, today)
-    const marks = [isImportant(t.area) && ['Important', STAR], isUrgent(t.area) && ['Urgent', BOLT], t.remind !== undefined && [`Reminder, ${REMIND_NAMES[t.remind].toLowerCase()}`, BELL], t.notes && ['Notes', NOTES]].filter((m) => !!m)
+    const marks = [isImportant(t.area) && ['Important', STAR], isUrgent(t.area) && ['Urgent', BOLT], hasReminder(t) && [`Reminder, ${REMIND_NAMES[t.remind!].toLowerCase()}`, BELL], t.repeat && !t.done && [repeatText(t.repeat), REPEAT], t.notes && ['Notes', NOTES]].filter((m) => !!m)
     const forDay = { 'aria-expanded': panel === t.id, onClick: () => setPanel(panel === t.id ? null : t.id) }
     const more = <button className="quiet row-more" disabled={selecting} aria-label={`Details of ${t.title}`} aria-expanded={detailed?.id === t.id} onClick={() => { setPanel(null); setTrail(detailed?.id === t.id ? [] : [t.id]) }}><Icon path={MORE} /></button>
     return (
@@ -310,7 +310,7 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
         )}
         <Box choice={choice} selecting={selecting} id={t.id} title={t.title} checked={!!t.done} disabled={isDraft} aria-label={t.title || 'New task'} onChange={(e) => {
           if ((left || found) && e.target.matches(':focus-visible')) focusBeside(t.id)
-          change(toggled(t, state.tasks), (s) => toggleTask(s, t.id, today))
+          change(toggleText(t, state.tasks, today), (s) => toggleTask(s, t.id, today))
         }} />
         {editing === t.id ? <TitleField id={t.id} title={t.title} {...title} /> : (
           <button className="task" id={`task-${t.id}`} inert={selecting} data-edited={edited.current === t.id} aria-description="Edit" onClick={() => { stop(); setEditing(t.id) }}>{t.title}</button>

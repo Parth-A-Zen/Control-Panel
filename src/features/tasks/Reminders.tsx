@@ -3,9 +3,9 @@ import type { State } from '../../core/state.ts'
 import { clockAt } from '../../ui/format.ts'
 import { Icon } from '../../ui/icons.tsx'
 import { Moves } from '../../ui/moves.ts'
-import { BELL, dayText } from './TaskParts.tsx'
+import { BELL, dayText, toggleText } from './TaskParts.tsx'
 import { lead, tell } from './notify.ts'
-import { LATER, cameAt, dueTasks, editTask, hasReminder, toggleTask, toggled, type Task } from './rules.ts'
+import { LATER, cameAt, dueTasks, editTask, hasReminder, toggleTask, type Task } from './rules.ts'
 import './reminders.css'
 
 /** More would cover the page. The rest comes up as these are dealt with. */
@@ -70,7 +70,7 @@ export function Reminders({ state, now, today, update, change }: Props) {
             <i><Icon path={BELL} /></i>
             <p><b>{t.title}</b><span>{when(t)}</span></p>
             <div>
-              <button onClick={() => act(() => change(toggled(t, state.tasks), (s) => toggleTask(s, t.id, today)))}>Done</button>
+              <button onClick={() => act(() => change(toggleText(t, state.tasks, today), (s) => toggleTask(s, t.id, today)))}>Done</button>
               <button onClick={() => {
                 const again = Math.round((Date.now() + LATER) / 60000) * 60000 // the clock is looked at on the minute
                 act(() => update((s) => editTask(s, t.id, { again })))

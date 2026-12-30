@@ -1,4 +1,4 @@
-import { addDays, dateOf, isDay, isDone } from '../../core/dates.ts'
+import { addDays, dateOf, dayNumber, isDay, isDone } from '../../core/dates.ts'
 import type { State } from '../../core/state.ts'
 import { spread, type Period } from '../analytics/rules.ts'
 
@@ -14,14 +14,19 @@ export const areaOf = (important: boolean, urgent: boolean): Area => (important 
 /** How many minutes before a task its reminder can be. */
 export const REMINDERS = [0, 10, 60, 1440] as const
 export type Remind = (typeof REMINDERS)[number]
+/** When the next one comes. `days` are weekdays, 1 for Monday to 7 for Sunday. `on` is the wanted day of the month, so 31 is always the last one. `after` counts days from when this one is closed. */
+export type Repeat = { kind: 'day' } | { kind: 'week'; days: number[] } | { kind: 'month'; on: number } | { kind: 'after'; after: number }
+/** The most days `after` can be. */
+export const LONGEST = 365
 /**
  * `day` and `done` are local dates (YYYY-MM-DD); `day` is '' for no date. `time` is HH:MM, or '' for any time.
  * `parent` is the task this one is inside, always in the same book. Tasks side by side keep the order of the array.
  * `cancelled` is there only for one that was cancelled, on the day in `done`. So it is closed like a finished one, but does not count as finished.
  * `length` is how many whole minutes it takes, at most a day, and `notes` is plain text. Both are absent until used.
  * `remind` is absent without a reminder, and needs a day. `again` is the moment, in ms, a reminder that was put off comes back.
+ * `repeat` is absent without repeating, and needs a day. It goes over to the next one when that comes, so in a row of them only the last has it.
  */
-export type Task = { id: string; title: string; day: string; time: string; done: string | null; cancelled?: true; book: string; parent: string | null; folded: boolean; area: Area; remind?: Remind; again?: number; length?: number; notes?: string }
+export type Task = { id: string; title: string; day: string; time: string; done: string | null; cancelled?: true; book: string; parent: string | null; folded: boolean; area: Area; remind?: Remind; again?: number; length?: number; notes?: string; repeat?: Repeat }
 export type Book = { id: string; name: string }
 export type TasksData = {
   tasks: Task[]
@@ -139,9 +144,99 @@ export const cancelTask = (state: State, ids: Ids, today: string) => close(state
 /** Finishes several, with everything open inside them. Unlike ticking, this never reopens one. */
 export const finishTasks = (state: State, ids: Ids, today: string) => close(state, ids, { done: today })
 
-function close(state: State, ids: Ids, how: Pick<Task, 'done' | 'cancelled'>): State {
-  const branch = branchOf(state.tasks, ids)
-  return { ...state, tasks: state.tasks.map((t) => (branch.has(t.id) && !t.done ? sound({ ...t, ...how, remind: undefined }) : t)) }
+/** Every way to finish or cancel comes through here. One that repeats brings the next, unless what it is inside is closed along with it. */
+function close(state: State, ids: Ids, how: Pick<Task, 'cancelled'> & { done: string }): State {
+  const { tasks } = state
+  const branch = branchOf(tasks, ids)
+  const taken = new Set(tasks.map((t) => t.id))
+  const next = new Map(repeating(tasks, ids, how.done).map(([t, day]) => [t.id, nextOf(tasks, t, day, how.done, taken)]))
+  const over = branchOf(tasks, new Set(next.keys()))
+  // A step ticked in one that repeats keeps its reminder, for the next one.
+  const kept = branchOf(tasks, new Set(tasks.filter((t) => t.repeat && !t.done && !branch.has(t.id)).map((t) => t.id)))
+  return {
+    ...state,
+    tasks: tasks.flatMap((t) => {
+      const closed = branch.has(t.id) && !t.done ? sound({ ...t, ...how, remind: kept.has(t.id) ? t.remind : undefined }) : t
+      return [over.has(t.id) ? sound({ ...closed, remind: undefined, repeat: undefined }) : closed, ...(next.get(t.id) ?? [])]
+    }),
+  }
+}
+
+const weekday = (day: string) => dateOf(day).getDay() || 7
+const inMonth = (day: string) => Number(day.slice(8))
+/** What repeating starts as for a task on this day. */
+export const repeatFrom = (kind: Repeat['kind'], day: string): Repeat =>
+  kind === 'week' ? { kind, days: [weekday(day)] } : kind === 'month' ? { kind, on: inMonth(day) } : kind === 'after' ? { kind, after: 3 } : { kind }
+
+/** For a task that is still being made: where it repeats on the day it had, it goes along to another day. */
+export function repeatAlong(repeat: Repeat, from: string, to: string): Repeat {
+  return from && JSON.stringify(repeat) === JSON.stringify(repeatFrom(repeat.kind, from)) ? repeatFrom(repeat.kind, to) : repeat
+}
+
+/** The day of the next one, when one on `day` is closed today: never before today, and always after `day`. '' at the end of the calendar, past the year 9999. */
+export function nextDay(day: string, repeat: Repeat, today: string): string {
+  const least = day < today ? today : addDays(day, 1)
+  if (!isDay(least)) return ''
+  let next = least
+  if (repeat.kind === 'week') while (!repeat.days.includes(weekday(next))) next = addDays(next, 1)
+  if (repeat.kind === 'after' && dayNumber(today) + repeat.after > dayNumber(least)) next = addDays(today, repeat.after)
+  if (repeat.kind === 'month') {
+    const { on } = repeat
+    const inThat = (first: string) => {
+      const last = addDays(`${addDays(first, 31).slice(0, 8)}01`, -1)
+      return `${first.slice(0, 8)}${String(Math.min(on, inMonth(last))).padStart(2, '0')}`
+    }
+    const first = `${least.slice(0, 8)}01`
+    next = inThat(first)
+    if (next < least) next = inThat(`${addDays(first, 31).slice(0, 8)}01`)
+  }
+  return isDay(next) ? next : ''
+}
+
+/** Which of these bring a next one when they are closed, and on what day. */
+export function repeating(tasks: Task[], ids: Ids, today: string): [Task, string][] {
+  return topOf(tasks, setOf(ids)).flatMap((t) => {
+    const day = !t.done && t.repeat ? nextDay(t.day, t.repeat, today) : ''
+    return day ? [[t, day] as [Task, string]] : []
+  })
+}
+
+/** The id without the day that `nextOf` puts behind it, which is the same for all in a row. */
+const rootOf = (id: string) => id.replace(/@[\d.-]+$/, '')
+
+/** The next one, on `day`, with everything inside it open again. Its ids follow from the data, as a change can run twice. They are added to `taken`. */
+function nextOf(tasks: Task[], task: Task, day: string, today: string, taken: Set<string>): Task[] {
+  const inside = branchOf(tasks, task.id)
+  const all = tasks.filter((t) => inside.has(t.id))
+  // Of a step that itself repeats only the last goes along, and not those closed before it.
+  const row = (t: Task) => `${t.parent} ${rootOf(t.id)}`
+  const last = new Map(all.map((t) => [row(t), t]))
+  const old = branchOf(tasks, new Set(all.filter((t) => last.get(row(t)) !== t).map((t) => t.id)))
+  const later = dayNumber(day) - dayNumber(task.day)
+  const dayOf = (t: Task) => {
+    if (t === task) return day
+    if (!t.day || (t.repeat && !t.done && t.day > task.day && t.day > today)) return t.day
+    const next = t.repeat ? nextDay(t.day, t.repeat, today) : addDays(t.day, later)
+    return !isDay(next) ? t.day : next < today ? today : next
+  }
+  const ids = new Map(all.filter((t) => !old.has(t.id)).map((t) => {
+    let id = `${rootOf(t.id)}@${day}`
+    for (let n = 2; taken.has(id); n++) id = `${rootOf(t.id)}@${day}.${n}`
+    taken.add(id)
+    return [t.id, id]
+  }))
+  return all.flatMap((t) => (ids.has(t.id) ? sound({ ...t, id: ids.get(t.id)!, parent: ids.get(t.parent!) ?? t.parent, day: dayOf(t), done: null, again: undefined }) : []))
+}
+
+/** What is left of a repeat that may be damaged. */
+function soundRepeat(repeat: Repeat | undefined): Repeat | undefined {
+  const whole = (n: unknown, most: number) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= most
+  if (repeat?.kind === 'day') return repeat
+  if (repeat?.kind === 'month') return whole(repeat.on, 31) ? repeat : undefined
+  if (repeat?.kind === 'after') return whole(repeat.after, LONGEST) ? repeat : undefined
+  if (repeat?.kind !== 'week' || !Array.isArray(repeat.days)) return
+  const days = [...new Set(repeat.days)].filter((d) => whole(d, 7)).sort()
+  return days.length ? { ...repeat, days } : undefined
 }
 
 /** Without anything optional that makes no sense or is empty, or what is left of it. */
@@ -150,6 +245,9 @@ function sound(task: Task): Task {
   if (!Number.isInteger(length) || length! < 1 || length! > 1440) delete task.length
   if (typeof task.notes !== 'string' || !task.notes) delete task.notes
   if (!task.done || task.cancelled !== true) delete task.cancelled
+  const repeat = task.day ? soundRepeat(task.repeat) : undefined
+  if (repeat) task.repeat = repeat
+  else delete task.repeat
   if (!task.day || !REMINDERS.includes(remind!)) {
     delete task.remind
     delete task.again
@@ -164,7 +262,7 @@ export function deleteTask(state: State, ids: Ids): State {
 }
 
 /** A reminder goes along to another day or time, and one that was put off starts over. */
-export function editTask(state: State, ids: Ids, edit: Partial<Pick<Task, 'title' | 'day' | 'time' | 'folded' | 'remind' | 'again' | 'length' | 'notes'>>): State {
+export function editTask(state: State, ids: Ids, edit: Partial<Pick<Task, 'title' | 'day' | 'time' | 'folded' | 'remind' | 'again' | 'length' | 'notes' | 'repeat'>>): State {
   const all = setOf(ids)
   return {
     ...state,

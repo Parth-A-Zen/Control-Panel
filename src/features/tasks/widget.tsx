@@ -2,7 +2,8 @@ import { clockAt } from '../../ui/format.ts'
 import { Icon, PLUS } from '../../ui/icons.tsx'
 import { PageLink } from '../../ui/nav.tsx'
 import type { Widget } from '../home/widget.ts'
-import { leftOver, tasksFor, toggleTask, toggled, type Task } from './rules.ts'
+import { toggleText } from './TaskParts.tsx'
+import { leftOver, tasksFor, toggleTask, type Task } from './rules.ts'
 
 export const tasks: Widget = {
   id: 'tasks',
@@ -13,7 +14,7 @@ export const tasks: Widget = {
   bare: true,
   draw: ({ state, today, change, addTask, openDay }, { w, h }) => {
     const all = tasksFor(state.tasks, today, today)
-    const toggle = (t: Task) => change(toggled(t, state.tasks), (s) => toggleTask(s, t.id, today))
+    const toggle = (t: Task) => change(toggleText(t, state.tasks, today), (s) => toggleTask(s, t.id, today))
     const title = <h2><PageLink href="/today">Today</PageLink></h2>
     const left = leftOver(state.tasks, today).length
     // Not a link, as Today may still be on another day.
