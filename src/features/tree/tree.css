@@ -26,13 +26,24 @@
 .skills .skill-note { min-height: 2.75rem; margin: 0 -0.625rem; padding: 0.375rem 0.625rem; border-radius: 1rem; background: none; box-shadow: none; color: var(--muted); font-weight: 400; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
 .skills .skill-note:hover { background: var(--well); color: var(--ink); }
 
-.skills .add { flex-wrap: nowrap; }
+.kinds { flex: 0 0 calc(100% + 0.75rem); display: flex; justify-content: space-between; min-width: 0; margin: 0 -0.375rem; }
+.kinds label { position: relative; display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 0.625rem; border-radius: 1rem; color: var(--muted); font-weight: 600; white-space: nowrap; transition: background-color 0.15s, color 0.15s; }
+.kinds label:hover { background: var(--well); color: var(--ink); }
+.kinds label:has(:checked) { background: var(--metal); color: var(--lit-ink); }
+.kinds span::first-letter { text-transform: uppercase; }
+.kinds span { display: block; }
+.skills .kinds input { position: absolute; inset: 0; appearance: none; margin: 0; padding: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; }
+.kinds i { flex: none; width: 0.875rem; height: 0.875rem; border-radius: 28%; background: currentColor; }
+.kinds [data-kind='branch'] { width: 1.0625rem; height: 1.0625rem; border-radius: 50%; }
+.kinds [data-kind='skill'] { scale: 0.86; rotate: 45deg; }
+
+.skills .add { flex-wrap: wrap; }
 .skill-body + .add { margin-top: 0.75rem; }
 .skill-body:empty { display: none; }
 .skill-body:empty + .add { margin: 0; }
-.skills .add input { flex: 1 1 0; }
+.skills .add input:not([type='radio']) { flex: 1 1 0; }
 .skill-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
-.skills .skill-form :is(input:not([type='checkbox']), select, textarea) { width: 100%; min-height: 2.75rem; padding: 0.5rem 1.125rem; border: 1px solid var(--line); border-radius: 1.25rem; background: var(--well); color: inherit; font: inherit; }
+.skills .skill-form :is(input:not([type='checkbox'], [type='radio']), select, textarea) { width: 100%; min-height: 2.75rem; padding: 0.5rem 1.125rem; border: 1px solid var(--line); border-radius: 1.25rem; background: var(--well); color: inherit; font: inherit; }
 .skill-form ul { max-height: 40dvh; margin: 0 -0.375rem; padding: 0 0.375rem; overflow: hidden auto; }
 .skill-form label { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; cursor: pointer; line-height: 1.25; }
 .skill-form-end { display: flex; justify-content: flex-end; gap: 0.5rem; padding-bottom: 0.25rem; }
