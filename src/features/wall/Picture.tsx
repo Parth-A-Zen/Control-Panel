@@ -47,7 +47,7 @@ export function Picture({ id, file, again, loaded }: { id: string; file: string;
       if (near) return look.current()
       clearTimeout(timer)
       drop()
-    }, { rootMargin: '50%' })
+    }, { rootMargin: '50%', scrollMargin: '50%' })
     watch.observe(img)
     return () => {
       near = false

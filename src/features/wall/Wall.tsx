@@ -1,4 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import '@fontsource/caveat/latin-700.css'
+import '@fontsource/caveat/latin-ext-700.css'
+import '@fontsource/lilita-one/latin-400.css'
+import '@fontsource/lilita-one/latin-ext-400.css'
 import type { State } from '../../core/state.ts'
 import { keepOwn } from '../../storage/ownFiles.ts'
 import { latest } from '../../storage/stateStore.ts'
@@ -9,8 +13,10 @@ import { Icon, PLUS } from '../../ui/icons.tsx'
 import { Moves, calm } from '../../ui/moves.ts'
 import { Drop } from './Drop.tsx'
 import { Large, Picture } from './Picture.tsx'
+import { Writing, inFont } from './Writing.tsx'
+import { Zoom } from './Zoom.tsx'
 import { sizeOf } from './pictures.ts'
-import { arrange, boxOf, grow, hang, move, pictureName, raise, resize, takeDown, titleOf, typeOf, type Corner, type Poster, type Spot } from './rules.ts'
+import { FONTS, arrange, blankText, boxOf, grow, hang, move, pictureName, raise, resize, takeDown, titleOf, typeOf, type Corner, type Poster, type Spot } from './rules.ts'
 import './store.ts'
 import './wall.css'
 
@@ -36,6 +42,9 @@ const REST = 350
 const SLIP = 10
 const STEP = 0.02
 const GROW = 1.1
+/** How large new letters are on the screen. */
+const LETTERS = 40
+const FONT_NAMES: Record<(typeof FONTS)[number], string> = { classic: 'Classic', plain: 'Plain', hand: 'Handwritten', bold: 'Bold' }
 const KEYS: Record<string, (p: Poster) => Poster> = {
   ArrowLeft: (p) => move(p, -STEP, 0),
   ArrowRight: (p) => move(p, STEP, 0),
@@ -47,7 +56,7 @@ const KEYS: Record<string, (p: Poster) => Poster> = {
 }
 
 const bottomOf = (p: Spot) => p.y + boxOf(p).h
-const styleOf = (p: Poster) => ({ '--across': p.x, '--down': p.y, '--wide': p.w, '--shape': p.shape, zIndex: p.z })
+const styleOf = (p: Poster) => ({ '--across': p.x, '--down': p.y, '--wide': p.w, '--shape': p.shape, ...(p.em && { '--em': p.em }), zIndex: p.z })
 
 const whyNot = (e: unknown) => ((e as Error | null)?.name === 'QuotaExceededError' ? 'Storage is full.' : 'This browser could not store it.')
 
@@ -61,6 +70,9 @@ export function Wall({ state, today, change, arrive, tell }: Props) {
   const [active, setActive] = useState('')
   const [large, setLarge] = useState('')
   const [adding, setAdding] = useState(0)
+  /** The text being written, and one that is not on the wall yet. */
+  const [writing, setWriting] = useState('')
+  const [draft, setDraft] = useState<Poster | null>(null)
   const face = useRef<HTMLUListElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
 
@@ -72,7 +84,7 @@ export function Wall({ state, today, change, arrive, tell }: Props) {
     return () => removeEventListener('focus', onFocus)
   }, [])
 
-  const hung = wall.map((p) => move({ ...p, shape: shapes.get(p.file) ?? p.shape }, 0, 0))
+  const hung = (draft ? [...wall, draft] : wall).map((p) => move({ ...p, shape: shapes.get(p.file) ?? p.shape }, 0, 0))
   const deep = Math.max(0, ...hung.map(bottomOf))
 
   /** What gets the focus, and what has to be in sight, once the page has changed. */
@@ -89,6 +101,11 @@ export function Wall({ state, today, change, arrive, tell }: Props) {
     const top = face.current!.getBoundingClientRect().top + el.offsetTop
     const above = top - 96
     const by = above < 0 ? above : Math.min(above, Math.max(0, top + el.offsetHeight + 40 - innerHeight))
+    // And sideways, on a wall that is wider than the screen.
+    const side = face.current!.parentElement!
+    const before = face.current!.getBoundingClientRect().left + el.offsetLeft - side.getBoundingClientRect().left - 8
+    const along = before < 0 ? before : Math.min(before, Math.max(0, before + el.offsetWidth + 16 - side.clientWidth))
+    if (along) side.scrollBy({ left: along, behavior: calm() ? 'instant' : 'smooth' })
     if (by) scrollBy({ top: by, behavior: calm() ? 'instant' : 'smooth' })
   })
 
@@ -102,6 +119,31 @@ export function Wall({ state, today, change, arrive, tell }: Props) {
     focusNext.current = next ? `poster-${next.id}` : 'add-poster'
     setActive('')
     change(`Deleted “${titleOf(p)}”`, (s) => takeDown(s, p.id, today))
+  }
+
+  /** Drawn without React, which hears of it only at the end. */
+  const lay = (el: HTMLElement, next: Poster) => {
+    for (const [name, value] of Object.entries(styleOf(next))) if (name !== 'zIndex') el.style.setProperty(name, `${value}`)
+    face.current!.style.setProperty('--deep', `${Math.max(deep, bottomOf(next))}`)
+  }
+
+  const addText = () => {
+    tell('')
+    const id = crypto.randomUUID()
+    showNext.current = `poster-${id}`
+    setDraft({ ...blankText(id, LETTERS / face.current!.clientWidth, wall.map(boxOf)), z: Math.max(0, ...wall.map((p) => p.z)) + 1 })
+    setWriting(id)
+  }
+  const rewrite = (p: Poster, { x, y, w, shape, text, font, em }: Poster) => change(`Changed “${titleOf({ file: '', text })}”`, (s) => ({ ...s, wall: raise(s.wall ?? [], p.id, (old) => ({ ...old, x, y, w, shape, text, font, em })) }))
+  const written = (p: Poster, next: Poster, here: boolean) => {
+    const fresh = draft?.id === p.id
+    setWriting('')
+    setDraft(null)
+    if (here) focusNext.current = fresh && !next.text ? 'add-text' : `poster-${p.id}`
+    if (fresh) next.text && change(`Added “${titleOf(next)}”`, (s) => hang(s, [next]))
+    else if (!next.text) remove(p)
+    else if (next.text !== p.text) rewrite(p, next)
+    else lay(document.getElementById(`poster-${p.id}`)!.parentElement!, p)
   }
 
   /** Without a point, they go where nothing hangs yet. */
@@ -154,22 +196,23 @@ export function Wall({ state, today, change, arrive, tell }: Props) {
     if (e.button || !e.isPrimary) return
     const { currentTarget, pointerId, clientX, clientY } = e
     const el = currentTarget.closest<HTMLElement>('.poster')!
-    // Drawn without React, which hears of it only at the end.
-    const lay = (next: Poster) => {
-      for (const [name, value] of Object.entries(styleOf(next))) if (name !== 'zIndex') el.style.setProperty(name, `${value}`)
-      face.current!.style.setProperty('--deep', `${Math.max(deep, bottomOf(next))}`)
-    }
     const begin = () => {
       const [width, from] = [face.current!.clientWidth, scrollY]
+      const side = face.current!.parentElement!
+      const [start, { left, right }] = [side.scrollLeft, side.getBoundingClientRect()]
       let next = p
       let kept = false
       el.dataset.held = ''
       el.style.zIndex = `${raise(wall, p.id, (q) => q).find((q) => q.id === p.id)!.z}`
       follow({ button: 0, currentTarget, pointerId, clientX, clientY } as ReactPointerEvent<HTMLElement>, NOTHING, at, ({ x, y }) => {
         dragged.current = true
-        const [dx, dy] = [(x - clientX) / width, (y - clientY + scrollY - from) / width]
+        // Near the sides a wall that is wider than the screen comes along, as the page does up and down.
+        const was = side.scrollLeft
+        if (side.dataset.wide === 'true') side.scrollLeft += (Math.min(0, x - left - 72) + Math.max(0, x - right + 72)) / 5
+        const [dx, dy] = [(x - clientX + side.scrollLeft - start) / width, (y - clientY + scrollY - from) / width]
         next = corner ? resize(p, corner, dx, dy) : move(p, dx, dy)
-        lay(next)
+        lay(el, next)
+        return side.scrollLeft !== was
       }, () => {
         held.current = false
         delete el.dataset.held
@@ -177,7 +220,7 @@ export function Wall({ state, today, change, arrive, tell }: Props) {
         queueMicrotask(() => {
           if (kept) return
           const was = el.getBoundingClientRect()
-          lay(p)
+          lay(el, p)
           el.style.zIndex = `${p.z}`
           const is = el.getBoundingClientRect()
           if (dragged.current && !calm()) el.animate([{ translate: `${was.left - is.left}px ${was.top - is.top}px`, scale: was.width / is.width, transformOrigin: '0 0' }, { translate: '0px', scale: 1, transformOrigin: '0 0' }], GLIDE)
@@ -201,6 +244,7 @@ export function Wall({ state, today, change, arrive, tell }: Props) {
       quit.abort()
     }
     for (const type of ['pointerup', 'pointercancel'] as const) addEventListener(type, stop, { signal: quit.signal })
+    addEventListener('pointerdown', (d) => d.pointerId !== pointerId && stop(), { signal: quit.signal }) // two fingers zoom
     addEventListener('pointermove', (m) => Math.hypot(m.clientX - clientX, m.clientY - clientY) > SLIP && stop(), { signal: quit.signal })
   }
 
@@ -217,10 +261,11 @@ export function Wall({ state, today, change, arrive, tell }: Props) {
 
   return (
     <main className="wall-page">
-      <Moves when={`${active} ${adding > 0} ${shapes.size}`} />
+      <Moves when={`${active} ${adding > 0} ${shapes.size} ${writing}`} />
       <header>
         <h1>Achievements</h1>
         <button id="add-poster" onClick={() => chooser.current!.click()}><Icon path={PLUS} />Add poster</button>
+        <button id="add-text" onClick={addText}><Icon path={PLUS} />Add text</button>
         <input ref={chooser} id="poster-files" type="file" accept="image/*" multiple hidden onChange={(e) => {
           void add([...e.target.files!])
           e.target.value = '' // so that the same file can be chosen again
@@ -228,34 +273,46 @@ export function Wall({ state, today, change, arrive, tell }: Props) {
         <span role="status">{adding > 0 && <span data-glide>Adding</span>}</span>
       </header>
       <div className="wall">
-        <ul ref={face} aria-label="Posters">
+        <ul ref={face} aria-label="Posters and texts">
           {!hung.length && !adding && <li key="start" className="wall-empty" data-glide><label className="start" htmlFor="poster-files">Hang your first achievement</label></li>}
           {hung.map((p) => (
-            <li key={p.id} className="poster tile" data-glide style={styleOf(p) as CSSProperties}>
-              <button
-                id={`poster-${p.id}`}
-                className="poster-frame"
-                aria-label={titleOf(p)}
-                aria-describedby={`gone-${p.id}`}
-                aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Plus - Delete"
-                onPointerDown={(e) => grab(e, p)}
-                onClick={(e) => (e.detail && dragged.current) || setLarge(p.id)}
-                onContextMenu={(e) => dragged.current && e.preventDefault()}
-                onKeyDown={(e) => onKey(e, p)}
-              >
-                <Picture id={`gone-${p.id}`} file={p.file} again={`${folder.at} ${folder.name} ${looked}`} loaded={(shape) => {
-                  // Made smaller, it is never quite the same.
-                  if (Math.abs(shape / p.shape - 1) > 0.02) setShapes((all) => new Map(all).set(p.file, shape))
-                }} />
-              </button>
+            <li key={p.id} className="poster tile" data-glide data-writing={writing === p.id} style={styleOf(p) as CSSProperties}>
+              {writing === p.id ? (
+                <Writing p={p} lay={(next) => lay(document.getElementById(`poster-${p.id}`)!.parentElement!, next)} done={(next, here) => written(p, next, here)} />
+              ) : (
+                <button
+                  id={`poster-${p.id}`}
+                  className={p.text === undefined ? 'poster-frame' : 'poster-text'}
+                  aria-label={p.text === undefined ? titleOf(p) : p.text || 'Text'}
+                  aria-describedby={p.text === undefined ? `gone-${p.id}` : undefined}
+                  aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Plus - Delete"
+                  onPointerDown={(e) => grab(e, p)}
+                  onClick={(e) => (e.detail && dragged.current) || (p.text === undefined ? setLarge(p.id) : setWriting(p.id))}
+                  onContextMenu={(e) => dragged.current && e.preventDefault()}
+                  onKeyDown={(e) => onKey(e, p)}
+                >
+                  {p.text === undefined ? <Picture id={`gone-${p.id}`} file={p.file} again={`${folder.at} ${folder.name} ${looked}`} loaded={(shape) => {
+                    // Made smaller, it is never quite the same.
+                    if (Math.abs(shape / p.shape - 1) > 0.02) setShapes((all) => new Map(all).set(p.file, shape))
+                  }} /> : <span className="wall-letters" data-font={p.font}>{p.text}</span>}
+                </button>
+              )}
               {CORNERS.map((corner) => <i key={corner} className="poster-corner" data-corner={corner} onPointerDown={(e) => grab(e, p, corner)} />)}
               <TileMenu name={titleOf(p)} open={active === p.id} setOpen={(on) => setActive(on ? p.id : '')}>
+                {p.text !== undefined && FONTS.map((font) => (
+                  <button key={font} className="wall-letters" data-font={font} aria-pressed={p.font === font} onClick={() => {
+                    setActive('')
+                    focusNext.current = `poster-${p.id}`
+                    if (p.font !== font) void inFont(p, font).then((next) => rewrite(p, next))
+                  }}>{FONT_NAMES[font]}</button>
+                ))}
                 <button onClick={() => remove(p)}><Icon path={BIN} />Delete</button>
               </TileMenu>
             </li>
           ))}
         </ul>
       </div>
+      <Zoom face={face} />
       <Drop add={add} />
       <Large poster={hung.find((p) => p.id === large) ?? null} close={() => setLarge('')} />
     </main>

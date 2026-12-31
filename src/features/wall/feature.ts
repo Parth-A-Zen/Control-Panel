@@ -10,6 +10,10 @@ export const wall: Feature<WallData> = {
       ...('wall' in saved && { wall: readPosters(saved.wall) }),
       ...('wallGone' in saved && { wallGone: readGone(saved.wallGone) }),
     }),
-    about: ({ wall }) => (wall?.length ? `${wall.length} ${wall.length === 1 ? 'poster' : 'posters'}` : ''),
+    about: ({ wall = [] }) => {
+      const texts = wall.filter((p) => p.text !== undefined).length
+      const some = (n: number, what: string) => (n ? [`${n} ${what}${n === 1 ? '' : 's'}`] : [])
+      return [...some(wall.length - texts, 'poster'), ...some(texts, 'text')].join(', ')
+    },
   },
 }

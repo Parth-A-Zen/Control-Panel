@@ -15,6 +15,12 @@ export type Poster = {
   shape: number
   /** The highest one is on top. */
   z: number
+  /** Only on a piece of text, which has no picture, so its `file` is ''. This is what it says. */
+  text?: string
+  /** One of FONTS. One of another version stays, and shows as the first. */
+  font?: string
+  /** How wide the text is, counted in the size of its letters. */
+  em?: number
 }
 /** The picture of a deleted poster. */
 export type Gone = { file: string; day: string }
@@ -23,7 +29,7 @@ export type WallData = {
   wall?: Poster[]
   wallGone?: Gone[]
 }
-export type Spot = Pick<Poster, 'x' | 'y' | 'w' | 'shape'>
+export type Spot = Pick<Poster, 'x' | 'y' | 'w' | 'shape' | 'text' | 'em'>
 export type Box = { x: number; y: number; w: number; h: number }
 export type Corner = 'nw' | 'ne' | 'sw' | 'se'
 
@@ -35,6 +41,11 @@ export const MAX = 1 - 2 * EDGE
 /** As new ones are hung, and how far apart. */
 const USUAL = 0.24
 const GAP = 0.025
+/** The smallest letters. */
+export const SMALL = 0.012
+/** Where a line of text breaks, in the size of its letters. The same as in wall.css. */
+const WIDEST = 20
+export const FONTS = ['classic', 'plain', 'hand', 'bold'] as const
 /** How far down the wall can go. */
 const DEEP = 50
 
@@ -42,14 +53,16 @@ const clamp = (v: number, low: number, high: number) => Math.min(Math.max(v, low
 const round = (v: number) => Math.round(v * 1e4) / 1e4
 const down = (v: number) => Math.floor(v * 1e4 + 1e-6) / 1e4
 const number = (v: unknown, or: number) => (typeof v === 'number' && Number.isFinite(v) ? v : or)
-const shapeOf = (shape: number) => clamp(round(shape), 0.05, 20)
-const widthOf = (w: number, shape: number) => clamp(round(w), down(MIN / Math.max(1, shape)), down(MAX / Math.max(1, shape)))
+const isText = (p: Pick<Poster, 'text'>) => p.text !== undefined
+const shapeOf = (p: Spot) => clamp(round(p.shape), 0.05, isText(p) ? 2000 : 20)
+/** Text can be smaller than a picture, down to its smallest letters, and as high as it takes. */
+const widthOf = (w: number, p: Spot) => (isText(p) ? clamp(round(w), round(SMALL * p.em!), down(MAX)) : clamp(round(w), down(MIN / Math.max(1, p.shape)), down(MAX / Math.max(1, p.shape))))
 export const boxOf = ({ x, y, w, shape }: Spot): Box => ({ x, y, w: w + 2 * EDGE, h: w * shape + 2 * EDGE })
 
 /** On the wall, and never off its sides or its top. Gives the same for what it gave. */
 function settle<T extends Spot>(p: T): T {
-  const shape = shapeOf(p.shape)
-  const w = widthOf(p.w, shape)
+  const shape = shapeOf(p)
+  const w = widthOf(p.w, { ...p, shape })
   return { ...p, x: clamp(round(p.x), 0, down(1 - w - 2 * EDGE)), y: clamp(round(p.y), 0, DEEP), w, shape }
 }
 
@@ -62,17 +75,34 @@ export function resize<T extends Spot>(p: T, corner: Corner, dx: number, dy: num
   // The size whose corner is nearest to the pointer, as far as there is wall.
   const by = ((east ? dx : -dx) + (south ? dy : -dy) * p.shape) / (1 + p.shape ** 2)
   const room = Math.min((east ? 1 - x : x + w) - 2 * EDGE, south ? Infinity : (y + h - 2 * EDGE) / p.shape)
-  const next = widthOf(Math.min(p.w + by, down(room)), p.shape)
+  const next = widthOf(Math.min(p.w + by, down(room)), p)
   return settle({ ...p, w: next, x: east ? x : x + p.w - next, y: south ? y : y + (p.w - next) * p.shape })
 }
 
 /** Larger or smaller around its middle. */
 export function grow<T extends Spot>(p: T, by: number): T {
-  const w = widthOf(p.w * by, p.shape)
+  const w = widthOf(p.w * by, p)
   return w === p.w ? p : settle({ ...p, w, x: p.x + (p.w - w) / 2, y: p.y + ((p.w - w) * p.shape) / 2 })
 }
 
+/** Text of another size in its own letters, such as after more was written. The letters stay as large as they are, as far as the wall is wide enough. */
+export const fit = (p: Poster, { em, shape }: { em: number; shape: number }): Poster => settle({ ...p, em: round(em), shape, w: (p.w / p.em!) * em })
+/** Text with nothing written yet, with letters of a size, where there is room for a few words. */
+export function blankText(id: string, size: number, others: Box[]): Poster {
+  const place = freePlace({ w: Math.min(1, 10 * size + 2 * EDGE), h: 1.25 * size + 2 * EDGE }, others)
+  return settle({ id, file: '', ...place, w: size, shape: 1.25, z: 0, text: '', font: FONTS[0], em: 1 })
+}
+
 const covers = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+
+/** Where nothing hangs yet: from the top down, and in each row from the left. */
+function freePlace({ w, h }: { w: number; h: number }, others: Box[]) {
+  let [x, y] = [0, 0]
+  const low = Math.max(0, ...others.map((o) => o.y + o.h)) + GAP
+  const free = () => !others.some((o) => covers({ x: x - GAP / 2, y: y - GAP / 2, w: w + GAP, h: h + GAP }, o))
+  while (y < low && !free()) if ((x += 0.02) + w > 1) [x, y] = [0, y + 0.02]
+  return { x, y }
+}
 
 /** Hangs pictures side by side, in as many rows as that takes: around a point, or where nothing hangs yet. `long` is their longer side in pixels, as a tiny one looks bad when it is large. */
 export function arrange(pictures: { shape: number; long: number }[], at: { x: number; y: number } | null, others: Box[]): Spot[] {
@@ -97,14 +127,7 @@ export function arrange(pictures: { shape: number; long: number }[], at: { x: nu
   const first = tall
   endRow()
   const block = { w: Math.max(...wide), h: top - GAP }
-  let [x, y] = [0, 0]
-  if (at) [x, y] = [clamp(at.x - block.w / 2, 0, 1 - block.w), Math.max(0, at.y - (wide.length > 1 ? 0 : first / 2))]
-  else {
-    // From the top down, and in each row from the left.
-    const low = Math.max(0, ...others.map((o) => o.y + o.h)) + GAP
-    const free = () => !others.some((o) => covers({ x: x - GAP / 2, y: y - GAP / 2, w: block.w + GAP, h: block.h + GAP }, o))
-    while (y < low && !free()) if ((x += 0.02) + block.w > 1) [x, y] = [0, y + 0.02]
-  }
+  const { x, y } = at ? { x: clamp(at.x - block.w / 2, 0, 1 - block.w), y: Math.max(0, at.y - (wide.length > 1 ? 0 : first / 2)) } : freePlace(block, others)
   return spots.map((p) => settle({ ...p, x: p.x + x, y: p.y + y }))
 }
 
@@ -152,7 +175,8 @@ export function pictureName(name: string, code: string): string {
   const safe = [...start.replace(/[<>:"/\\|?*.\u0000-\u001f]/g, '-').trim()].slice(0, 100).join('')
   return `${safe || 'Poster'} ${code.slice(0, 8)}.${ending.toLowerCase()}`
 }
-export const titleOf = ({ file }: Pick<Poster, 'file'>) => file.replace(/( [0-9a-f]{8})?\.\w+$/, '') || 'Poster'
+/** For text, its first line. */
+export const titleOf = ({ file, text }: Pick<Poster, 'file' | 'text'>) => (text === undefined ? file.replace(/( [0-9a-f]{8})?\.\w+$/, '') || 'Poster' : text.trim().split('\n')[0] || 'Text')
 
 /** The pictures that can hang here, by the end of their name. */
 const TYPES = new Map(Object.entries({ png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp', svg: 'image/svg+xml' }))
@@ -171,6 +195,7 @@ export function readPosters(saved: unknown): Poster[] {
     w: number(p.w, USUAL),
     shape: number(p.shape, 1),
     z: number(p.z, 0),
+    ...(isText(p) && { text: textOf(p.text), font: typeof p.font === 'string' ? p.font : FONTS[0], em: clamp(round(number(p.em, 8)), 0.3, WIDEST) }),
   }))
 }
 

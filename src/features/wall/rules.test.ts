@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { BLANK, aboutState, initialState, parseState, stateText, type State } from '../../core/state.ts'
 import { goBack } from '../files/rules.ts'
-import { EDGE, MAX, MIN, arrange, boxOf, grow, hang, move, pictureName, picturesOf, raise, readGone, readPosters, resize, takeDown, titleOf, typeOf, type Box, type Poster } from './rules.ts'
+import { EDGE, FONTS, MAX, MIN, SMALL, arrange, blankText, boxOf, fit, grow, hang, move, pictureName, picturesOf, raise, readGone, readPosters, resize, takeDown, titleOf, typeOf, type Box, type Poster } from './rules.ts'
 
 const poster = (id: string, more: Partial<Poster> = {}): Poster => ({ id, file: `${id} 0123abcd.png`, x: 0.1, y: 0.1, w: 0.2, shape: 1.5, z: 1, ...more })
 const covers = (a: Box, b: Box) => a.x < b.x + b.w - 1e-9 && b.x < a.x + a.w - 1e-9 && a.y < b.y + b.h - 1e-9 && b.y < a.y + a.h - 1e-9
@@ -161,4 +161,60 @@ test('a picture gets a name of its own that says what it is', () => {
     assert.deepEqual(readGone([{ file: name, day: '2026-12-01' }]).length, 1)
   }
   assert.deepEqual(['a.png', 'b.JPEG', 'c.svg', 'd.html', 'e.pdf', 'png', 'f.constructor'].map((n) => !!typeOf(n)), [true, true, true, false, false, false, false])
+})
+
+const text = (id: string, more: Partial<Poster> = {}): Poster => poster(id, { file: '', text: 'Chess\nclub', font: 'hand', em: 5, w: 0.2, shape: 0.5, ...more })
+
+test('text is saved among the posters, and read as it was', () => {
+  const wall = [poster('a'), text('b'), text('c', { font: 'of a later version' })]
+  assert.deepEqual(readPosters(wall), wall)
+  const saved = stateText({ ...initialState, wall })
+  assert.equal(stateText(parseState(saved)), saved)
+  assert.match(aboutState({ ...initialState, wall }), /, 1 poster, 2 texts$/)
+  assert.match(aboutState({ ...initialState, wall: [text('b')] }), /, 1 text$/)
+  assert.deepEqual([titleOf(text('b')), titleOf(text('b', { text: '' }))], ['Chess', 'Text'])
+})
+
+test('damaged text is repaired, and what was written is never dropped', () => {
+  const read = readPosters([{ text: 'Kept' }, { text: 5, font: {}, em: -1, w: 90 }, { text: 'x', em: 1e9, shape: 1e9, w: 0 }, { text: null }])
+  assert.deepEqual(read.map((p) => p.text), ['Kept', '5', 'x', ''])
+  assert.equal(read[1].font, FONTS[0])
+  read.forEach(inside)
+  assert.deepEqual(readPosters(read), read)
+  const wall = [{ text: { a: 1 } }]
+  assert.deepEqual(parseState(JSON.stringify({ ...initialState, wall })), { ...initialState, damaged: [{ wall }] })
+})
+
+test('letters stay as large as they were when more is written, until the wall is full', () => {
+  const size = (p: Poster) => p.w / p.em!
+  const p = text('a', { x: 0.9 })
+  const more = fit(p, { em: 12, shape: 0.2 })
+  assert.ok(Math.abs(size(more) - size(p)) < 0.0001)
+  inside(more)
+  const full = fit({ ...p, w: 0.5 }, { em: 20, shape: 0.0625 })
+  assert.ok(full.w <= MAX && size(full) < 0.1)
+  inside(full)
+})
+
+test('new text goes where there is room for a few words', () => {
+  const others = [boxOf(poster('a', { x: 0, y: 0 })), boxOf(poster('b', { x: 0.5, y: 0.1 }))]
+  for (const size of [0.012, 0.03, 0.12]) {
+    const start = blankText('n', size, others)
+    const words = boxOf(fit(start, { em: 8, shape: 0.16 }))
+    assert.deepEqual([start.w, start.text], [size, ''])
+    assert.ok(!others.some((o) => covers(o, words)), `${size}`)
+    assert.deepEqual(readPosters([start]), [start])
+  }
+})
+
+test('text moves and resizes as a poster does, down to its smallest letters', () => {
+  const p = text('a', { x: 0.3, y: 0.3 })
+  const next = resize(p, 'se', 0.1, 0.05)
+  assert.ok(next.w > p.w && next.shape === p.shape && next.em === p.em && next.x === p.x)
+  let q = p
+  for (let i = 0; i < 60; i++) inside((q = grow(q, 1 / 1.1)))
+  assert.ok(Math.abs(q.w / q.em! - SMALL) < 0.0001)
+  const s = takeDown({ ...initialState, wall: [p] }, 'a', '2026-12-31')
+  assert.deepEqual([s.wall, s.wallGone], [[], []])
+  assert.deepEqual(picturesOf({ wall: [p] }, '2026-12-31'), { needed: [], gone: [] })
 })
