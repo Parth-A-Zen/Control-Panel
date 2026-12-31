@@ -1,15 +1,16 @@
 import { useState, type ClipboardEvent, type CSSProperties, type FormEvent } from 'react'
 import { addDays, dayNumber } from '../../core/dates.ts'
 import { BIN, PEN, TileMenu } from '../../ui/TileMenu.tsx'
-import { format, longDate } from '../../ui/format.ts'
-import { DOWN, Icon } from '../../ui/icons.tsx'
+import { format, longDate, sameYear } from '../../ui/format.ts'
+import { DOWN, Icon, PLUS } from '../../ui/icons.tsx'
 import { Moves } from '../../ui/moves.ts'
 import { PageLink } from '../../ui/nav.tsx'
 import { BOX, RETURN, weekText } from './Courses.tsx'
-import { lecturesFrom, openable } from './links.ts'
-import { BACK, Bar, CHECK, CourseForm, Emblem, LOWER, LectureForm, NEXT, OUT, SectionForm, Track, UP, linkName, plural, useFocusNext, verb } from './parts.tsx'
+import { Playlist } from './Playlist.tsx'
+import { LISTED, lecturesFrom, lecturesOfList, openable, playlistOf } from './links.ts'
+import { BACK, Bar, CHECK, CourseForm, Emblem, LOWER, LectureForm, NEXT, NOTE, OUT, SectionForm, Track, UP, linkName, plural, useFocusNext, verb } from './parts.tsx'
 import {
-  addLectures, changeLecture, changeSection, countIn, countOf, currentIn, deleteLecture, deleteSection, guessText, isArchived, isFinished, keyOf, lecturesOf, moveSection, paceOf, percent, putLecture, sizeOf, roomIn, stepLecture, timeOf, timeText, toggleLecture, weeksOf,
+  addLectures, changeLecture, changeSection, countIn, countOf, currentIn, deleteLecture, deleteSection, guessText, isArchived, isFinished, keyOf, lecturesOf, moveSection, paceOf, percent, planOf, putLecture, questionsIn, sizeOf, roomIn, stepLecture, timeOf, timeText, toggleLecture, weeksOf,
   type Course, type Lecture, type Section,
 } from './rules.ts'
 
@@ -17,15 +18,15 @@ import {
 const LONG = 30
 
 type Edit = (what: string, how: (course: Course) => Course) => void
-type Props = { course: Course; now: boolean; today: string; edit: Edit; archive: () => void; remove: () => void }
+type Props = { course: Course; /** A section to unfold. */ to?: string; now: boolean; today: string; edit: Edit; archive: () => void; remove: () => void }
 
-export function CoursePage({ course, now, today, edit, archive, remove }: Props) {
+export function CoursePage({ course, to, now, today, edit, archive, remove }: Props) {
   const next = currentIn(course)
   const lectures = lecturesOf(course)
   /** The ids of what is being changed: lectures, sections or the course. */
   const [editing, setEditing] = useState<string[]>([])
   const [menu, setMenu] = useState<string | null>(null)
-  const [open, setOpen] = useState(() => new Set(course.sections.filter((s) => lectures.length <= LONG || !s.lectures.length || s.lectures.includes(next!)).map((s) => s.id)))
+  const [open, setOpen] = useState(() => new Set(course.sections.filter((s) => s.id === to || lectures.length <= LONG || !s.lectures.length || s.lectures.includes(next!)).map((s) => s.id)))
   const focusNext = useFocusNext()
   const unfold = (id: string, on = true) => setOpen((all) => new Set(on ? [...all, id] : [...all].filter((o) => o !== id)))
   const start = (id: string) => {
@@ -38,6 +39,7 @@ export function CoursePage({ course, now, today, edit, archive, remove }: Props)
   }
   const menuOf = (id: string) => ({ open: menu === id, setOpen: (on: boolean) => setMenu(on ? id : null) })
   const link = course.from && openable(course.from)
+  const asks = questionsIn([course]).length
   const loose = sizeOf(course) - course.sections.reduce((n, s) => n + roomIn(s), 0)
 
   const row = (section: Section, l: Lecture, i: number) => {
@@ -72,6 +74,7 @@ export function CoursePage({ course, now, today, edit, archive, remove }: Props)
         <button className="lms-tick" role="checkbox" aria-checked={done} aria-label={`${l.title}, finished`} onClick={() => edit('', (c) => toggleLecture(c, l.id, today))}><i className="gem"><Icon path={CHECK} shown={done} /></i></button>
         <PageLink id={`at-${l.id}`} href={`/lms#${keyOf(course, l)}`} aria-current={l === next ? 'step' : undefined}>
           <span className="title">{l.title}</span>
+          {l.notes && <span key="note" className="lms-has" data-glide title="Has notes"><Icon path={NOTE} /><span className="sr-only">, has notes</span></span>}
           {l.minutes && <span className="when">{timeText(l.minutes)}</span>}
         </PageLink>
         <TileMenu name={l.title} {...menuOf(l.id)}>
@@ -124,9 +127,9 @@ export function CoursePage({ course, now, today, edit, archive, remove }: Props)
             {count.all > count.here && <Missing key="missing" count={count.all - count.here} />}
           </ol>
         )}
-        {shown && <AddLectures key="add" id={`add-${s.id}`} section={s.title} count={lectures.length} add={(made) => {
+        {shown && <AddLectures key="add" id={`add-${s.id}`} section={s.title} count={lectures.length} add={(made, more = '') => {
           const added = made.map((l) => ({ ...l, id: crypto.randomUUID() }))
-          edit(`Added ${added.length === 1 ? `“${added[0].title}”` : plural(added.length, 'lecture')}`, (c) => addLectures(c, s.id, added))
+          edit(`Added ${added.length === 1 ? `“${added[0].title}”` : plural(added.length, 'lecture')}${more}`, (c) => addLectures(c, s.id, added))
         }} />}
       </section>
     )
@@ -148,7 +151,9 @@ export function CoursePage({ course, now, today, edit, archive, remove }: Props)
             {course.about && <p>{course.about}</p>}
             <p className="when">
               {isArchived(course) && <span data-glide>Archived</span>}
+              {course.finish && !sizeOf(course) && <span data-glide>Finish by {shortDate(course.finish, today)}</span>}
               {link ? <a href={link} target="_blank" rel="noreferrer">{linkName(course.from!, link)}<Icon path={OUT} /><span className="sr-only">, opens a new tab</span></a> : course.from && <span>{course.from.name || course.from.url}</span>}
+              {asks > 0 && <PageLink data-glide href={`/lms#/quiz/${course.id}`}>Quiz, {plural(asks, 'question')}<Icon path={NEXT} /></PageLink>}
             </p>
           </div>
           {next && !isArchived(course) && <PageLink className="lms-button" href={`/lms#${keyOf(course, next)}`}>{verb(course)}<Icon path={NEXT} /></PageLink>}
@@ -172,6 +177,27 @@ export function CoursePage({ course, now, today, edit, archive, remove }: Props)
   )
 }
 
+const shortDate = (day: string, today: string) => format(day, { day: 'numeric', month: 'long', ...(!sameYear(day, today) && { year: 'numeric' }) })
+
+/** What it takes to finish in time. */
+function PlanPart({ course, today }: { course: Course; today: string }) {
+  const plan = planOf(course, today)
+  if (!plan || isArchived(course)) return null
+  const { left, days, week, each, share, short, reached } = plan
+  const time = timeOf([course])
+  const [day, passed] = [course.days ? 'study day' : 'day', course.finish! < today]
+  return (
+    <div className="lms-plan" data-glide>
+      <dt>Finish by {shortDate(course.finish!, today)}</dt>
+      <dd>
+        <b>{short ? `${left} to go` : `${weekText(Math.max(0.1, week))} a week`}</b>
+        {passed ? 'that day has passed' : !days ? 'no study day before then' : short ? `${plural(days, day)} left` : [time && guessText(time.left * share, time.leftGuessed), course.days && `${weekText(Math.max(0.1, each))} each study day`].filter(Boolean).join(', ')}
+        {days > 0 && reached !== null && <small>{reached ? 'Your pace gets you there' : 'Your pace is too slow for it'}</small>}
+      </dd>
+    </div>
+  )
+}
+
 /** How far the course is: of what is here, and of all of it. */
 function Standing({ course, today, at }: { course: Course; today: string; at?: string }) {
   const { done, here, all } = countOf([course])
@@ -188,6 +214,7 @@ function Standing({ course, today, at }: { course: Course; today: string; at?: s
         {here < all && <div data-glide><dt>What is here</dt><dd><b>{percent(done, here)}%</b>{here ? `${done} of ${here}` : 'nothing yet'}</dd></div>}
         {time && <div data-glide><dt>Time left</dt><dd><b>{guessText(time.left, time.leftGuessed)}</b>{guessText(time.done, time.doneGuessed)} done{(time.leftGuessed || time.doneGuessed) && <small>Unknown ones count as {timeText(time.average)}</small>}</dd></div>}
         {pace && <div data-glide><dt>Lately</dt><dd><b>{weekText(pace.week)} a week</b>{pace.until && `done about ${format(pace.until, far ? { month: 'long', year: 'numeric' } : { day: 'numeric', month: 'short' })}`}</dd></div>}
+        <PlanPart course={course} today={today} />
       </dl>
       {most > 0 && (
         <figure className="lms-weeks" data-glide>
@@ -234,16 +261,33 @@ function AddLine({ id, label, hint = label, button, add, typed, paste }: { id: s
   )
 }
 
-function AddLectures({ id, section, count, add }: { id: string; section: string; count: number; add: (made: ReturnType<typeof lecturesFrom>) => void }) {
+function AddLectures({ id, section, count, add }: { id: string; section: string; count: number; add: (made: ReturnType<typeof lecturesFrom>, more?: string) => void }) {
   const [many, setMany] = useState(1)
+  /** The playlist that the link typed here is to, and the one that is being read. */
+  const [list, setList] = useState<string | null>(null)
+  const [reading, setReading] = useState<string | null>(null)
+  const typed = (text: string) => {
+    const made = lecturesFrom(text, count)
+    setMany(made.length)
+    setList(made.length === 1 && made[0].links?.length === 1 ? playlistOf(made[0].links[0].url) : null)
+  }
+  /** Goes up to empty the field. */
+  const [round, setRound] = useState(0)
+  const focusNext = useFocusNext()
+  const stop = () => {
+    focusNext.current = id
+    setReading(null)
+  }
   return (
+    <>
     <AddLine
+      key={`line ${round}`}
       id={id}
       label={`New lecture in ${section}`}
       hint="New lecture, or Lecture 1 to 24"
       // Says it before it happens.
       button={many > 1 ? `Add ${many}` : 'Add'}
-      typed={(text) => setMany(lecturesFrom(text, count).length)}
+      typed={typed}
       add={(text) => add(lecturesFrom(text, count))}
       paste={(e) => {
         const text = e.clipboardData.getData('text')
@@ -252,5 +296,18 @@ function AddLectures({ id, section, count, add }: { id: string; section: string;
         add(lecturesFrom(text, count))
       }}
     />
+    {/* Nothing is asked of YouTube until this is pressed. */}
+    {list && !reading && <button type="button" className="quiet lms-more" data-glide onClick={() => setReading(list)}><Icon path={PLUS} />Add every video of the playlist</button>}
+    {reading && (
+      <Playlist key={reading} list={reading} close={stop} done={(videos, titles) => {
+        const made = lecturesOfList(videos, titles, count)
+        if (made.length) add(made, videos.length >= LISTED ? `, YouTube tells only the first ${LISTED}` : '')
+        setMany(1)
+        setList(null)
+        setRound(round + 1)
+        stop()
+      }} />
+    )}
+    </>
   )
 }

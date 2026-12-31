@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { initialState, parseState, stateText } from '../../core/state.ts'
 import { addDays } from '../../core/dates.ts'
 import {
-  addLectures, changeCourse, changeLecture, changeSection, countIn, guessText, countOf, courseNow, currentIn, deleteLecture, deleteSection, finishedIn, lecturesOf, moveCourse, moveSection, paceOf, percent, putLecture, readCourses, sizeOf, stepLecture, timeOf, timeText, toggleLecture, visit, weeksOf,
+  addLectures, answerQuestion, attach, changeCourse, changeLecture, changeSection, countIn, guessText, countOf, courseNow, currentIn, deleteLecture, deleteSection, detach, dueOn, editQuestions, finishedIn, lecturesOf, moveCourse, moveSection, newQuestion, paceOf, percent, planOf, putLecture, readCourses, retype, searchIn, sizeOf, stepLecture, stopAt, timeOf, timeText, toggleLecture, visit, weeksOf, writeNote,
   type Course, type Lecture,
 } from './rules.ts'
 
@@ -87,6 +87,42 @@ test('a pace is only given once there is enough to go by', () => {
   assert.deepEqual(weeksOf([on(0, 6, 7, 55, 56, -1)], TODAY), [1, 0, 0, 0, 0, 0, 1, 2])
 })
 
+test('a day to finish says what it takes from now on', () => {
+  // TODAY is a Tuesday.
+  const by = (finish: string | undefined, more: Partial<Course> = {}) => planOf(course('a', [['1', '2', '3']], { expected: 12, finish, ...more }), TODAY)
+  assert.equal(by(undefined), null)
+  assert.deepEqual(by(addDays(TODAY, 27)), { left: 12, days: 28, week: 3, each: 12 / 28, share: 0.25, short: false, reached: null })
+  assert.deepEqual(by(addDays(TODAY, 27), { days: [1, 3] }), { left: 12, days: 8, week: 3, each: 1.5, share: 0.25, short: false, reached: null })
+  assert.equal(by(addDays(TODAY, 8), { days: [2] })!.days, 2, 'this Tuesday and the next')
+  assert.deepEqual([by(TODAY)!.days, by(TODAY)!.week, by(TODAY)!.short], [1, 12, true])
+  assert.deepEqual([by(TODAY, { days: [1] })!.days, by(addDays(TODAY, -5))!.days, by(addDays(TODAY, -5))!.week], [0, 0, 12])
+  assert.equal(planOf(course('a', [[]], { finish: TODAY }), TODAY), null, 'no lectures yet')
+  assert.equal(planOf(finish(course('a', [['1']], { finish: TODAY }), '1'), TODAY), null, 'finished')
+  const paced = (until: number) => planOf(course('a', [[6, 3, 0].map((n, i) => lecture(`${i}`, { done: addDays(TODAY, -n) }))], { expected: 20, finish: addDays(TODAY, until) }), TODAY)!.reached
+  assert.deepEqual([paced(39), paced(40)], [false, true])
+})
+
+test('a damaged day or week is left out, and the course stays', () => {
+  const read = (more: object) => readCourses([{ id: 'a', title: 'a', icon: 'book', sections: [], ...more }])[0]
+  assert.deepEqual(read({ finish: TODAY, days: [1, 3] }), { ...course('a', []), finish: TODAY, days: [1, 3] })
+  for (const more of [{ finish: 'soon', days: 5 }, { finish: 5, days: [] }, { finish: '2026-02-30', days: [9, 'x', null] }]) assert.deepEqual(read(more), course('a', []))
+  assert.deepEqual(read({ days: [3, 1, 1, '2', 8] }).days, [1, 3])
+})
+
+test('search finds courses, sections, lectures, notes and questions, and says where they are', () => {
+  const force = lecture('1', { title: 'Résumé of forces', notes: 'Intro\nAt 12:34 the force of gravity', questions: [newQuestion('q', 'What is F?', 'A force', TODAY)] })
+  const all = [course('a', [[force, '2']], { title: 'Mechanics' }), course('b', [[]], { title: 'The Force', archived: TODAY })]
+  const found = (words: string) => searchIn(all, words).map((f) => [f.kind, f.key, f.title, f.where].join(' | '))
+  assert.deepEqual(found('FORCE'), [
+    'Course | b | The Force | Archived', 'Lecture | a/1 | Résumé of forces | Mechanics, s1',
+    'Note | a/1/note | At 12:34 the force of gravity | Mechanics, Résumé of forces', 'Question | a/1/q | What is F? | Mechanics, Résumé of forces',
+  ])
+  assert.deepEqual(found('resume  of'), ['Lecture | a/1 | Résumé of forces | Mechanics, s1'])
+  assert.deepEqual(found('s1'), ['Section | a/s1 | s1 | Mechanics', 'Section | b/s1 | s1 | The Force'])
+  assert.deepEqual([found(' '), found('force nowhere')], [[], []])
+  assert.equal(searchIn([course('a', [[lecture('1', { notes: `${'x '.repeat(100)}needle ${'y '.repeat(200)}` })]])], 'needle')[0].title.indexOf('needle'), 41)
+})
+
 test('lectures, sections and courses change place', () => {
   let c = course('a', [['1', '2'], [], ['3']])
   assert.equal(order(stepLecture(c, '1', 1)), '21||3')
@@ -114,8 +150,86 @@ test('finishing and reopening leaves nothing behind', () => {
   assert.deepEqual(finish(c, '1', '1'), c)
 })
 
+test('a note is saved as typed, and one typed in two tabs at once keeps both', () => {
+  let c = writeNote(course('a', [['1', '2']]), '1', '', ' Forces\n')
+  assert.equal(lecturesOf(c)[0].notes, ' Forces\n')
+  assert.ok(!('notes' in lecturesOf(writeNote(c, '1', ' Forces\n', ''))[0]), 'an empty one leaves nothing behind')
+  assert.equal(lecturesOf(putLecture(c, '1', 's1'))[1].notes, ' Forces\n', 'it moves along')
+  assert.equal(retype('ab', 'ab', 'abc'), 'abc')
+  // Letter by letter on top of what the other tab saved meanwhile.
+  assert.equal(retype(retype('theirs', '', 'a'), 'a', 'ab'), 'abtheirs')
+  assert.equal(retype('one TWO', 'one', 'one!'), 'one! TWO')
+  assert.equal(retype('one TWO', 'one', 'o'), 'o TWO')
+  assert.equal(retype('other', 'one two', 'one 2 two'), 'other2 ')
+  assert.equal(retype('other', 'one', ''), 'other', 'what they wrote is not taken out')
+  assert.equal(retype('aa', 'a', 'aa'), 'aa')
+})
+
+test('a question comes back after a longer time each time it is known, and starts over when it is not', () => {
+  const ask = (c: Course, q: ReturnType<typeof newQuestion>) => editQuestions(c, '1', (all) => [...all, q])
+  let c = ask(course('a', [['1', '2']]), newQuestion('q', 'What is F?', 'ma', TODAY))
+  const now = () => lecturesOf(c)[0].questions![0]
+  assert.deepEqual(dueOn([c], TODAY), { due: [], next: addDays(TODAY, 1) }, 'not on the day it was written')
+  let day = TODAY
+  const gaps = [true, true, true, true, true, true, false, true].map((knew) => {
+    day = now().due!
+    c = answerQuestion(c, '1', 'q', knew, day)
+    return (Date.parse(now().due!) - Date.parse(day)) / 86400000
+  })
+  assert.deepEqual(gaps, [3, 7, 16, 35, 90, 90, 1, 3])
+  assert.deepEqual(answerQuestion(c, '1', 'q', false, day), c, 'answered already, such as in another tab')
+  // Those that wait longest come first, and none of an archived course.
+  c = ask(course('a', [['1']]), { ...newQuestion('late', '', '', TODAY), due: '2026-12-20' })
+  c = ask(ask(c, newQuestion('new', '', '', TODAY)), { ...newQuestion('later', '', '', TODAY), due: '2026-12-10' })
+  assert.deepEqual(dueOn([c], TODAY).due.map((a) => a.question.id), ['later', 'late'])
+  assert.deepEqual(dueOn([{ ...c, archived: TODAY }], TODAY), { due: [], next: undefined })
+  assert.ok(!('questions' in lecturesOf(editQuestions(c, '1', () => []))[0]), 'the last one leaves nothing behind')
+  assert.equal(lecturesOf(putLecture(c, '1', 's1'))[0].questions!.length, 3, 'they move along')
+})
+
+test('damaged questions are repaired one by one', () => {
+  const read = (questions: unknown) => lecturesOf(readCourses([{ id: 'a', sections: [{ id: 's', lectures: [{ id: 'l', questions }] }] }])[0])[0].questions
+  const sound = [{ ...newQuestion('q', 'What?', 'That', TODAY), later: 1 }, { id: 'r', ask: 'a', answer: '', step: 5 }]
+  assert.equal(JSON.stringify(read(sound)), JSON.stringify(sound))
+  assert.deepEqual([undefined, null, [], [null]].map(read), Array(4).fill(undefined))
+  const repaired = read([{ id: 'q', ask: { a: 1 }, step: 'x', due: 'soon' }, 'Only words', { id: 'q', ask: 'b', answer: 5, step: 99 }])
+  assert.deepEqual(repaired, [{ id: 'q', ask: '{"a":1}', answer: '', step: 0 }, { ask: 'Only words', id: 'question-2', answer: '', step: 0 }, { id: 'q-', ask: 'b', answer: '5', step: 5 }])
+  assert.deepEqual(read(repaired), repaired)
+  assert.equal(read('Only words')![0].ask, 'Only words')
+})
+
+test('a file is attached once, and only its id and name are kept', () => {
+  const file = { id: 'f', name: 'Sheet.pdf', folder: '', day: TODAY, type: 'application/pdf', size: 5 }
+  const c = attach(attach(course('a', [['1']]), '1', file), '1', file)
+  assert.deepEqual(lecturesOf(c)[0].files, [{ id: 'f', name: 'Sheet.pdf' }])
+  assert.deepEqual(readCourses([c]), [c])
+  assert.deepEqual(detach(c, '1', 'f'), course('a', [['1']]))
+  const read = (files: unknown) => lecturesOf(readCourses([{ id: 'a', sections: [{ id: 's', lectures: [{ id: 'l', files }] }] }])[0])[0].files
+  assert.deepEqual([null, [], [null]].map(read), Array(3).fill(undefined))
+  assert.deepEqual(read(['x.pdf', { id: 'f', name: 5 }, { id: 'f' }]), [{ name: 'x.pdf', id: 'file-1' }, { id: 'f', name: '5' }, { id: 'f-', name: 'Untitled' }])
+})
+
+test('the place in a video is kept with its lecture', () => {
+  const all = [course('a', [['1', '2']])]
+  const place = { url: 'https://youtu.be/x', at: 754 }
+  const kept = stopAt(all, 'a', '2', place)
+  assert.deepEqual(lecturesOf(kept[0])[1].place, place)
+  assert.equal(stopAt(kept, 'a', '2', { ...place }), kept, 'nothing to save')
+  assert.deepEqual(stopAt(kept, 'a', '2'), all)
+  assert.equal(stopAt(all, 'a', '2'), all)
+  assert.equal(stopAt(all, 'a', 'gone', place), all)
+  assert.deepEqual(readCourses(kept), kept)
+  const read = (place: unknown) => 'place' in lecturesOf(readCourses([{ id: 'a', sections: [{ id: 's', lectures: [{ id: 'l', place }] }] }])[0])[0]
+  assert.deepEqual([null, 5, 'x', {}, { url: 5, at: 5 }, { url: 'x', at: '5' }, { url: 'x', at: -5 }].filter(read), [])
+})
+
+test('damaged notes keep what was written, and never set the courses aside', () => {
+  const read = (notes: unknown) => lecturesOf(readCourses([{ id: 'a', sections: [{ id: 's', lectures: [{ id: 'l', notes }] }] }])[0])[0].notes
+  assert.deepEqual([undefined, null, '', ' x\n', 5, { a: 'b' }, ['c']].map(read), [undefined, undefined, undefined, ' x\n', '5', '{"a":"b"}', '["c"]'])
+})
+
 test('sound courses are read as they are, and data without them stays the same', () => {
-  const all = [course('a', [[lecture('1', { minutes: 5, links: [{ name: '', url: 'https://a.b/' }], done: TODAY })], []], { expected: 9, about: 'x', from: { name: 'y', url: '' }, archived: TODAY, last: { lecture: '1', at: 5 }, later: 1 } as object)]
+  const all = [course('a', [[lecture('1', { minutes: 5, links: [{ name: '', url: 'https://a.b/' }], done: TODAY, notes: ' 0:05 x\n' })], []], { expected: 9, about: 'x', from: { name: 'y', url: '' }, archived: TODAY, last: { lecture: '1', at: 5 }, later: 1 } as object)]
   assert.deepEqual(readCourses(all), all)
   assert.equal(JSON.stringify(readCourses(all)), JSON.stringify(all))
   assert.ok(!('courses' in parseState(JSON.stringify(initialState))))
