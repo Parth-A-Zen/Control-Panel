@@ -74,6 +74,12 @@ export const FIRST: Skill[] = [
   ['commerce-finance', 'Commerce and Finance'],
   ['lifestyle-life-skills', 'Lifestyle and Life Skills'],
 ].map(([id, name]) => ({ id, name, kind: 'branch', level: 0 }))
+/** With the branches it starts with that are not there, last. One of the same name at the top counts as there. */
+export function addFirst(skills: Skill[]): Skill[] {
+  const [ids, names] = [new Set(skills.map((s) => s.id)), new Set(skills.filter((s) => !s.parent).map((s) => plain(s.name)))]
+  const missing = FIRST.filter((s) => !ids.has(s.id) && !names.has(plain(s.name)))
+  return missing.length ? [...skills, ...missing] : skills
+}
 
 /** From large to small. Nothing goes in a smaller one: a branch can hold all three, a set of skills no branch, and a skill only skills. */
 export const KINDS = { branch: ['branch', 'branches'], set: ['skill set', 'skill sets'], skill: ['skill', 'skills'] }

@@ -4,13 +4,14 @@ import { StorageSettings } from '../../storage/StorageSettings.tsx'
 import { Icon } from '../../ui/icons.tsx'
 import { PAGES, PageLink } from '../../ui/nav.tsx'
 import { PANELS, knownPanels, movePanel, type Panel } from '../today/rules.ts'
-import { GROWTHS, LEAVES, ORIGINS, originAt } from '../tree/rules.ts'
+import { FIRST, GROWTHS, LEAVES, ORIGINS, addFirst, originAt } from '../tree/rules.ts'
 import './settings.css'
 
 /** Place and turn of each leaf in the small pictures. */
 const MINI_LEAVES = [[62, 71, -80], [92, 56, 15], [40, 77, 25], [106, 46, -95], [78, 64, 20], [82, 62, -85]]
 
-type Props = { state: State; update: (change: (state: State) => State) => void }
+type Edit = (state: State) => State
+type Props = { state: State; update: (change: Edit) => void; /** Offers undo. */ change: (what: string, change: Edit) => void }
 
 const iconOf = (path: string) => PAGES.find((p) => p.path === path)!.icon
 
@@ -108,9 +109,17 @@ function Today({ state, update }: Props) {
   )
 }
 
-function Tree({ state, update }: Props) {
+function Tree({ state, update, change }: Props) {
+  const { skills = FIRST } = state
+  const missing = addFirst(skills).length - skills.length
   return (
     <>
+      <fieldset>
+        <legend>Default branches</legend>
+        <button className={missing ? undefined : 'quiet'} aria-disabled={!missing} onClick={() => missing && change('Added the default branches', (s) => ({ ...s, skills: addFirst(s.skills ?? FIRST) }))}>
+          {missing ? `Add ${missing} to your tree` : 'All on your tree'}
+        </button>
+      </fieldset>
       <Choice name="Leaves on the tree" options={LEAVES} value={state.leaves} onPick={(leaves) => update((s) => ({ ...s, leaves }))}>
         {(leaves) => (
           <svg viewBox="0 0 160 90">
