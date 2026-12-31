@@ -46,15 +46,19 @@ type Made = { picture: Blob; size: number; changed: number }
 let making: Promise<unknown> = Promise.resolve()
 /** The picture as the wall shows it, and which version it is. Null when there is none. `wanted` is asked again once it is its turn. */
 export async function pictureOf(name: string, wanted: () => boolean): Promise<{ picture: Blob; version: string } | null> {
-  const [found, made] = [await readOwn(name), await readMade<Made>(name).catch(() => undefined)]
+  const before = () => readMade<Made>(name).catch(() => undefined)
+  const [found, made] = [await readOwn(name), await before()]
   // While the folder is out of reach, the last picture made of it is as good.
   if (!found) return made && storage().name && storage().at !== 'on' ? { picture: made.picture, version: `${made.size} ${made.changed}` } : null
   const { file, changed } = found
   const version = `${file.size} ${changed}`
   // One made before the file went to the folder is of the same file.
-  if (made?.size === file.size && (made.changed === changed || !made.changed)) return { picture: made.picture, version }
+  const fits = (made?: Made) => made?.size === file.size && (made.changed === changed || !made.changed)
+  if (made && fits(made)) return { picture: made.picture, version }
   const turn = making.then(async () => {
     if (!wanted()) return null
+    const since = await before() // it may have been asked for twice
+    if (since && fits(since)) return { picture: since.picture, version }
     const picture = await makeSmaller(file, name)
     await writeMade(name, { picture, size: file.size, changed } satisfies Made).catch(() => {}) // without room for it, it is made again next time
     return { picture, version }
