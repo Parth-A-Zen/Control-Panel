@@ -7,7 +7,7 @@ import type { Task } from '../tasks/rules.ts'
 import { SkillCard, type EditSkills, type Open } from './SkillCard.tsx'
 import { layout, type Branch, type Id } from './branches.ts'
 import { painter } from './canvas.ts'
-import { addStepTask, editSkills, isWaiting, needsOf, originAt, parentOf, pathTo, saidOf, treeOf, withTasks, type Skill, type TreeData } from './rules.ts'
+import { FIRST, addStepTask, editSkills, isWaiting, needsOf, originAt, parentOf, pathTo, saidOf, treeOf, withTasks, type Skill, type TreeData } from './rules.ts'
 import './tree.css'
 
 type Edit = (state: State) => State
@@ -24,7 +24,7 @@ type Props = TreeData & {
 const NONE: never[] = []
 
 /** A tree to travel through: any branch can be entered, and then has the whole screen. The canvas shows it; the unseen buttons make it work with a keyboard and a screen reader. */
-export function Tree({ leaves, growth, origin, skills: saved = NONE, courses = NONE, tasks, files, today, change, update }: Props) {
+export function Tree({ leaves, growth, origin, skills: saved = FIRST, courses = NONE, tasks, files, today, change, update }: Props) {
   const [wanted, setFocus] = useState<Id>('')
   const [times, setTimes] = useState(0)
   /** What is open on the card, for the skill it was opened on. */

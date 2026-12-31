@@ -202,9 +202,9 @@ export function SkillCard({ tree, skills, courses, tasks, files, today, toTasks,
         )}
       </div>}
       {detailed && <button key="done" className="skill-done" data-glide onClick={close}>Done</button>}
-      {(!open || open === 'menu') && <AddSkill key="add" to={here} within={own?.kind} add={(names, kind) => {
-        const made = names.map((name) => ({ id: crypto.randomUUID(), name, kind, parent: here?.id }))
-        edit(`Added ${made.length > 1 ? `${made.length} ${KINDS[kind][1]}` : `“${names[0]}”`}`, (all) => made.reduce(addSkill, all))
+      {(!open || open === 'menu') && <AddSkill key="add" to={here} within={own?.kind} add={(name, kind) => {
+        const id = crypto.randomUUID()
+        edit(`Added “${name}”`, (all) => addSkill(all, { id, name, kind, parent: here?.id }))
       }} />}
     </section>
   )
@@ -238,8 +238,8 @@ function KindChoice({ kinds, now, set }: { kinds: Kind[]; now: Kind; set?: (kind
   )
 }
 
-/** A field that stays, to add one after another, or a pasted list with one on each line. `within` is the kind of what it adds to. */
-function AddSkill({ within, to, add }: { within?: Kind; to?: Skill; add: (names: string[], kind: Kind) => void }) {
+/** A field that stays, to add one after another. `within` is the kind of what it adds to. */
+function AddSkill({ within, to, add }: { within?: Kind; to?: Skill; add: (name: string, kind: Kind) => void }) {
   const [name, setName] = useState('')
   const kinds = kindsIn(within)
   /** What was chosen last, and where. */
@@ -249,7 +249,7 @@ function AddSkill({ within, to, add }: { within?: Kind; to?: Skill; add: (names:
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!name.trim()) return
-    add([name.trim()], kind)
+    add(name.trim(), kind)
     setName('')
   }
   return (
@@ -259,12 +259,6 @@ function AddSkill({ within, to, add }: { within?: Kind; to?: Skill; add: (names:
         id="new-skill"
         value={name}
         onChange={(e) => setName(e.target.value)}
-        onPaste={(e) => {
-          const names = e.clipboardData.getData('text').split('\n').map((n) => n.trim().slice(0, 200)).filter(Boolean)
-          if (names.length < 2) return
-          e.preventDefault()
-          add(names, kind)
-        }}
         maxLength={200}
         autoComplete="off"
         placeholder={what}

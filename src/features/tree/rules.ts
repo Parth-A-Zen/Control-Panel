@@ -63,6 +63,17 @@ export type Skill = {
 }
 /** In order, for those with the same parent. Not there until the first skill, so that data without it stays the same. */
 export type SkillData = { skills?: Skill[] }
+/** The tree until something in it is changed. From then on it is saved, so a branch that was deleted stays away. */
+export const FIRST: Skill[] = [
+  ['tech', 'Tech'],
+  ['art', 'Art'],
+  ['philosophy-history', 'Philosophy and History'],
+  ['mind-body', 'Mind and Body'],
+  ['entrepreneurship-building', 'Entrepreneurship and Building'],
+  ['identity', 'Identity'],
+  ['commerce-finance', 'Commerce and Finance'],
+  ['lifestyle-life-skills', 'Lifestyle and Life Skills'],
+].map(([id, name]) => ({ id, name, kind: 'branch', level: 0 }))
 
 /** From large to small. Nothing goes in a smaller one: a branch can hold all three, a set of skills no branch, and a skill only skills. */
 export const KINDS = { branch: ['branch', 'branches'], set: ['skill set', 'skill sets'], skill: ['skill', 'skills'] }
@@ -295,7 +306,7 @@ export function withTasks(skills: Skill[], tasks: Task[]): Skill[] {
 }
 /** Changes the skills. Where that ticks or plans a step that is in Tasks, its task is changed. */
 export function editSkills(state: State, how: (skills: Skill[]) => Skill[], today: string): State {
-  const before = withTasks(state.skills ?? [], state.tasks)
+  const before = withTasks(state.skills ?? FIRST, state.tasks)
   const skills = how(before)
   const was = new Map(before.flatMap((s) => s.steps ?? []).map((step) => [step.id, step]))
   let next: State = { ...state, skills }
