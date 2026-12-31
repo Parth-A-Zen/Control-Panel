@@ -1,5 +1,5 @@
 /* May load before or after style.css, so anything that changes a shared style here starts with .skills. */
-.skill-card { position: fixed; z-index: 2; isolation: isolate; inset: auto 0 1.5rem; margin: 0 auto; width: min(20rem, 100vw - 2rem); padding: 0.875rem 1.25rem; border-radius: var(--round); }
+.skill-card { position: fixed; z-index: 2; isolation: isolate; inset: auto 0 1.5rem; margin: 0 auto; width: min(21.5rem, 100vw - 2rem); padding: 0.875rem 1.25rem; border-radius: var(--round); }
 .skill-card::before { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: var(--plate); box-shadow: var(--sheets); }
 .skill-card > header { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 0.25rem; margin: 0 -0.625rem 0.25rem; }
 .skill-card nav { display: flex; min-width: 0; }
@@ -32,7 +32,6 @@
 .skill-card:has(.skill-details) { width: min(28rem, 100vw - 2rem); }
 .skill-details, .skill-details > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
 .skill-details { gap: 1.25rem; padding-top: 0.5rem; }
-.skill-details h3 { margin: 0; font-size: 1rem; font-weight: 700; }
 .skill-choice { display: flex; gap: 0.25rem; margin-left: -0.625rem; }
 .skill-choice button { min-height: 2.75rem; }
 .skill-card ol { margin: 0; padding: 0; list-style: none; }
@@ -75,6 +74,10 @@
 .skill-line [data-what='today'] { font-weight: 700; }
 .skill-line [data-what='today'] i { width: 1rem; height: 0.375rem; rotate: none; border-radius: 1rem; background: var(--ink); }
 
+.skills .skill-level { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; margin-top: -0.5rem; }
+.skill-proof small { display: block; }
+.skills .skill-proof .skill-row { flex: 1; min-width: 0; margin: 0; }
+.skill-proof .skill-form { flex: 1; padding: 0.375rem 0.625rem 0.75rem; }
 .skill-courses li { display: flex; align-items: center; }
 .skill-courses { display: grid; gap: 0.25rem; margin: 0 -0.625rem; }
 .skill-courses :is(a, p) { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.75rem; padding: 0.375rem 0.625rem; border-radius: 1rem; color: inherit; text-decoration: none; line-height: 1.25; }
@@ -90,9 +93,32 @@
 .kinds span::first-letter { text-transform: uppercase; }
 .kinds span { display: block; }
 .skills .kinds input { position: absolute; inset: 0; appearance: none; margin: 0; padding: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; }
-.kinds i { flex: none; width: 0.875rem; height: 0.875rem; border-radius: 28%; background: currentColor; }
-.kinds [data-kind='branch'] { width: 1.0625rem; height: 1.0625rem; border-radius: 50%; }
-.kinds [data-kind='skill'] { scale: 0.86; rotate: 45deg; }
+:is(.kinds, .skill-found, .skill-needs) i { flex: none; width: 0.875rem; height: 0.875rem; border-radius: 28%; background: currentColor; }
+:is(.kinds, .skill-found, .skill-needs) [data-kind='branch'] { width: 1.0625rem; height: 1.0625rem; border-radius: 50%; }
+:is(.kinds, .skill-found, .skill-needs) [data-kind='skill'] { scale: 0.86; rotate: 45deg; }
+
+.skill-card > header > b { padding-left: 0.625rem; }
+.skills .skill-find { flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; min-height: 0; margin-left: auto; padding: 0; }
+.skill-found { margin: 0.75rem 0; }
+.skills .skill-found .skill-row { width: calc(100% + 1.25rem); }
+.skills :is(.skill-found, .skill-needs) .skill-row { grid-template-columns: 1.0625rem minmax(0, 1fr); align-items: center; column-gap: 0.75rem; }
+:is(.skill-found, .skill-needs) i { justify-self: center; color: var(--muted); }
+:is(.skill-found, .skill-needs) small { grid-column: 2; }
+
+.skill-needs li { display: flex; align-items: center; margin-right: -0.625rem; }
+.skills .skill-needs .skill-row { flex: 1; min-width: 0; margin-right: 0; }
+.skill-needs [data-hollow='true'] { background: none; box-shadow: inset 0 0 0 0.1875rem currentColor; }
+.skill-hint { color: var(--muted); }
+.skill-body h3 { margin: 0; font-size: 1rem; font-weight: 700; }
+.skill-body search h3 { margin-top: 0.75rem; }
+
+.skill-months { display: grid; gap: 0.75rem; }
+.skill-months li { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); align-items: center; gap: 0.125rem 0.75rem; font-variant-numeric: lining-nums tabular-nums; }
+.skill-months i { height: 0.625rem; border-radius: 1rem; background: linear-gradient(var(--lamp) 0 0) 0 / calc(var(--part) * 100%) no-repeat var(--low); transition: background-size 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.skill-months small { grid-column: 2; }
+.skill-events { display: grid; gap: 0.625rem; }
+.skill-events li { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; line-height: 1.25; overflow-wrap: anywhere; }
+.skill-events small { flex: none; }
 
 .skills .add { flex-wrap: wrap; }
 .skill-body + .add { margin-top: 0.75rem; }
@@ -123,7 +149,9 @@
   :root:has(.toast:not([inert])) .skill-card { bottom: 5.5rem; }
   /* Low, so that the branches stay in sight. */
   .skill-card:not(:has(.skill-form)) .skill-body { max-height: 9rem; }
+  .skill-card:has(.pips):not(:has(.skill-form, .skill-details)) .skill-body { max-height: 11.5rem; }
   .skill-card:has(.skill-details) .skill-body { max-height: 60dvh; }
+  .skill-card:has(.skill-found) .skill-body { max-height: 40dvh; }
   /* What grows behind the card can be scrolled up. */
   .skills { position: relative; }
   .skills::after { content: ''; position: absolute; top: 0; width: 1px; height: calc(100% + 17rem); }

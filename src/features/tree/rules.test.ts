@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { BLANK, aboutState, initialState, parseState, stateText, type State } from '../../core/state.ts'
 import { goBack } from '../files/rules.ts'
 import { cancelTask, deleteTask, editTask, isFinished, isInInbox, toggleTask } from '../tasks/rules.ts'
-import { addSkill, addStepTask, addTo, canMove, changeIn, changeList, changeSkill, deleteSkill, deletedSkill, dropFrom, editSkills, isLate, isWithin, kindsFor, kindsIn, levelAt, linesOf, moveSkill, parentOf, pathTo, putIn, readSkills, saidOf, setKind, stepSkill, timelineOf, toggleCourse, treeOf, usualIn, wayOn, withTasks, type Direction, type Kind, type Skill, type Step } from './rules.ts'
+import { addSkill, addStepTask, addTo, canMove, changeIn, changeList, changeSkill, deleteSkill, deletedSkill, dropFrom, editSkills, findSkills, historyOf, isLate, isWaiting, isWithin, kindsFor, kindsIn, levelAt, linesOf, monthsOf, moveSkill, needsOf, parentOf, pathTo, putIn, readSkills, readyIn, saidOf, setKind, setLevel, stepSkill, timelineOf, toggleCourse, toggleNeed, treeOf, untouchedSince, usualIn, wayOn, withTasks, type Direction, type Kind, type Proof, type Skill, type Step } from './rules.ts'
 
 /** 'a b/a c/b' is a, with b in it, and c in that. */
 const make = (text: string): Skill[] => text.split(' ').filter(Boolean).map((one) => {
@@ -215,6 +215,69 @@ test('how far something is, in words', () => {
 test('progress is worked out for a very deep tree too', () => {
   const chain = Array.from({ length: 20000 }, (_, i) => ({ id: `s${i}`, ...(i && { parent: `s${i - 1}` }), name: 'x', level: 5 }))
   assert.deepEqual(standing(chain, 's1'), ['set', 19998, 1])
+})
+
+test('a skill can need others, never itself or in a circle, and waits until they are learned', () => {
+  const start = make('t s/t a/s b/s c/s d/s')
+  const need = (skills: Skill[], pairs: string) => pairs.split(' ').reduce((all, [id, other]) => toggleNeed(all, id, other), skills)
+  const needs = (skills: Skill[]) => skills.filter((s) => s.needs).map((s) => s.id + s.needs!.join('')).join(' ')
+  const skills = need(start, 'ba cb')
+  assert.equal(needs(skills), 'ba cb')
+  for (const [id, other] of ['aa', 'ab', 'ac', 'as', 'sa', 'ax', 'xa']) assert.equal(toggleNeed(skills, id, other), skills, id + other)
+  assert.deepEqual(need(skills, 'ba cb'), start, 'taken away again')
+
+  const ids = (list: Skill[]) => list.map((s) => s.id).join('')
+  const about = (list: Skill[], tree = treeOf(list)) => [ids(readyIn(tree, list)), ids(list.filter((s) => isWaiting(tree, s)))]
+  assert.deepEqual(about(skills), ['ad', 'bc'])
+  assert.deepEqual(about(changeSkill(skills, 'a', { level: 2 })), ['d', 'bc'])
+  assert.deepEqual(about(changeSkill(skills, 'a', { level: 3 })), ['bd', 'c'])
+  assert.deepEqual(about(changeSkill(skills, 'a', { steps: [{ id: 'x', name: 'X', done: true }] })), ['bd', 'c'])
+  assert.deepEqual(about(changeSkill(skills, 'b', { level: 1 })), ['ad', 'c'], 'nothing is locked')
+  assert.match(saidOf(treeOf(skills), 'b'), /not started, learn A first$/)
+  assert.deepEqual(ids(needsOf(treeOf(setKind(skills, 'a', 'set')), 'b')), '', 'a set is not learned')
+
+  assert.equal(needs(deleteSkill(skills, 'a')), 'cb')
+  assert.equal(needs(moveSkill(skills, 'b', 't')), 'cb ba')
+  const read = (...list: unknown[]) => needs(readSkills(start.map((s, i) => ({ ...s, needs: list[i - 2] }))))
+  assert.equal(read(['b'], ['c', 'c', 5, null, 'gone', 'b'], ['a', 'd']), 'ab bc cd')
+  assert.equal(read('b', 7, {}), '')
+  assert.deepEqual(readSkills(skills), skills)
+})
+
+test('proof is read one by one, and keeps its name when its file is gone', () => {
+  const proof: Proof[] = [{ id: 'l', name: 'Site', day: '2026-03-01', url: 'https://example.com/' }, { id: 'f', name: 'Plan.pdf', file: 'gone' }]
+  const read = (list: unknown) => readSkills([{ id: 'a', name: 'A', proof: list }])[0].proof
+  assert.deepEqual(read(proof), proof)
+  assert.deepEqual([read([]), read('x'), read([null, 4, {}, { day: '2026-03-01' }])?.length], [undefined, undefined, 1])
+  assert.deepEqual(read([{ id: 'l', url: 'a.com', day: 'soon' }, { id: 'l', name: 'B', poster: 'p' }]), [{ id: 'l', url: 'a.com', name: '' }, { id: 'l-', name: 'B', poster: 'p' }])
+})
+
+test('each day keeps one change of level, and growth is counted by month', () => {
+  const set = (skills: Skill[], level: number, day: string) => setLevel(skills, 'a', level, day)
+  let skills = set(set(make('a'), 1, '2026-01-30'), 3, '2026-01-30')
+  assert.deepEqual(skills[0].levels, [{ day: '2026-01-30', from: 0, to: 3 }])
+  skills = set(skills, 2, '2026-03-02')
+  assert.deepEqual(skills[0].levels!.map((l) => l.to), [3, 2])
+  assert.deepEqual(set(skills, 3, '2026-03-02')[0].levels!.length, 1, 'back where the day began')
+  assert.deepEqual(set(set(make('a'), 1, '2026-01-30'), 0, '2026-01-30'), make('a'))
+  assert.deepEqual(readSkills(skills), skills)
+  assert.deepEqual(readSkills([{ id: 'a', levels: [{ day: '2026-03-02', from: 1, to: 2 }, null, { day: 'x', from: 1, to: 2 }, { day: '2026-03-03', from: 1, to: 9 }, { day: '2026-01-02', from: 0, to: 1 }] }])[0].levels!.map((l) => l.day), ['2026-01-02', '2026-03-02'])
+  assert.equal(readSkills([{ id: 'a', levels: 'x' }])[0].levels, undefined)
+
+  const all = { ...skills[0], steps: [{ id: 's', name: 'S', done: '2026-03-05' }, { id: 'u', name: 'U', done: true as const }], proof: [{ id: 'p', name: 'P', day: '2025-12-31' }] }
+  assert.deepEqual(historyOf(all).map((e) => e.day), ['2026-03-05', '2026-03-02', '2026-01-30', '2025-12-31'])
+  assert.deepEqual(monthsOf(historyOf(all), '2026-03-20').map((m) => [m.month, m.levels, m.steps, m.proof].join(' ')), ['2026-03 -1 1 0', '2026-02 0 0 0', '2026-01 3 0 0', '2025-12 0 0 1'])
+  assert.equal(monthsOf([{ day: '2020-01-01', levels: 1 }], '2026-03-20').length, 12)
+
+  assert.deepEqual(['2026-06-02', '2026-06-03'].map((day) => untouchedSince(all, day)), [undefined, '2026-03-05'])
+  assert.equal(untouchedSince({ ...make('a')[0], level: 3 }, '2026-06-03'), undefined, 'no day is known')
+  assert.equal(untouchedSince({ ...all, level: 0 }, '2026-06-03'), undefined)
+})
+
+test('a skill is found by its name or note, with all the words, and names come first', () => {
+  const all = make('a b c d').map((s, i) => ({ ...s, name: ['Cooking', 'Éclairs', 'French', 'French sauces'][i], ...(i === 0 && { note: 'French\nsauces too' }) }))
+  const found = (query: string) => findSkills(all, query).map((s) => s.id).join('')
+  assert.deepEqual(['', '  ', 'french', 'SAUCES french', 'eclair', 'too', 'nothing'].map(found), ['', '', 'cda', 'da', 'b', 'a', ''])
 })
 
 test('a skill knows what it is inside of', () => {

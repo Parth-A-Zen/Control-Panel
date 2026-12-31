@@ -2,16 +2,20 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type P
 import { BIN, PEN } from '../../ui/TileMenu.tsx'
 import { follow } from '../../ui/followPointer.ts'
 import { format } from '../../ui/format.ts'
-import { Icon, PLUS } from '../../ui/icons.tsx'
+import { CLOSE, Icon, PLUS } from '../../ui/icons.tsx'
 import { Moves } from '../../ui/moves.ts'
 import { PAGES, PageLink } from '../../ui/nav.tsx'
+import { download } from '../../storage/fileStore.ts'
+import { Preview } from '../files/Preview.tsx'
+import { sortItems, type StoredFile } from '../files/rules.ts'
 import { openable, siteOf } from '../lms/links.ts'
 import { countOf, percent, type Course } from '../lms/rules.ts'
 import { GRIP, dayText } from '../tasks/TaskParts.tsx'
 import type { Task } from '../tasks/rules.ts'
 import { addressOf } from '../tools/rules.ts'
+import { FindSkill } from './FindSkill.tsx'
 import type { EditSkills } from './SkillCard.tsx'
-import { DIFFICULTIES, addTo, changeIn, changeList, changeSkill, dropFrom, isLate, percentOf, putIn, timelineOf, wayOn, linesOf, filled, type Direction, type Resource, type Skill, type Step } from './rules.ts'
+import { DIFFICULTIES, MEANINGS, addTo, canNeed, changeIn, changeList, changeSkill, dropFrom, isLate, isLearned, monthsOf, needsOf, percentOf, putIn, timelineOf, toggleNeed, wayOn, linesOf, filled, type Direction, type Event, type Month, type Proof, type Resource, type Skill, type Skills, type Step } from './rules.ts'
 
 const OUT = 'M8 16L17 7M9.500 7H17v7.500'
 const TASK = PAGES.find((p) => p.path === '/tasks')!.icon
@@ -85,20 +89,14 @@ export function SkillDetails({ skill, courses, tasks, today, edit, toTasks }: { 
   const shown = asLine && line.length > 0
 
   const linkForm = (link?: Resource) => (
-    <Form key={link?.id ?? 'link'} label={link ? `Edit ${link.name || link.url}` : 'New link'} close={close} save={(data) => {
-      const saved = { ...link, id: link?.id ?? crypto.randomUUID(), name: textIn(data, 'called'), url: addressOf(textIn(data, 'url'))! }
+    <LinkForm key={link?.id ?? 'link'} link={link} close={close} save={(fields) => {
+      const saved = { ...link, id: link?.id ?? crypto.randomUUID(), ...fields }
       edit('', (all) => changeList(all, id, 'links', (list) => (link ? changeIn(list, link.id, saved) : addTo(list, saved))))
-    }} check={({ elements }) => {
-      const url = elements.namedItem('url') as HTMLInputElement
-      url.setCustomValidity(!url.value.trim() || addressOf(url.value) ? '' : 'Try something like example.com')
-    }} more={link && <button type="button" className="quiet" aria-label="Delete" title="Delete" onClick={() => {
+    }} remove={link && (() => {
       next.current = 'edit-link'
       setOpen('')
       edit(`Deleted “${link.name || link.url}”`, (all) => changeList(all, id, 'links', (list) => dropFrom(list, link.id)))
-    }}><Icon path={BIN} /></button>}>
-      <input name="url" autoFocus defaultValue={link?.url} {...NAME} inputMode="url" autoCapitalize="off" spellCheck={false} maxLength={2000} placeholder="example.com" aria-label="Address" />
-      <input name="called" defaultValue={link?.name} maxLength={200} autoComplete="off" placeholder="Its name, if you like" aria-label="Name" />
-    </Form>
+    })} />
   )
   const changed = links.find((l) => l.id === open)
 
@@ -112,8 +110,8 @@ export function SkillDetails({ skill, courses, tasks, today, edit, toTasks }: { 
       <section aria-label="Difficulty">
         <h3>Difficulty</h3>
         <div className="skill-choice">
-          {(Object.keys(DIFFICULTIES) as (keyof typeof DIFFICULTIES)[]).map((one, i) => (
-            <button key={one} autoFocus={!i} className="quiet" aria-pressed={one === difficulty} onClick={() => edit('', (all) => changeSkill(all, id, { difficulty: one === difficulty ? undefined : one }))}>{DIFFICULTIES[one]}</button>
+          {(Object.keys(DIFFICULTIES) as (keyof typeof DIFFICULTIES)[]).map((one) => (
+            <button key={one} className="quiet" aria-pressed={one === difficulty} onClick={() => edit('', (all) => changeSkill(all, id, { difficulty: one === difficulty ? undefined : one }))}>{DIFFICULTIES[one]}</button>
           ))}
         </div>
       </section>
@@ -170,6 +168,150 @@ export function SkillDetails({ skill, courses, tasks, today, edit, toTasks }: { 
         {open === 'link' || changed ? linkForm(changed) : <button key="add" id="edit-link" className="skill-row" data-glide onClick={() => setOpen('link')}>Add a link</button>}
       </section>
     </div>
+  )
+}
+
+function LinkForm({ link, save, remove, close }: { link?: { name: string; url?: string }; save: (fields: { name: string; url: string }) => void; remove?: () => void; close: () => void }) {
+  return (
+    <Form label={link ? `Edit ${link.name || link.url}` : 'New link'} close={close} save={(data) => save({ name: textIn(data, 'called'), url: addressOf(textIn(data, 'url'))! })} check={({ elements }) => {
+      const url = elements.namedItem('url') as HTMLInputElement
+      url.setCustomValidity(!url.value.trim() || addressOf(url.value) ? '' : 'Try something like example.com')
+    }} more={remove && <button type="button" className="quiet" aria-label="Delete" title="Delete" onClick={remove}><Icon path={BIN} /></button>}>
+      <input name="url" autoFocus defaultValue={link?.url} {...NAME} inputMode="url" autoCapitalize="off" spellCheck={false} maxLength={2000} placeholder="example.com" aria-label="Address" />
+      <input name="called" defaultValue={link?.name} maxLength={200} autoComplete="off" placeholder="Its name, if you like" aria-label="Name" />
+    </Form>
+  )
+}
+
+/** What shows that a skill is learned: links, and files from Files, which are only ever read here. */
+export function ProofList({ skill: { id, proof = [] }, files, today, edit }: { skill: Skill; files: StoredFile[]; today: string; edit: EditSkills }) {
+  /** Whose form is open: the id of one, or 'link' or 'file'. */
+  const [open, setOpen] = useState('')
+  const [preview, setPreview] = useState('')
+  const next = useRef('')
+  useEffect(() => {
+    if (next.current) document.getElementById(next.current)?.focus({ preventScroll: true })
+    next.current = ''
+  })
+  const close = () => {
+    next.current = `edit-${open}`
+    setOpen('')
+  }
+  const fileOf = (one: Proof) => files.find((f) => f.id === one.file)
+  const nameOf = (one: Proof) => one.name || fileOf(one)?.name || (one.url && siteOf(openable({ name: '', url: one.url }) ?? 'https://unknown')) || 'Untitled'
+  const save = (one: Proof | undefined, fields: Partial<Proof> & { name: string }) => {
+    const added = { id: crypto.randomUUID(), day: today, ...fields }
+    edit(one ? '' : 'Added proof', (all) => changeList(all, id, 'proof', (list) => (one ? changeIn(list, one.id, fields) : addTo(list, added))))
+  }
+  const remove = (one: Proof) => () => {
+    next.current = 'edit-link'
+    setOpen('')
+    edit(`Deleted “${nameOf(one)}”`, (all) => changeList(all, id, 'proof', (list) => dropFrom(list, one.id)))
+  }
+  const formOf = (one?: Proof) => (one ? one.url : open === 'link') ? <LinkForm key={open} link={one} close={close} save={(fields) => save(one, fields)} remove={one && remove(one)} /> : (
+    <Form key={open} label={one ? `Edit ${nameOf(one)}` : 'New file'} close={close} save={(data) => {
+      const file = one ? one.file : textIn(data, 'file')
+      save(one, { name: textIn(data, 'called') || files.find((f) => f.id === file)?.name || one?.name || '', ...(!one && { file }) })
+    }} more={one && <button type="button" className="quiet" aria-label="Delete" title="Delete" onClick={remove(one)}><Icon path={BIN} /></button>}>
+      {/* A letter chooses here, and is no shortcut. */}
+      {!one && <select name="file" autoFocus aria-label="File" onKeyDown={(e) => e.key.length === 1 && e.stopPropagation()}>{sortItems(files, { by: 'day', down: true }).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select>}
+      <input name="called" autoFocus={!!one} defaultValue={one?.name} maxLength={200} autoComplete="off" placeholder="Its name, if you like" aria-label="Name" />
+    </Form>
+  )
+  const added = (one: Proof) => one.day && <small>Added {dayText(one.day, today).replace(/^(Today|Yesterday)/, (word) => word.toLowerCase())}</small>
+  return (
+    <section className="skill-details" data-glide aria-label="Proof" onKeyDown={(e) => {
+      if (e.key !== 'Escape' || !open) return
+      e.stopPropagation() // or all of the details would close too
+      close()
+    }}>
+      <Moves when={open} />
+      <ul className="skill-courses skill-proof">
+        {proof.map((one) => {
+          const [url, file] = [one.url && openable({ name: '', url: one.url }), fileOf(one)]
+          return open === one.id ? <li key="form" data-glide>{formOf(one)}</li> : (
+            <li key={one.id} data-glide>
+              {url ? <a href={url} target="_blank" rel="noopener noreferrer"><span>{nameOf(one)}<span className="sr-only">, opens a new tab</span>{added(one)}</span><Icon path={OUT} /></a>
+                : file ? <button className="skill-row" onClick={() => setPreview(file.id)}><span>{nameOf(one)}</span>{added(one)}</button>
+                  : <p><span>{nameOf(one)}{one.file && <small>No longer in Files</small>}{added(one)}</span></p>}
+              <button id={`edit-${one.id}`} className="quiet" aria-label={`Edit ${nameOf(one)}`} title="Edit" onClick={() => setOpen(one.id)}><Icon path={PEN} /></button>
+            </li>
+          )
+        })}
+      </ul>
+      {open === 'link' || open === 'file' ? formOf() : (
+        <div key="add" className="skill-choice" data-glide>
+          <button id="edit-link" className="quiet" onClick={() => setOpen('link')}>Add a link</button>
+          {files.length > 0 && <button id="edit-file" className="quiet" onClick={() => setOpen('file')}>Add a file</button>}
+        </div>
+      )}
+      <Preview file={files.find((f) => f.id === preview) ?? null} close={() => setPreview('')} save={(file) => void download(file)} />
+    </section>
+  )
+}
+
+const some = (n: number, one: string) => (n ? [`${n} ${one}${n === 1 ? '' : 's'}`] : [])
+/** What happened in a month, in words. */
+export const saidMonth = ({ levels, steps, proof }: Month) => [...(levels < 0 ? [`${-levels} down`] : some(levels, 'level')), ...some(steps, 'step'), ...some(proof, 'proof')].join(', ')
+/** Growth by month, with a line as long as how much was done. For one skill also each thing. */
+export function History({ events, today, each }: { events: Event[]; today: string; each?: boolean }) {
+  const months = monthsOf(events, today)
+  const much = (m: Month) => Math.max(0, m.levels) + m.steps + m.proof
+  const most = Math.max(1, ...months.map(much))
+  // shortcut: the last 50 only, which is years for most. Upgrade when someone looks for more.
+  const shown = events.slice(0, 50)
+  return (
+    <section className="skill-details" data-glide aria-label="History">
+      {events.length ? (
+        <ul className="skill-months" aria-label="By month">
+          {months.map((m) => (
+            <li key={m.month} data-glide>
+              <span>{format(`${m.month}-01`, { month: 'short', ...(m.month.slice(0, 4) !== today.slice(0, 4) && { year: 'numeric' }) })}</span>
+              <i aria-hidden="true" style={{ '--part': much(m) / most } as CSSProperties} />
+              <small>{saidMonth(m) || 'Nothing'}</small>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="skill-hint">Levels, steps and proof show up here from now on.</p>}
+      {each && shown.length > 0 && (
+        <ul className="skill-events" aria-label="Day by day">
+          {shown.map((e) => (
+            <li key={`${e.day} ${e.step?.id ?? e.proof?.id ?? 'level'}`} data-glide>
+              <span>{e.step ? e.step.name : e.proof ? `Proof: ${e.proof.name || e.proof.url}` : `Level ${e.to}, ${MEANINGS[e.to!].toLowerCase()}`}</span>
+              <small>{dayText(e.day, today)}</small>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+/** What to learn before a skill, found by name. */
+export function Needs({ tree, skills, skill: { id, name }, edit, go }: { tree: Skills; skills: Skill[]; skill: Skill; edit: EditSkills; go: (id: string) => void }) {
+  const needs = needsOf(tree, id)
+  const toggle = (other: Skill, what: string) => {
+    document.getElementById('find-skill')!.focus({ preventScroll: true })
+    edit(what, (all) => toggleNeed(all, id, other.id))
+  }
+  return (
+    <section className="skill-details" data-glide aria-label="Learn first">
+      {needs.length > 0 && (
+        <ul key="needs" className="skill-needs" data-glide>
+          {needs.map((s) => (
+            <li key={s.id} data-glide>
+              <button className="skill-row" onClick={() => go(s.id)}>
+                <i data-kind="skill" data-hollow={!isLearned(s)} /><span>{s.name}</span>
+                <small>{isLearned(s) ? 'Learned' : 'Not learned yet'}{s.steps ? `, ${percentOf(tree.standing.get(s.id)!.part)}%` : s.level > 0 && `, level ${s.level}`}</small>
+              </button>
+              <button className="quiet" aria-label={`Do not learn ${s.name} first`} title="Remove" onClick={() => toggle(s, `“${name}” no longer needs “${s.name}”`)}><Icon path={CLOSE} /></button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <FindSkill key="find" tree={tree} among={skills.filter((s) => canNeed(tree, id, s.id))} label="Add a skill to learn first" pick={(other) => toggle(tree.byId.get(other)!, `“${name}” now needs “${tree.byId.get(other)!.name}”`)} />
+      <p className="skill-hint">Learned means level 3 or 100% complete.</p>
+    </section>
   )
 }
 

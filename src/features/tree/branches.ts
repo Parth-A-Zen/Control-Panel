@@ -1,4 +1,4 @@
-import { originAt, parentOf, pathTo, type Kind, type Skill, type Skills, type TreeData } from './rules.ts'
+import { isWaiting, originAt, parentOf, pathTo, type Kind, type Skill, type Skills, type TreeData } from './rules.ts'
 
 /** The id of a skill. '' is the main root, which has those at the top. */
 export type Id = string
@@ -12,6 +12,8 @@ export type Branch = Point & {
   kind: Kind
   /** How far it is, from 0 to 1. Always 0 for a branch. */
   part: number
+  /** Whether something is to be learned before it. It is drawn hollow. */
+  waits: boolean
   /** Steps from the branch being looked at. */
   depth: number
   labelled: boolean
@@ -126,7 +128,7 @@ export function layout(tree: Skills, focus: Id, origin: TreeData['origin']): Bra
     return {
       id: skill.id, parent: skill.parent ?? '', depth, ...mirror(spot),
       name: cut(skill.name, LETTERS[0]),
-      kind, part,
+      kind, part, waits: isWaiting(tree, skill),
       labelled: false,
       shape: [...points.flatMap((p) => [p.x, p.y]), ...spread, rems[n], FADE[depth], depth === 1 || depth === 2 ? rems[n] / REMS[kind][0] : 0, 1, ...SIDES[0]],
       along: [0.25, 0.4, 0.55, 0.7, 0.85, 1].map((t) => pointOn(curves[1], t)),

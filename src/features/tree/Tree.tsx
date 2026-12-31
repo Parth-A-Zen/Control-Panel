@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import type { State } from '../../core/state.ts'
 import { Moves, calm } from '../../ui/moves.ts'
+import type { StoredFile } from '../files/rules.ts'
 import type { Course } from '../lms/rules.ts'
 import type { Task } from '../tasks/rules.ts'
 import { SkillCard, type EditSkills, type Open } from './SkillCard.tsx'
 import { layout, type Branch, type Id } from './branches.ts'
 import { painter } from './canvas.ts'
-import { addStepTask, editSkills, originAt, parentOf, pathTo, saidOf, treeOf, withTasks, type Skill, type TreeData } from './rules.ts'
+import { addStepTask, editSkills, isWaiting, needsOf, originAt, parentOf, pathTo, saidOf, treeOf, withTasks, type Skill, type TreeData } from './rules.ts'
 import './tree.css'
 
 type Edit = (state: State) => State
@@ -14,6 +15,7 @@ type Props = TreeData & {
   skills?: Skill[]
   courses?: Course[]
   tasks: Task[]
+  files: StoredFile[]
   today: string
   /** Makes a change and offers to undo it. */
   change: (what: string, change: Edit) => void
@@ -22,7 +24,7 @@ type Props = TreeData & {
 const NONE: never[] = []
 
 /** A tree to travel through: any branch can be entered, and then has the whole screen. The canvas shows it; the unseen buttons make it work with a keyboard and a screen reader. */
-export function Tree({ leaves, growth, origin, skills: saved = NONE, courses = NONE, tasks, today, change, update }: Props) {
+export function Tree({ leaves, growth, origin, skills: saved = NONE, courses = NONE, tasks, files, today, change, update }: Props) {
   const [wanted, setFocus] = useState<Id>('')
   const [times, setTimes] = useState(0)
   /** What is open on the card, for the skill it was opened on. */
@@ -53,7 +55,7 @@ export function Tree({ leaves, growth, origin, skills: saved = NONE, courses = N
   const setOpen = (what: Open) => setOpened({ id: focus, what })
 
   // Only what is drawn counts, so that writing a note does not redraw the tree.
-  const drawn = useMemo(() => JSON.stringify(skills.map((s) => [s.id, s.parent, s.name, all.standing.get(s.id)!.kind, all.standing.get(s.id)!.part])), [skills])
+  const drawn = useMemo(() => JSON.stringify(skills.map((s) => [s.id, s.parent, s.name, all.standing.get(s.id)!.kind, all.standing.get(s.id)!.part, isWaiting(all, s)])), [skills])
   const branches = useMemo(() => layout(all, focus, origin), [drawn, focus, origin])
 
   // When the tree is wider than the screen, start where it is rooted.
@@ -76,6 +78,7 @@ export function Tree({ leaves, growth, origin, skills: saved = NONE, courses = N
     else if (shown.current.branches !== branches) paint.current!.turn(branches, focus, all)
     shown.current = { branches, look }
   }, [branches, times, leaves, growth, origin])
+  useLayoutEffect(() => paint.current!.link(skills.flatMap((s) => needsOf(all, s.id).map((need): [Id, Id] => [need.id, s.id]))), [skills])
 
   useEffect(() => {
     // Choosing the tree again while it is showing grows it afresh.
@@ -90,13 +93,17 @@ export function Tree({ leaves, growth, origin, skills: saved = NONE, courses = N
   const above = parentOf(all, focus)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && skills.length && !document.querySelector('dialog[open]') && !(e.target as Element).matches('input:not([type=checkbox], [type=radio]), textarea, select')) {
+        e.preventDefault()
+        return setOpened({ id: focus, what: 'find' })
+      }
       if (e.key !== 'Escape') return
       if (open) setOpened({ id: focus, what: null })
       else setFocus(above)
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [open, focus, above])
+  }, [open, focus, above, !skills.length])
 
   const edit: EditSkills = (what, how) => {
     const on: Edit = (s) => editSkills(s, how, today)
@@ -113,6 +120,11 @@ export function Tree({ leaves, growth, origin, skills: saved = NONE, courses = N
   }
   /** Goes into a branch. Choosing the one you are already in steps back out of it. */
   const go = (id: Id) => setFocus(id === focus ? above : id)
+  /** From the card, which it closes. */
+  const goTo = (id: Id) => {
+    setOpened({ id, what: null })
+    setFocus(id)
+  }
   const out = () => setFocus(above)
 
   /** The branch under the mouse. Close is enough. */
@@ -151,7 +163,7 @@ export function Tree({ leaves, growth, origin, skills: saved = NONE, courses = N
       <h1 className="sr-only">Tree</h1>
       <p className="sr-only" role="status">{here && `${here.name}, ${saidOf(all, here.id)}`}</p>
       <SkillCard
-        {...{ tree: all, skills, courses, tasks, today, here, open, setOpen, go, edit }}
+        {...{ tree: all, skills, courses, tasks, files, today, here, open, setOpen, go: goTo, edit }}
         toTasks={(id, step) => {
           const task = crypto.randomUUID()
           change(`Added “${step.name}” to Tasks`, (s) => addStepTask(s, id, step.id, task))

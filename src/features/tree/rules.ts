@@ -23,6 +23,8 @@ export const originAt = (origin: TreeData['origin']) => ({
 
 /** The levels a skill can have, after 0 for not started. */
 export const PIPS = [1, 2, 3, 4, 5]
+/** What each level means, from 0. */
+export const MEANINGS = ['Not started', 'Trying it out', 'With help', 'On my own', 'Hard cases too', 'Could teach it']
 export const DIFFICULTIES = { easy: 'Easy', medium: 'Medium', hard: 'Hard' }
 /** One step of the way to learn a skill. Its id is never used again, so that other things can point to it. */
 export type Step = { id: string; name: string; /** The day it was ticked, or only that it was. */ done?: string | true; /** To be done by. */ day?: string; /** The id of its task. While that is there, it has the tick and the day. */ task?: string }
@@ -30,6 +32,8 @@ export type Step = { id: string; name: string; /** The day it was ticked, or onl
 export type Direction = { id: string; name: string; steps?: Step[] }
 /** A page of the skill's own. As in the LMS, the address is checked again where it opens. */
 export type Resource = Link & { id: string }
+/** Something that shows a skill: a page, or by its id a file from Files. The name stays when the file is gone. `day` is when it was added. */
+export type Proof = { id: string; name: string; day?: string; url?: string; file?: string }
 export type Skill = {
   id: string
   /** The skill it is in. Not there at the top. */
@@ -45,10 +49,15 @@ export type Skill = {
   // The rest is only shown on a skill too, and waits in the same way.
   difficulty?: keyof typeof DIFFICULTIES
   links?: Resource[]
+  proof?: Proof[]
+  /** The changes of level, one for each day. The days of steps and proof are with those. */
+  levels?: { day: string; from: number; to: number }[]
   /** The learning path, in order. On the tree and in the average of a set, how much of it is done counts instead of the level. */
   steps?: Step[]
   start?: string
   finish?: string
+  /** The ids of skills to learn first. Never in a circle. */
+  needs?: string[]
   /** Only shown on a branch. */
   directions?: Direction[]
 }
@@ -103,11 +112,38 @@ export function treeOf(skills: Skill[]): Skills {
 /** How many skills something has, such as "12 skills", and for a set how far they are, such as "43%". Nothing without any. */
 export const progressOf = ({ kind, count, part }: Standing) => (count ? [`${count} ${KINDS.skill[+(count > 1)]}`, ...(kind === 'set' ? [`${percentOf(part)}%`] : [])] : [])
 export const percentOf = (part: number) => percent(Math.round(part * FINE), FINE)
+/** Learned well enough for what needs it. */
+export const isLearned = (skill: Skill) => skill.level >= 3 || partOf(skill) === 1
+/** What to learn before a skill. Only skills count, so one that was made a set is left out until it is a skill again. */
+export const needsOf = (tree: Skills, id: string) => {
+  const isSkill = (one: string) => tree.standing.get(one)?.kind === 'skill'
+  return isSkill(id) ? (tree.byId.get(id)!.needs ?? []).filter(isSkill).map((one) => tree.byId.get(one)!) : []
+}
+export const missingOf = (tree: Skills, id: string) => needsOf(tree, id).filter((s) => !isLearned(s))
+const isNew = (tree: Skills, { id, level }: Skill) => tree.standing.get(id)!.kind === 'skill' && !level && !tree.standing.get(id)!.part
+/** Not started, with something to learn first. Nothing stops it from being started all the same. */
+export const isWaiting = (tree: Skills, skill: Skill) => isNew(tree, skill) && missingOf(tree, skill.id).length > 0
+export const readyIn = (tree: Skills, skills: Skill[]) => skills.filter((s) => isNew(tree, s) && !missingOf(tree, s.id).length)
+/** Whether one needs another, itself or through what it needs. One needs itself. */
+function reaches(byId: Skills['byId'], id: string, other: string) {
+  const all = new Set([id])
+  for (const one of all) for (const need of byId.get(one)?.needs ?? []) all.add(need)
+  return all.has(other)
+}
+export const canNeed = (tree: Skills, id: string, other: string) => [id, other].every((one) => tree.standing.get(one)?.kind === 'skill') && !tree.byId.get(id)!.needs?.includes(other) && !reaches(tree.byId, other, id)
+/** Adds or takes away something to learn first. The same skills if that would make a circle. */
+export function toggleNeed(skills: Skill[], id: string, other: string): Skill[] {
+  const tree = treeOf(skills)
+  const needs = tree.byId.get(id)?.needs ?? []
+  if (needs.includes(other)) return changeSkill(skills, id, { needs: filled(needs.filter((one) => one !== other)) })
+  return canNeed(tree, id, other) ? changeSkill(skills, id, { needs: [...needs, other] }) : skills
+}
+
 /** What something is and how far, in words. */
 export function saidOf(tree: Skills, id: string): string {
   const own = tree.standing.get(id)!
   const { level, steps } = tree.byId.get(id)!
-  return [KINDS[own.kind][0], ...(own.kind === 'skill' ? !level && !steps ? ['not started'] : [...(level ? [`level ${level} of 5`] : []), ...(steps ? [`${percentOf(own.part)}% complete`] : [])] : progressOf(own))].join(', ')
+  return [KINDS[own.kind][0], ...(own.kind === 'skill' ? !level && !steps ? ['not started'] : [...(level ? [`level ${level} of 5`] : []), ...(steps ? [`${percentOf(own.part)}% complete`] : [])] : progressOf(own)), ...(isWaiting(tree, tree.byId.get(id)!) ? [`learn ${missingOf(tree, id).map((s) => s.name).join(' and ')} first`] : [])].join(', ')
 }
 export const parentOf = (tree: Skills, id: string) => tree.byId.get(id)?.parent ?? ''
 /** From the top down to the skill itself. */
@@ -117,6 +153,16 @@ export function pathTo(tree: Skills, id: string): string[] {
   return path.reverse()
 }
 export const isWithin = (tree: Skills, id: string, branch: string) => !branch || pathTo(tree, id).includes(branch)
+/** Without capitals and accents, as when searching in Tasks. */
+const plain = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+/** Those with all the words in their name or note. A name that has them all comes first. */
+export function findSkills(skills: Skill[], query: string): Skill[] {
+  const words = plain(query).split(/\s+/).filter(Boolean)
+  if (!words.length) return []
+  const has = (text: string) => words.every((w) => text.includes(w))
+  const named = (s: Skill) => +has(plain(s.name))
+  return skills.filter((s) => has(plain(`${s.name}\n${s.note ?? ''}`))).sort((a, b) => named(b) - named(a))
+}
 /** A skill and everything in it. */
 export function branchOf(tree: Skills, id: string): Set<string> {
   const all = new Set([id])
@@ -149,6 +195,48 @@ export function setKind(skills: Skill[], id: string, kind: Kind): Skill[] {
 export const changeSkill = (skills: Skill[], id: string, fields: Partial<Omit<Skill, 'id' | 'parent'>>) => skills.map((s) => (s.id === id ? clean({ ...s, ...fields }) : s))
 /** The level after choosing one: that one, or one less when it is there already. */
 export const levelAt = (now: number, chosen: number) => (now === chosen ? chosen - 1 : chosen)
+/** Changes the level, and keeps the day. Several changes on one day count as one, or none if it ends where it began. */
+export function setLevel(skills: Skill[], id: string, level: number, today: string): Skill[] {
+  const skill = skills.find((s) => s.id === id)
+  if (!skill) return skills
+  const { levels = [] } = skill
+  const from = levels.find((l) => l.day === today)?.from ?? skill.level
+  const others = levels.filter((l) => l.day !== today)
+  return changeSkill(skills, id, { level, levels: filled(from === level ? others : [...others, { day: today, from, to: level }].sort((a, b) => a.day.localeCompare(b.day))) })
+}
+export type Event = { day: string; levels?: number; step?: Step; proof?: Proof; to?: number }
+/** What happened to a skill on days that are known, the last first. */
+export const historyOf = ({ levels = [], steps = [], proof = [] }: Skill): Event[] => [
+  ...levels.map((l) => ({ day: l.day, levels: l.to - l.from, to: l.to })),
+  ...steps.flatMap((step) => (typeof step.done === 'string' ? [{ day: step.done, step }] : [])),
+  ...proof.flatMap((one) => (one.day ? [{ day: one.day, proof: one }] : [])),
+].sort((a, b) => b.day.localeCompare(a.day))
+export type Month = { month: string; levels: number; steps: number; proof: number }
+/** All of it by month (YYYY-MM), from the first to this one, the last first. No more than a year. */
+export function monthsOf(events: Event[], today: string): Month[] {
+  const months = new Map<string, Month>()
+  const first = events.reduce((least, e) => (e.day < least ? e.day : least), today).slice(0, 7)
+  let [year, month] = today.split('-').map(Number)
+  for (let i = 0; i < 12; i++) {
+    const key = `${year}-${String(month).padStart(2, '0')}`
+    if (key < first) break
+    months.set(key, { month: key, levels: 0, steps: 0, proof: 0 })
+    if (!--month) [year, month] = [year - 1, 12]
+  }
+  for (const { day, levels, step, proof } of events) {
+    const at = months.get(day.slice(0, 7))
+    if (!at) continue
+    at.levels += levels ?? 0
+    at.steps += +!!step
+    at.proof += +!!proof
+  }
+  return [...months.values()]
+}
+/** The last day something happened to a skill with a level, when that was 90 days ago or more. Nothing when no day is known. */
+export function untouchedSince(skill: Skill, today: string): string | undefined {
+  const last = skill.level ? historyOf(skill)[0]?.day : undefined
+  return last && dayNumber(today) - dayNumber(last) >= 90 ? last : undefined
+}
 export const toggleCourse = (skills: Skill[], id: string, course: string) => {
   const linked = skills.find((s) => s.id === id)?.courses ?? []
   const courses = linked.includes(course) ? linked.filter((c) => c !== course) : [...linked, course]
@@ -156,7 +244,7 @@ export const toggleCourse = (skills: Skill[], id: string, course: string) => {
 }
 export const filled = <T>(list: T[]) => (list.length ? list : undefined)
 /** Changes one of the lists of a skill. An empty one is not kept. */
-export const changeList = <K extends 'steps' | 'links' | 'directions'>(skills: Skill[], id: string, key: K, how: (list: NonNullable<Skill[K]>) => NonNullable<Skill[K]>) =>
+export const changeList = <K extends 'steps' | 'links' | 'directions' | 'proof'>(skills: Skill[], id: string, key: K, how: (list: NonNullable<Skill[K]>) => NonNullable<Skill[K]>) =>
   skills.map((s) => (s.id === id ? clean({ ...s, [key]: filled<unknown>(how(s[key] ?? [])) }) : s))
 type One = { id: string }
 export const addTo = <T extends One>(list: T[], one: T) => (list.some((o) => o.id === one.id) ? list : [...list, one])
@@ -263,7 +351,7 @@ export function stepSkill(skills: Skill[], id: string, step: -1 | 1): Skill[] {
 }
 export function deleteSkill(skills: Skill[], id: string): Skill[] {
   const gone = branchOf(treeOf(skills), id)
-  return skills.filter((s) => !gone.has(s.id))
+  return skills.filter((s) => !gone.has(s.id)).map((s) => (s.needs?.some((n) => gone.has(n)) ? clean({ ...s, needs: filled(s.needs.filter((n) => !gone.has(n))) }) : s))
 }
 /** What deleting is about to do, for the undo message. */
 export const deletedSkill = (skills: Skill[], id: string) => withInside('Deleted', skills.find((s) => s.id === id)!.name, branchOf(treeOf(skills), id).size - 1)
@@ -279,6 +367,8 @@ const readDetails = (s: any, id: string, ids: Set<string>) => ({
   start: dayOf(s.start),
   finish: dayOf(s.finish),
   steps: readSteps(s.steps, id, ids),
+  levels: filled((Array.isArray(s.levels) ? s.levels : []).filter((one: any, i: number, all: any[]) => dayOf(one?.day) && [one.from, one.to].every((n) => [0, ...PIPS].includes(n)) && all.findIndex((other) => other?.day === one.day) === i).sort((a: any, b: any) => a.day.localeCompare(b.day))),
+  proof: filled(partsOf(s.proof, 'url').map((one, i): Proof => clean({ ...one, id: idOf(ids, one.id, `${id}-proof-${i + 1}`), name: wordsOf(one.name), day: dayOf(one.day), url: wordsOf(one.url) || undefined, file: wordsOf(one.file) || undefined })).filter((one) => one.name || one.url || one.file)),
   directions: filled(partsOf(s.directions, 'name').map((one, i): Direction => {
     const own = idOf(ids, one.id, `${id}-direction-${i + 1}`)
     return clean({ ...one, id: own, name: wordsOf(one.name) || 'Untitled', steps: readSteps(one.steps, own, ids) })
@@ -304,6 +394,7 @@ export function readSkills(saved: unknown): Skill[] {
       level: Math.min(numberOf(s.level) ?? 0, 5),
       note: textOf(s.note) || undefined,
       courses: courses.length ? courses : undefined,
+      needs: Array.isArray(s.needs) ? s.needs : undefined,
     })
   })
   const { byId } = treeOf(skills)
@@ -317,6 +408,12 @@ export function readSkills(saved: unknown): Skill[] {
     }
     for (const id of path) sound.add(id)
   }
+  // One after another, so that only the need that closes a circle is left out.
+  const wanted = skills.map((s) => s.needs ?? [])
+  for (const s of skills) delete s.needs
+  skills.forEach((s, i) => {
+    for (const need of new Set(wanted[i])) if (byId.has(need) && !reaches(byId, need, s.id)) (s.needs ??= []).push(need)
+  })
   const { standing } = treeOf(skills)
   for (const s of skills) if (s.kind) s.kind = standing.get(s.id)!.kind
   return skills
