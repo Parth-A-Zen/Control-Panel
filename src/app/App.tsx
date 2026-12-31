@@ -35,6 +35,8 @@ import { Side } from './Side.tsx'
 /** Loaded beside the rest, so that it does not hold up the start. */
 let Lms: typeof import('../features/lms/Lms.tsx').Lms | undefined
 const lms = import('../features/lms/Lms.tsx').then((m) => void (Lms = m.Lms))
+let Wall: typeof import('../features/wall/Wall.tsx').Wall | undefined
+const wall = import('../features/wall/Wall.tsx').then((m) => void (Wall = m.Wall))
 
 type Undo = { what: string; before: State }
 /** Deleted files are still in the trash of the folder after a reload, so bringing them back is still on offer. */
@@ -79,8 +81,8 @@ export function App() {
   const arrived = useRef(false)
   const fading = useRef(0)
   const now = useNow()
-  const [, setLoaded] = useState(!!Lms)
-  useEffect(() => void lms.then(() => setLoaded(true)), [])
+  const [, setLoaded] = useState(0)
+  useEffect(() => [lms, wall].forEach((page) => void page.then(() => setLoaded((n) => n + 1))), [])
   const today = dayKey(now)
   const day = picked ?? today
 
@@ -250,6 +252,7 @@ export function App() {
         {page.name === 'Files' && <Files state={state} today={today} change={change} update={update} arrive={arrive} tell={setProblem} />}
         {page.name === 'Tools' && <Tools state={state} change={change} />}
         {page.name === 'Analytics' && <Analytics state={state} today={today} />}
+        {page.name === 'Achievements' && Wall && <Wall state={state} today={today} change={change} arrive={arrive} tell={setProblem} />}
         {page.name === 'LMS' && Lms && <Lms courses={state.courses} today={today} files={state.files} folders={state.folders} tell={setProblem} change={change} update={update} look={arrive} />}
         {page.name === 'Tree' && <Tree leaves={state.leaves} growth={state.growth} origin={state.origin} skills={state.skills} courses={state.courses} tasks={state.tasks} files={state.files} today={today} change={change} update={update} />}
         {page.name === 'Today' && <Today {...view} now={now} time={time} setTime={setTime} titleInput={titleInput} change={change} />}

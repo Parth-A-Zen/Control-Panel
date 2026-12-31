@@ -16,7 +16,7 @@ const BOXES = '.plate, .band, .dock, .week > *, .note, .book, .card, .calendar, 
 /** A box that cuts off what is on it at its lower edge, also while that moves. The edge below it counts as well. */
 const CUTS = '.capture'
 /** Small pictures, which can be stretched a little. */
-const PICTURES = '.choice > *, .tool'
+const PICTURES = '.choice > *, .tool, .poster'
 /** What has nothing around it to push, so that its real size can follow. */
 const SIZES = '.block, .finance-spent i, .rows-line i'
 /** These fill what is left over, so that an edge has to follow what makes them smaller. */
