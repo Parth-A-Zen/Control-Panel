@@ -1,0 +1,263 @@
+/* May load before or after style.css, so anything that changes a shared style here starts with .lms. */
+.lms { max-width: 46rem; margin: 0 auto; padding: var(--top) var(--gap) 8rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(var(--gap) * 1.4); }
+.lms[data-view='all'] { max-width: 56rem; }
+/* As sections fold, the scrollbar stays, or everything would jump sideways. */
+:root:has(.page > :not([inert]) > .lms) { overflow-y: scroll; }
+.lms h1 { font-size: clamp(1.875rem, 5vw, 2.5rem); line-height: 1.1; text-wrap: balance; overflow-wrap: anywhere; }
+.lms h1:focus { outline: none; }
+.lms h3 { margin: 0; font: 400 1.375rem/1.25 'Marcellus', 'Georgia', serif; color: var(--title); overflow-wrap: anywhere; }
+.lms .plate { min-height: 0; }
+.lms a.plate { color: inherit; text-decoration: none; transition: translate 0.2s; }
+.lms a.plate:hover { translate: 0 -0.1875rem; }
+.lms [data-open='true'] { z-index: 3; }
+
+/* A diamond is a lecture, as a stop is on Home: gold when finished, lit when it is the one to do, and only an outline when it is not here yet. */
+.lms .gem, .lms-track li::before, .lms-row::before { transition: background-color 0.2s, box-shadow 0.2s, color 0.2s; }
+.lms .gem { flex: none; display: grid; place-items: center; rotate: 45deg; border-radius: 28%; background: var(--line); box-shadow: 0.125rem 0.125rem 0 var(--low); color: var(--muted); }
+.lms .gem .icon { width: 58%; height: 58%; rotate: -45deg; stroke-width: 2.5; }
+.lms [data-state='done'] > .gem, .lms [data-state='done'] .gem, .lms .gem[data-state='done'] { background: var(--metal); box-shadow: 0.125rem 0.125rem 0 var(--metal-low); color: var(--lit-ink); }
+.lms [data-state='now'] .gem, .lms .gem[data-state='now'], .lms [data-at='true'] > .gem, .lms .gem[data-lit] { background: var(--lamp); box-shadow: 0.125rem 0.125rem 0 var(--lamp-low), 0 0 0 0.3125rem color-mix(in srgb, var(--lamp) 28%, var(--under, var(--plate))); color: var(--lit-ink); }
+.lms :is([data-state='missing'], .lms-missing) > .gem { background: none; box-shadow: inset 0 0 0 2px var(--line); }
+
+.lms .lms-button { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 1.375rem; border-radius: 1.25rem; background: var(--metal); box-shadow: 0 0.25rem 0 var(--metal-low); color: var(--lit-ink); font-weight: 700; text-decoration: none; transition: background-color 0.2s, box-shadow 0.2s, color 0.2s; }
+.lms .lms-button:active { transform: translateY(0.1875rem); }
+.lms .lms-button[data-calm='true'] { background: var(--plate); box-shadow: 0 0.25rem 0 var(--low); color: var(--ink); font-weight: 500; }
+.lms .plate .lms-button[data-calm='true'] { background: var(--well); box-shadow: none; } /* on a plate its own colour would not show */
+.lms .lms-button .icon { stroke-width: 2.5; }
+
+.lms-back { justify-self: start; display: flex; align-items: center; gap: 0.375rem; min-height: 2.75rem; margin: 0 0 -0.75rem -0.375rem; padding: 0 0.875rem 0 0.375rem; border-radius: 1.25rem; color: var(--ink); font-weight: 500; text-decoration: none; }
+.lms-back:hover { background: var(--plate); }
+
+.lms-track ol { --stop: 0.75rem; display: flex; padding: 0.375rem; }
+.lms-track li { --from: 0rem 0rem; flex: 1; display: flex; align-items: center; }
+.lms-track li:first-child { flex: none; }
+.lms-track li:not(:first-child)::before { content: ''; flex: 1; height: 0.375rem; background: var(--line); }
+.lms-track li[data-state='missing']:not(:first-child)::before { background: color-mix(in srgb, var(--line) 35%, transparent); }
+.lms-track [data-state='done'] + li:not([data-state='missing'])::before { background: var(--metal); }
+.lms-track .gem { width: var(--stop); height: var(--stop); }
+.lms-track .gem { box-shadow: none; }
+/* A long one. --notch is what is left between two lectures, which is nothing once they are too narrow for it. */
+.lms-bar { container-type: inline-size; position: relative; }
+.lms-track > .lms-bar { padding: 0.375rem 0; }
+.lms-bar > span { --one: calc(100cqw / var(--n)); --notch: clamp(0px, var(--one) - 6px, 2px); position: relative; display: block; overflow: hidden; height: 0.75rem; border-radius: 0.25rem; background: color-mix(in srgb, var(--line) 35%, transparent); mask: linear-gradient(90deg, #000 calc(100% - var(--notch)), transparent 0) 0 0 / var(--one) 100%; }
+.lms-section > .lms-bar > span { height: 0.375rem; border-radius: 0.1875rem; mask: none; }
+.lms-bar > span > i { position: absolute; inset: 0; background: var(--line); transform-origin: 0 0; scale: var(--here) 1; transition: scale 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.lms-bar > span > [data-done] { background: var(--metal); scale: var(--done) 1; }
+.lms .lms-bar > .gem { position: absolute; top: 50%; left: calc(var(--at) * 100%); width: 1rem; height: 1rem; margin: -0.5rem; box-shadow: 0 0 0 0.25rem color-mix(in srgb, var(--lamp) 28%, var(--under, var(--plate))); transition: left 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+/* All courses */
+.lms-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 2.75rem; }
+.lms .start { width: 100%; margin-top: clamp(3rem, 12vh, 7rem); padding: 0.5rem; border-radius: var(--round); background: none; box-shadow: none; color: var(--title); font-weight: 400; }
+.lms .lms-next { padding: calc(var(--pad) * 1.375); gap: 0.5rem; }
+.lms-next strong { font: 400 clamp(1.75rem, 4.5vw, 2.75rem)/1.15 'Marcellus', 'Georgia', serif; color: var(--title); text-wrap: balance; overflow-wrap: anywhere; }
+.lms-from { color: var(--muted); overflow-wrap: anywhere; }
+.lms-next .lms-track { margin: 1.5rem 0; }
+.lms-next .lms-track ol { --stop: clamp(0.75rem, 3vw, 1.625rem); }
+.lms-next .lms-track li:not(:first-child)::before { height: 0.625rem; }
+.lms-next .lms-button { align-self: flex-start; }
+
+.lms section > h2 { font-size: 1.625rem; }
+.lms-summary { display: flex; flex-wrap: wrap; gap: 0.25rem 1.75rem; margin-top: 0.375rem; color: var(--muted); }
+.lms-summary b { color: var(--ink); }
+.lms-courses { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr)); gap: calc(var(--gap) * 1.4) var(--gap); margin-top: 1.25rem; }
+.lms-courses > li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
+.lms-courses > .lms-wide { grid-column: 1 / -1; }
+.lms-card > .plate { gap: 0.375rem; }
+.lms-card .lms-track { margin-top: auto; padding-top: 1rem; }
+.lms-count { font-variant-numeric: lining-nums tabular-nums; }
+.lms-count b { margin-right: 0.375rem; }
+.lms-card > .tile-more { top: 0.75rem; right: 0.75rem; }
+.lms .lms-card > .panel { top: 3.75rem; right: 0.75rem; left: auto; translate: 0; }
+.lms .lms-emblem { width: 2.75rem; height: 2.75rem; margin: 0.5rem 0.5rem 1.25rem; }
+.lms .lms-emblem .icon { stroke-width: 2; }
+.lms .lms-fold { display: inline-flex; align-items: center; gap: 0.5rem; margin-left: -0.625rem; padding: 0 1rem 0 0.625rem; }
+.lms [aria-expanded] > .icon:first-child { transition: rotate 0.25s; }
+.lms :is(.lms-fold, h2 > button)[aria-expanded='false'] > .icon { rotate: -90deg; }
+
+/* What was found */
+.lms .lms-found { padding-block: 1rem; }
+.lms-found li { overflow-wrap: anywhere; }
+.lms-found a { display: flex; align-items: center; gap: 1rem; margin: 0 -0.875rem; padding: 0.625rem 0.875rem; border-radius: 1rem; color: inherit; text-decoration: none; }
+.lms-found a:hover { background: var(--well); }
+.lms-found a > span { flex: 1; min-width: 0; }
+.lms-found b { display: block; font-weight: 500; }
+.lms-found .when { white-space: normal; }
+.lms-found small { flex: none; color: var(--muted); font-size: 0.9375rem; }
+
+/* One course */
+.lms-head { position: relative; display: flex; align-items: center; gap: 1.5rem; margin-bottom: 0.5rem; --under: var(--wall); }
+.lms-head > div:not(.panel) { flex: 1; min-width: 0; }
+.lms .lms-head h1 { font-size: clamp(1.75rem, 5vw, 2.125rem); }
+.lms-head p { overflow-wrap: anywhere; white-space: normal; }
+.lms-head .when { display: flex; flex-wrap: wrap; gap: 0 1rem; }
+.lms-head a:not(.lms-button) { display: inline-flex; align-items: center; min-height: 2.5rem; color: var(--ink); text-decoration: none; }
+.lms-head a:not(.lms-button):hover { text-decoration: underline; text-underline-offset: 0.25rem; }
+.lms-head a:not(.lms-button) .icon { width: 1.125rem; height: 1.125rem; margin-left: 0.25rem; color: var(--muted); }
+.lms .lms-head .lms-emblem { width: 3.5rem; height: 3.5rem; margin: 0.75rem; }
+/* In a row with others, the menu takes a place of its own. */
+.lms :is(.lms-head, .lms-section-head, .lms-row) > .tile-more { position: static; flex: none; }
+.lms :is(.lms-head, .lms-section-head, .lms-row) > .panel { right: 0; left: auto; translate: 0; }
+
+.lms-standing dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: 1.25rem 1.5rem; margin: 0.5rem 0 0; }
+.lms-standing dt, .lms-standing dd { color: var(--muted); }
+.lms-standing dd { margin: 0; }
+.lms-standing b { display: block; color: var(--title); font-size: 1.75rem; line-height: 1.2; font-variant-numeric: lining-nums; }
+.lms-standing .lms-plan { grid-column: 1 / -1; }
+.lms-standing small { display: block; font-size: 0.875rem; }
+/* The last eight weeks, as the columns of Analytics. */
+.lms-weeks { margin: 0.75rem 0 0; color: var(--muted); --full: light-dark(color-mix(in srgb, var(--lamp) 65%, var(--ink)), var(--lamp)); }
+.lms-weeks ol { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); margin-top: 0.25rem; background: linear-gradient(var(--line), var(--line)) 0 calc(100% - 1.5rem) / 100% 1px no-repeat; }
+.lms-weeks li { display: grid; grid-template-rows: 1.5rem 4.5rem 1.5rem; justify-items: center; align-items: end; }
+.lms-weeks b { color: var(--ink); font-size: 1rem; }
+.lms-weeks li > i { width: min(1.5rem, 70%); height: calc(var(--part) * 100%); border-radius: 0.25rem 0.25rem 0 0; background: var(--full); transition: height 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.lms-weeks [data-some='true'] { min-height: 3px; }
+.lms-weeks small { font-size: 0.875rem; white-space: nowrap; }
+
+.lms-section-head { position: relative; display: flex; align-items: center; gap: 0.5rem; margin: -0.5rem -0.75rem -0.5rem 0; }
+.lms-section-head h2 { flex: 1; min-width: 0; }
+.lms-section-head h2 > button { display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 2.75rem; margin-left: -0.375rem; padding: 0 0.5rem 0 0; border-radius: 1rem; background: none; box-shadow: none; color: inherit; font: inherit; text-align: left; }
+.lms-section-head .icon { flex: none; }
+.lms-section-head h2 .icon { color: var(--muted); }
+
+/* The lectures, as a path going down */
+.lms-lessons { isolation: isolate; margin-left: -0.75rem; }
+.lms-lessons.plate { margin-left: 0; }
+.lms-section .lms-lessons:empty { display: none; }
+.lms-row { position: relative; display: flex; align-items: center; min-height: 3.5rem; --from: 0rem -0.75rem; }
+.lms-row[data-joined='true']::before { content: ''; position: absolute; z-index: -1; left: 1.5rem; top: -50%; width: 0.375rem; height: 100%; margin-left: -0.1875rem; background: var(--line); }
+.lms-row[data-lit='true']::before { background: var(--metal); }
+.lms .lms-tick { flex: none; display: grid; place-items: center; width: 3rem; min-height: 3rem; padding: 0; border-radius: 1rem; background: none; box-shadow: none; }
+.lms-tick:hover .gem { scale: 1.12; }
+.lms-row > a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 1rem; min-height: 3rem; padding: 0.25rem 0.5rem; border-radius: 1rem; color: inherit; text-decoration: none; }
+.lms-row > a:hover .title { text-decoration: underline; text-underline-offset: 0.25rem; }
+.lms-row .title { flex: 1; min-width: 0; }
+.lms-lessons .gem { width: 1.5rem; height: 1.5rem; }
+.lms-row[data-state='now'] .title { font-weight: 700; }
+.lms-missing { display: flex; align-items: center; gap: 1.25rem; min-height: 3rem; padding-left: 0.75rem; color: var(--muted); }
+.lms-lessons.plate .lms-missing { min-height: 0; padding: 0; }
+.lms-edit { margin: 0.5rem 0 0.5rem 0.75rem; padding: 1.25rem; border-radius: 1.5rem; background: color-mix(in srgb, var(--low) 45%, var(--plate)); }
+.lms .lms-add { flex-wrap: nowrap; }
+.lms .lms-add input { flex: 1 1 0; }
+.lms > .lms-add { padding: 0 var(--pad); }
+.lms > .lms-add input { background: var(--plate); border-color: transparent; }
+.lms > .lms-add .quiet:hover { background: var(--plate); }
+
+.lms-playlist { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; }
+.lms-playlist > iframe { width: 20rem; max-width: 100%; height: 12.5rem; border: 0; border-radius: 1.25rem; background: var(--well); }
+.lms-playlist > p { flex: 1 1 10rem; color: var(--muted); }
+
+/* Forms */
+.lms-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.125rem; scroll-margin: 2rem 0 6rem; }
+.lms-field { display: grid; gap: 0.375rem; min-width: 0; font-weight: 500; }
+.lms-field small { color: var(--muted); font-size: 0.9375rem; font-weight: 400; }
+.lms-field :is(input, select) { width: 100%; min-width: 0; min-height: 2.75rem; padding: 0.5rem 1.125rem; border: 1px solid var(--line); border-radius: 1.25rem; background: var(--well); color: inherit; font: inherit; }
+.lms-field textarea { min-height: 6rem; field-sizing: content; border: 1px solid var(--line); background: var(--well); }
+.lms-field [type='number'] { max-width: 9rem; }
+.lms-two { display: flex; flex-wrap: wrap; align-items: end; gap: 1.125rem; }
+.lms-two > .lms-field { flex: 1 1 12rem; }
+.lms-two > .quiet { display: grid; place-items: center; width: 2.75rem; min-height: 2.75rem; padding: 0; }
+.lms .lms-more { justify-self: start; display: flex; align-items: center; gap: 0.5rem; margin-left: -0.625rem; }
+.lms-icons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.lms-icons label { position: relative; }
+.lms-icons input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.lms-icons span { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 1rem; background: var(--well); color: var(--muted); transition: background-color 0.2s, color 0.2s; }
+.lms-icons input:hover + span { color: var(--ink); }
+.lms-icons input:checked + span { background: var(--metal); color: var(--lit-ink); }
+.lms-icons input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
+.lms .lms-days legend { margin-bottom: 0.375rem; font-family: inherit; font-size: inherit; color: inherit; }
+.lms-days legend b { font-weight: 500; }
+.lms-days legend small { color: var(--muted); font-size: 0.9375rem; font-weight: 400; }
+.lms-days span { width: 3.25rem; }
+.lms-form-end { display: flex; justify-content: flex-end; gap: 0.5rem; }
+
+/* One lesson */
+.lms[data-view='lesson'] > .lms-track { --under: var(--wall); }
+.lms article.plate { padding: calc(var(--pad) * 1.375); gap: 1.5rem; }
+.lms-title { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0.375rem 1rem; }
+.lms-title .quiet { display: grid; place-items: center; min-height: 2.75rem; min-width: 2.75rem; margin: -0.25rem -0.75rem 0 0; }
+.lms-title p { grid-column: 1 / -1; white-space: normal; }
+.lms-play { display: grid; gap: 0.75rem; }
+.lms .lms-video { position: relative; display: grid; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 1.25rem; background: var(--well); }
+.lms .lms-video > button { grid-area: 1 / 1; background: none; box-shadow: none; color: var(--ink); font-weight: 500; }
+.lms .lms-video > button:first-child { display: grid; align-content: center; justify-items: center; padding: 0; border-radius: inherit; }
+.lms .lms-video > button:first-child > span { height: 0; translate: 0 1.75rem; } /* below the diamond, which stays in the middle */
+.lms .lms-video > button:focus-visible { outline-offset: -0.375rem; }
+.lms .lms-video > .quiet { place-self: end center; min-height: 2.75rem; margin-bottom: 0.5rem; padding: 0 1rem; color: var(--muted); }
+.lms .lms-video > .quiet:hover { background: var(--plate); color: var(--ink); }
+.lms-video .gem { width: 3.75rem; height: 3.75rem; background: var(--lamp); box-shadow: 0.1875rem 0.1875rem 0 var(--lamp-low); color: var(--lit-ink); transition: scale 0.2s; }
+.lms-video > button:first-child:hover .gem { scale: 1.1; }
+.lms-video iframe { width: 100%; height: 100%; border: 0; }
+.lms .lms-link { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.5rem; padding: 0.625rem 1.25rem; border-radius: 1.25rem; background: var(--well); box-shadow: none; color: inherit; font-weight: 400; text-align: left; text-decoration: none; }
+.lms-link > span { overflow-wrap: anywhere; }
+.lms-link b { margin-right: 0.5rem; font-weight: 600; }
+.lms-link .when { white-space: normal; }
+.lms-link:hover b { text-decoration: underline; text-underline-offset: 0.25rem; }
+.lms .lms-none { justify-content: center; color: var(--muted); }
+.lms .lms-none:hover { color: var(--ink); }
+/* A note is a field with the same text over it, unseen but for the moments, so both have to break their lines alike. */
+.lms .lms-note { flex: none; }
+.lms-note > * { grid-area: 1 / 1; min-width: 0; min-height: 6.5rem; margin: 0; padding: 0.875rem 1.125rem; border: 1px solid transparent; line-height: 1.5; font-variant-numeric: lining-nums; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lms-note > textarea { height: 100%; overflow: hidden; }
+.lms-note > div { color: transparent; pointer-events: none; }
+.lms-moment { --tint: color-mix(in srgb, var(--lamp) 30%, var(--well)); border-radius: 0.25rem; background: var(--tint); box-shadow: 0 0.125rem var(--tint), 0 -0.125rem var(--tint); color: var(--ink); pointer-events: auto; cursor: pointer; }
+.lms-moment:hover { --tint: color-mix(in srgb, var(--lamp) 50%, var(--well)); }
+.lms-has { flex: none; display: grid; color: var(--muted); }
+.lms-has .icon { width: 1.125rem; height: 1.125rem; }
+.lms-questions > h2 { font-size: 1.25rem; }
+.lms-questions > ul { margin-top: 0.25rem; }
+.lms .lms-question { display: flex; align-items: center; gap: 0.5rem; width: calc(100% + 1.25rem); min-height: 2.75rem; margin-left: -0.625rem; padding: 0.375rem 0.625rem; border-radius: 1rem; background: none; box-shadow: none; color: inherit; font-weight: 400; text-align: left; overflow-wrap: anywhere; }
+.lms .lms-question:hover { background: var(--well); }
+.lms .lms-question > .icon { color: var(--muted); rotate: -90deg; }
+.lms-question > span { min-width: 0; }
+.lms-questions .lms-edit { margin-left: 0; }
+/* What a lecture does not have yet. */
+.lms-tools { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: -0.5rem 0 -0.75rem -0.625rem; }
+.lms-tools button { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; }
+.lms-files > ul { display: grid; gap: 0.75rem; }
+.lms .lms-files .lms-link { gap: 0.25rem; padding: 0.375rem 0.5rem 0.375rem 0; }
+.lms-files .lms-link > :first-child { flex: 1; min-width: 0; min-height: 2.75rem; padding: 0.375rem 0.75rem 0.375rem 1.25rem; text-align: left; overflow-wrap: anywhere; }
+.lms-files .lms-link > span:first-child { align-content: center; }
+.lms-files .lms-link > button:first-child { border-radius: 1rem; background: none; box-shadow: none; color: inherit; font-weight: 400; }
+.lms-files .lms-link > .quiet { flex: none; display: grid; place-items: center; width: 2.75rem; min-height: 2.75rem; padding: 0; }
+.lms-files .lms-link > .quiet:hover { background: var(--plate); }
+.lms .lms-picker { display: grid; gap: 0.75rem; margin: 0; }
+.lms-picker > ul { max-height: 20rem; overflow-y: auto; overscroll-behavior: contain; }
+.lms .lms-picker li > button { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; width: 100%; min-height: 2.75rem; padding: 0.375rem 0.875rem; border-radius: 1rem; background: none; box-shadow: none; color: inherit; font-weight: 500; text-align: left; }
+.lms .lms-picker li > button:hover { background: var(--well); }
+.lms .lms-picker :focus-visible { outline-offset: -3px; }
+.lms-picker li span { min-width: 0; overflow-wrap: anywhere; }
+.lms-picker li .when { display: flex; align-items: center; gap: 0.375rem; font-weight: 400; white-space: normal; }
+.lms-picker li .when .icon { width: 1rem; height: 1rem; }
+.lms-foot { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 0.5rem; }
+.lms-foot > a:first-child { margin-right: auto; }
+.lms-foot > button { min-width: 11.5rem; } /* room for both texts, so that it keeps its size */
+
+/* Going through questions */
+.lms .lms-due { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; padding-block: 1.25rem; }
+.lms-due b { display: inline-block; color: var(--title); font-size: 1.25rem; }
+.lms .lms-ask { min-height: 22rem; }
+.lms-ask > .lms-bar > span { height: 0.375rem; border-radius: 0.1875rem; mask: none; }
+.lms-ask > p { margin-top: -0.75rem; }
+.lms-card-face { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 0.75rem; }
+.lms .lms-card-face h1 { font-size: clamp(1.5rem, 4vw, 2rem); line-height: 1.25; }
+.lms-card-face p { white-space: normal; overflow-wrap: anywhere; }
+.lms-card-face .when > a { display: inline-block; padding: 0.375rem 0; color: inherit; text-decoration: none; }
+.lms-card-face .when > a:hover { text-decoration: underline; text-underline-offset: 0.25rem; }
+.lms-card-face > .lms-answer { width: 100%; padding: 1rem 1.25rem; border-radius: 1.25rem; background: var(--well); font-size: 1.1875rem; white-space: pre-wrap; }
+.lms-ask > .lms-foot > * { min-width: 9rem; }
+
+@media (max-width: 40rem) {
+  .lms-next .lms-track li:not(:first-child)::before { height: 0.375rem; }
+  .lms .lms-next .lms-button { align-self: stretch; }
+  .lms-head { flex-wrap: wrap; gap: 0.75rem; }
+  .lms .lms-head .lms-emblem { width: 2.75rem; height: 2.75rem; margin: 0.5rem; }
+  .lms-head .lms-button { order: 1; flex: 1 0 100%; }
+  .lms-section { padding-inline: 1.25rem; }
+  .lms-row > a { gap: 0.5rem; }
+  .lms > .lms-add { padding: 0; }
+  .lms article.plate { padding: var(--pad) 1.25rem; }
+  .lms-foot { flex-wrap: wrap; }
+  .lms .lms-foot > * { flex: 1; }
+  .lms .lms-foot > button { order: -1; flex-basis: 100%; }
+}
+@media (forced-colors: active) { .lms .gem, .lms-bar i, .lms-bar > span, .lms-weeks i { forced-color-adjust: none; } }

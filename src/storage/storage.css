@@ -1,0 +1,52 @@
+/* May load before or after style.css, so anything that changes a shared style here has two classes. */
+.storage { display: grid; gap: 1.25rem; }
+.storage p { max-width: 60ch; color: var(--muted); }
+.storage-card { position: relative; isolation: isolate; display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 0.875rem; border-radius: 1.5rem; }
+/* Apart from what is on them, so that they can change size on their own (moves.ts). */
+.storage-card::before, .ask::before { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: var(--well); box-shadow: 0 0.25rem 0 var(--low); }
+.ask::before { background: var(--plate); box-shadow: 0 0.5rem 0 var(--low); }
+.storage-card > span:not(.storage-art) { flex: 1 1 9rem; min-width: 0; display: grid; }
+.storage-card b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.1875rem; }
+.storage-card small { font-size: 1rem; color: var(--muted); }
+/* Wide enough for each of its names. */
+.storage-card button { min-width: 7.5rem; min-height: 2.75rem; }
+.storage-card .storage-choose { min-width: 9.25rem; }
+.storage-card .storage-calm { background: var(--plate); box-shadow: 0 0.25rem 0 var(--low); color: var(--ink); }
+.storage-art { display: grid; place-items: center; width: 3.25rem; height: 3.25rem; border-radius: 1.125rem; background: var(--plate); color: var(--gold); transition: background-color 0.2s, color 0.2s; }
+.storage-art[data-on='true'] { background: var(--metal); color: var(--lit-ink); }
+
+/* The folder cannot be reached. */
+.problem.storage-notice { display: flex; align-items: center; gap: 0.875rem; padding: 0.625rem 0.75rem 0.625rem 0.625rem; background: var(--band); box-shadow: 0 0.25rem 0 var(--band-low); color: var(--band-ink); font-weight: 400; position: relative; z-index: 1; } /* the page slides out from under it */
+.problem + .problem.storage-notice { margin-top: 1rem; }
+.storage-notice > span { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.375; }
+.storage-notice > a { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 1.125rem; background: var(--band-idle); color: inherit; }
+.storage-notice > button { flex: none; min-width: 7.5rem; min-height: 2.75rem; }
+/* The page under it no longer has to clear the dock. One that is fading out does not count, or the page would jump once it has gone. */
+:root:has(.storage-notice:not([inert])) .page { --top: 1.25rem; }
+/* Files fills what is left, so that only its list scrolls. */
+:root:has(.storage-notice:not([inert])) .files { height: calc(100dvh - 10rem); }
+
+.ask { isolation: isolate; width: min(30rem, 100vw - 2rem); margin: auto; padding: 1.75rem; border: 0; border-radius: 2rem; background: none; color: var(--ink); overflow: visible; }
+@media (max-height: 34rem) { .ask { overflow: auto; } }
+.ask[open] { display: grid; }
+.ask { gap: 0.875rem; }
+.ask::backdrop { background: #0b0c12b3; }
+.ask h2 { font-size: 1.625rem; overflow-wrap: anywhere; font-variant-numeric: lining-nums tabular-nums; }
+.ask p { overflow-wrap: anywhere; }
+.ask > div { display: flex; flex-wrap: wrap; justify-content: flex-end; flex-direction: row-reverse; gap: 0.75rem; margin-top: 0.75rem; }
+.ask button { min-height: 2.75rem; }
+.ask .ask-pick { flex: 1 0 100%; display: grid; padding: 0.875rem 1.25rem; border-radius: 1.375rem; background: var(--well); box-shadow: 0 0.25rem 0 var(--low); color: var(--ink); text-align: left; font-size: 1.125rem; }
+.ask .ask-pick small { font-size: 1rem; font-weight: 400; color: var(--muted); }
+.ask .ask-pick:hover { background: color-mix(in srgb, var(--lamp) 24%, var(--well)); }
+.ask-busy { height: 0.625rem; border-radius: 0.3125rem; overflow: hidden; background: var(--well); }
+.ask-busy::before { content: ''; display: block; width: 40%; height: 100%; border-radius: inherit; background: var(--lamp); animation: ask-busy 1.4s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) { .ask-busy::before { width: 100%; } } /* standing still, a part of it would look like progress */
+@keyframes ask-busy { to { translate: 150% 0; } }
+.ask, .ask::backdrop { opacity: 0; transition: opacity 0.2s, translate 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), display 0.25s allow-discrete, overlay 0.25s allow-discrete; }
+.ask { translate: 0 1.5rem; }
+.ask:not([open]), .ask:not([open])::backdrop { pointer-events: none; }
+.ask[open], .ask[open]::backdrop { opacity: 1; translate: 0; }
+@starting-style {
+  .ask[open], .ask[open]::backdrop { opacity: 0; }
+  .ask[open] { translate: 0 1.5rem; }
+}

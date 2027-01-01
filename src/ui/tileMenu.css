@@ -1,0 +1,15 @@
+/* Quiet until its tile is pointed at or reached with the keyboard. The page says where on the tile it goes. */
+.tile .tile-more { position: absolute; display: grid; place-items: center; width: 2.75rem; min-height: 2.75rem; padding: 0; border-radius: 1rem; }
+.tile .tile-more .icon { stroke-width: 3; }
+.tile .tile-more:active { transform: none; }
+@media (hover: hover) {
+  .tile-more { opacity: 0; }
+  .tile:is(:hover, :has(:focus-visible, .panel)) > .tile-more { opacity: 1; }
+}
+.tile > .panel { position: absolute; z-index: 2; top: calc(100% + 0.25rem); right: auto; left: 50%; translate: -50%; width: 10.5rem; display: grid; gap: 0.25rem; padding: 0.5rem; border-radius: 1.5rem; background: var(--band); box-shadow: 0 0.375rem 0 var(--band-low); color: var(--band-ink); scroll-margin: 1rem; }
+.tile > .panel button { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; padding: 0 0.875rem; border-radius: 1rem; background: none; box-shadow: none; color: inherit; font-weight: 500; text-align: left; }
+.tile > .panel button:hover { background: var(--band-idle); }
+.tile > .panel [aria-disabled='true'] { opacity: 0.35; cursor: default; }
+.tile > .panel :focus-visible { outline-offset: -3px; }
+.tile .steps { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; }
+.tile .steps button { justify-content: center; padding: 0; background: var(--band-low); }

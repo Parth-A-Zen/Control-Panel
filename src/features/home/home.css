@@ -1,0 +1,99 @@
+/* May load before or after style.css, so anything that changes a shared style here starts with .home. */
+.widgets { --row: 8rem; flex: 1 0 auto; display: grid; align-content: start; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); }
+/* Rows are as high as what is in them needs. Room to write is what a note needs. */
+.home .widget:has(.note) { min-height: calc(var(--down) * (var(--row) + var(--gap)) - var(--gap)); }
+@media (min-width: 40.01rem) { .widgets[data-first='true'] { grid-auto-rows: minmax(var(--row), auto); } }
+.home .widget { --inside: var(--pad); min-width: 0; min-height: 0; padding: var(--inside); }
+.home .widget[data-w='1'] { --inside: 1.25rem; }
+.widget::before { transition: opacity 0.3s, background-color 0.2s; }
+.widget-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.widget-in { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1rem; }
+.widget-body[data-w='4'] h2 { font-size: 1.625rem; }
+
+/* On the page itself. What follows keeps some distance. */
+.home .widget[data-bare='true'] { padding: 0 0 clamp(1.75rem, 8vh, 4.5rem); }
+.widget[data-bare='true']::before { opacity: 0; }
+.widget-body[data-w='4'] h2:has(+ .tiles) { margin-bottom: 0.25rem; }
+
+/* On a plate, tiles are a step darker than it. */
+.home .widget:not([data-bare='true']) .tiles :is(button, a):not([aria-pressed='true'], [data-own='true'], .tile-add) { background: var(--well); box-shadow: 0 0.375rem 0 var(--low); }
+.widget-more { margin-top: auto; align-self: flex-start; color: var(--muted); text-decoration: underline transparent; text-underline-offset: 0.25rem; }
+.widget-more:hover { text-decoration-color: currentColor; }
+.widget-empty { flex: 1; display: grid; place-items: center; color: var(--muted); text-decoration: none; }
+.home .widget-add { display: grid; place-items: center; padding: 0; }
+.widget .month button { max-width: 100%; }
+.widget-in > .habit-ring { margin: auto; text-decoration: none; --plate: var(--low); } /* its track, which would not be seen on a plate */
+@media (min-width: 40.01rem) { .home .week[data-days='3'] { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* Edit mode. Every row is as high as the next, so that places are easy to read. */
+.home[data-editing='true'] { user-select: none; }
+[data-editing='true'] > .widgets { grid-auto-rows: var(--row); }
+[data-editing='true'] .widget { cursor: grab; }
+[data-editing='true'] .widget-body { min-height: 0; clip-path: inset(-3rem -3rem calc(-1 * var(--inside))); }
+[data-editing='true'] .widget-in { pointer-events: none; }
+.widget-tools { position: absolute; z-index: 1; top: -1.125rem; right: 1.25rem; display: flex; padding: 0.1875rem; border-radius: 1.25rem; background: var(--band); box-shadow: 0 0.25rem 0 var(--band-low); color: var(--band-ink); }
+.home .widget-tools button { display: grid; place-items: center; width: 2.25rem; min-width: 0; min-height: 2rem; padding: 0; border-radius: 1rem; color: inherit; }
+.home .widget-tools button:hover { background: var(--band-idle); color: inherit; }
+.home .widget-tools button:active { transform: none; }
+.widget-tools .widget-grip { cursor: grab; touch-action: none; }
+.widget-grip .icon { stroke-width: 3; }
+/* As large as the widget, or its parts would jump as it fades. */
+.widget-edges { position: absolute; inset: 0; pointer-events: none; }
+.widget-edges > * { position: absolute; pointer-events: auto; touch-action: none; }
+[data-edge='right'] { inset: 2rem -0.625rem 2.5rem auto; width: 1.25rem; cursor: ew-resize; }
+[data-edge='bottom'] { inset: auto 2.5rem -0.625rem 2rem; height: 1.25rem; cursor: ns-resize; }
+.home .widget-edges button { right: 0; bottom: 0; width: 2.5rem; height: 2.5rem; min-height: 0; padding: 0; border-radius: 1rem 0 var(--round); background: none; box-shadow: none; cursor: nwse-resize; }
+.home .widget-edges button:active { transform: none; }
+/* A mark along the corner. */
+.widget-edges button::before { content: ''; position: absolute; right: 0.5rem; bottom: 0.5rem; width: 1.125rem; height: 1.125rem; border: solid var(--muted); border-width: 0 0.1875rem 0.1875rem 0; border-radius: 0 0 calc(var(--round) - 0.5rem); transition: border-color 0.15s, translate 0.2s; }
+.widget-edges:hover button::before { border-color: var(--gold); translate: 0.125rem 0.125rem; }
+
+/* Held, it leaves the grid, and what is under it shows where it will dock. These are its own, or everything on it would be worked out again for each step. */
+@property --x { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --y { syntax: '<length>'; inherits: false; initial-value: 0px; }
+.home .widget { transition: scale 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.home .widget[data-held='true'] { position: fixed; z-index: 2; top: 0; left: 0; translate: var(--x) var(--y); scale: 1.02; will-change: translate; cursor: grabbing; }
+/* The closer, the lighter. */
+.home .widget[data-held='true']::before { background: color-mix(in srgb, var(--plate), #fff 7%); }
+.widgets[data-holding='true'] * { cursor: grabbing; }
+.dock-here { border-radius: var(--round); background: color-mix(in srgb, var(--low) 45%, transparent); box-shadow: inset 0 0 0 2px var(--gold); }
+
+/* Not vw, which changes when the next page always has a scrollbar, while this one is still leaving. */
+.page > :has(> .home) { container-type: inline-size; }
+/* Stays at the foot of the screen, and is part of the page, as something fixed would jump while the page arrives. */
+.home-foot { position: sticky; z-index: 3; bottom: 1.5rem; align-self: flex-end; margin-bottom: -1.5rem; margin-top: calc(-1 * clamp(3rem, 12vh, 7rem) + 1.5rem); margin-right: min(0px, 1rem - (100cqw - 57rem) / 2); } /* beside the widgets where there is room */
+.home .home-bar { flex-direction: row; align-items: center; gap: 0.25rem; min-height: 0; padding: 0.375rem; border-radius: 1.75rem; color: var(--band-ink); }
+.home .home-bar::before { background: var(--band); box-shadow: 0 0.375rem 0 var(--band-low); }
+.home .home-bar button { display: flex; align-items: center; justify-content: center; gap: 0.625rem; min-width: 2.75rem; min-height: 2.75rem; padding: 0 1.125rem; border-radius: 1.375rem; }
+.home .home-bar .quiet { color: inherit; font-weight: 500; }
+.home .home-bar .quiet:hover:enabled, .home .home-bar [aria-expanded='true'] { background: var(--band-idle); color: inherit; }
+.home .home-bar [title='Arrange'] { padding: 0; } /* its id is taken away as it leaves */
+
+.gallery { position: absolute; right: 0; bottom: calc(100% + 1rem); width: min(41.5rem, 100vw - 4rem); max-height: min(33rem, 100dvh - 8rem); overflow: auto; padding: 1.5rem; border-radius: 2rem; background: var(--band); box-shadow: 0 0.375rem 0 var(--band-low); color: var(--band-ink); outline: none; }
+.gallery > ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: dense; gap: 1.5rem 1.25rem; }
+.gallery-tile { position: relative; display: flex; flex-direction: column; gap: 0.75rem; }
+.gallery-tile[data-w='4'] { grid-column: span 2; }
+.gallery-look { flex: 1; display: grid; place-content: end center; transition: translate 0.2s; }
+.gallery-tile:hover .gallery-look { translate: 0 -0.25rem; }
+/* As large as on Home, and then made smaller. */
+.gallery-look > .widget { zoom: var(--small); width: calc(var(--w) * 13.25rem - 1.25rem); height: calc(var(--h) * 9.25rem - 1.25rem); color: var(--ink); overflow: clip; overflow-clip-margin: 1rem; }
+.home .gallery-tile > button { display: flex; align-items: center; justify-content: center; gap: 0.625rem; min-height: 2.75rem; border-radius: 1.25rem; color: inherit; font-weight: 500; }
+.gallery-tile > button::before { content: ''; position: absolute; z-index: 1; inset: 0; border-radius: 1.5rem; }
+.home .gallery-tile > button:is(:hover, :focus-visible) { background: var(--band-idle); color: inherit; }
+.home .gallery-tile > button:active { transform: none; }
+
+/* Without room beside the widgets it waits below them, rather than covering one. */
+@media (max-width: 75rem) { .home:not([data-editing='true']) .home-foot { position: relative; bottom: 0; } }
+@media (max-width: 60rem) { .gallery { padding-bottom: 5.5rem; } .page:has(.home) ~ [role='status'] .toast { bottom: 6.5rem; } }
+@media (max-width: 40rem) {
+  .widgets { --row: 4rem; grid-template-columns: minmax(0, 1fr); }
+  [data-editing='true'] .widget { cursor: default; }
+  .home[data-editing='true'] .widgets > .widget { flex-direction: row; align-items: center; padding: 0 0.5rem 0 1.25rem; }
+  .widget-name { display: flex; align-items: center; gap: 0.875rem; font-weight: 500; }
+  .widget-name .icon { color: var(--gold); }
+  .widget-tools { position: static; padding: 0; background: none; box-shadow: none; color: var(--ink); }
+  .home .widget-tools button { min-height: 2.75rem; }
+  .home .widget-tools button:hover { background: var(--well); }
+  .gallery > ul { grid-template-columns: minmax(0, 1fr); }
+  .gallery-tile[data-w='4'] { grid-column: auto; }
+}
