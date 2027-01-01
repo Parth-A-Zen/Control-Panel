@@ -1,6 +1,6 @@
 # Skill tree
 
-The tree used to show made-up skills, to design with. Now it holds the user's own. It starts empty.
+The tree used to show made-up skills, to design with. Now it holds the user's own. It starts with eight branches (`FIRST` in `rules.ts`), which are saved with the first change, so what is deleted stays away.
 
 ## What it does
 

@@ -256,7 +256,7 @@ export function App() {
         {page.name === 'LMS' && Lms && <Lms courses={state.courses} today={today} files={state.files} folders={state.folders} tell={setProblem} change={change} update={update} look={arrive} />}
         {page.name === 'Tree' && <Tree leaves={state.leaves} growth={state.growth} origin={state.origin} skills={state.skills} courses={state.courses} tasks={state.tasks} files={state.files} today={today} change={change} update={update} />}
         {page.name === 'Today' && <Today {...view} now={now} time={time} setTime={setTime} titleInput={titleInput} change={change} />}
-        {page.name === 'Settings' && <Settings state={state} update={update} />}
+        {page.name === 'Settings' && <Settings state={state} update={update} change={change} />}
        </div>
       </div>
 

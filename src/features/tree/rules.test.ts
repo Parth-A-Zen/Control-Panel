@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { BLANK, aboutState, initialState, parseState, stateText, type State } from '../../core/state.ts'
 import { goBack } from '../files/rules.ts'
 import { cancelTask, deleteTask, editTask, isFinished, isInInbox, toggleTask } from '../tasks/rules.ts'
-import { addSkill, addStepTask, addTo, canMove, changeIn, changeList, changeSkill, deleteSkill, deletedSkill, dropFrom, editSkills, findSkills, historyOf, isLate, isWaiting, isWithin, kindsFor, kindsIn, levelAt, linesOf, monthsOf, moveSkill, needsOf, parentOf, pathTo, putIn, readSkills, readyIn, saidOf, setKind, setLevel, stepSkill, timelineOf, toggleCourse, toggleNeed, treeOf, untouchedSince, usualIn, wayOn, withTasks, type Direction, type Kind, type Proof, type Skill, type Step } from './rules.ts'
+import { FIRST, addFirst, addSkill, addStepTask, addTo, canMove, changeIn, changeList, changeSkill, deleteSkill, deletedSkill, dropFrom, editSkills, findSkills, historyOf, isLate, isWaiting, isWithin, kindsFor, kindsIn, levelAt, linesOf, monthsOf, moveSkill, needsOf, parentOf, pathTo, putIn, readSkills, readyIn, saidOf, setKind, setLevel, stepSkill, timelineOf, toggleCourse, toggleNeed, treeOf, untouchedSince, usualIn, wayOn, withTasks, type Direction, type Kind, type Proof, type Skill, type Step } from './rules.ts'
 
 /** 'a b/a c/b' is a, with b in it, and c in that. */
 const make = (text: string): Skill[] => text.split(' ').filter(Boolean).map((one) => {
@@ -53,6 +53,23 @@ test('what is saved says how many skills there are', () => {
   assert.equal(about('a b/a c/b'), ', 1 branch, 1 skill set, 1 skill')
   assert.equal(about('a b c/a d/a e/c f/e'), ', 2 branches, 2 skill sets, 2 skills')
   assert.equal(about(''), '')
+})
+
+test('the tree starts with branches, until it is changed', () => {
+  assert.deepEqual(readSkills(FIRST), FIRST)
+  const start = parseState(BLANK)
+  assert.equal(start.skills, undefined, 'nothing is saved for it')
+  const { id } = FIRST[0]
+  assert.deepEqual(editSkills(start, (all) => deleteSkill(all, id), '2026-12-31').skills, FIRST.slice(1))
+  assert.deepEqual(editSkills({ ...start, skills: [] }, (all) => all, '2026-12-31').skills, [], 'an emptied tree stays empty')
+})
+
+test('the branches it starts with can be added to a tree in use', () => {
+  const own: Skill[] = [{ id: 'x', name: 'art', level: 0 }, { id: 'y', parent: 'x', name: 'Tech', level: 2 }]
+  const all = addFirst(own)
+  assert.deepEqual(all, [...own, ...FIRST.filter((s) => s.name !== 'Art')], 'what is there stays, and is not added twice')
+  assert.equal(addFirst(all), all)
+  assert.deepEqual(addFirst([]), FIRST)
 })
 
 test('skills are added last among their neighbours, once', () => {
