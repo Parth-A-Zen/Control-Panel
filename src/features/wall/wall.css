@@ -1,0 +1,114 @@
+/* May load before or after style.css, so anything that changes a shared style here starts with .wall. */
+.wall-page { padding: var(--top) var(--gap) 3rem; }
+.wall-page > header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; margin-bottom: 2rem; }
+.wall-page h1 { font-size: 2.5rem; line-height: 1.1; }
+.wall-page > header > button { display: flex; align-items: center; gap: 0.625rem; min-height: 2.75rem; }
+.wall-page > header > [role='status'] { color: var(--muted); }
+.wall-page > header > [role='status'] > span { display: inline-block; }
+
+/* In sight wherever the page has scrolled to. */
+:root:has(.wall-page) .problem { position: sticky; z-index: 1; top: var(--top); }
+
+/* Everything on it is measured in parts of its width, so that it looks the same on any screen, and at any zoom. */
+/* Wider than the screen, it scrolls sideways in here. That cuts off what is over the edges, so there is some room around it, which the margins take back. */
+.wall { container-type: inline-size; margin: -1.5rem calc(-1 * var(--gap)) 0; padding: 1.5rem var(--gap) 0; overflow: hidden; touch-action: pan-x pan-y; }
+.wall[data-wide='true'] { overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.wall[data-wide='true'] > ul { cursor: grab; }
+.wall[data-panned] > ul { cursor: grabbing; }
+.wall:has(.poster > .panel) { position: relative; z-index: 2; padding-bottom: 18rem; }
+.wall > ul { --unit: calc(100cqw * var(--zoom, 1)); position: relative; isolation: isolate; width: var(--unit); margin: 0 auto; user-select: none; min-height: max((100dvh - 12.125rem) * max(1, var(--zoom, 1)), var(--deep, 0) * var(--unit) + 4rem); }
+.wall-empty { position: absolute; inset: 0; display: grid; place-items: center; }
+.wall .start { padding: 1rem; cursor: pointer; }
+
+/* The frame and the mat are the same on every poster. Together they are EDGE in rules.ts. */
+.poster { --frame: calc(0.007 * var(--unit)); --mat: calc(0.011 * var(--unit)); position: absolute; left: calc(var(--across) * var(--unit)); top: calc(var(--down) * var(--unit)); width: calc((var(--wide) + 0.036) * var(--unit)); height: calc((var(--wide) * var(--shape) + 0.036) * var(--unit)); }
+.poster:has(> .panel) { z-index: 1000000 !important; }
+.wall .poster-frame { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: var(--frame); border-radius: calc(0.009 * var(--unit)); background: light-dark(#4a3826, #c39a4e); box-shadow: 0 calc(0.004 * var(--unit)) 0 light-dark(#a8905c, #080a10); cursor: grab; user-select: none; -webkit-touch-callout: none; }
+.wall .poster-frame:active { transform: none; }
+.wall .poster-frame:focus-visible { outline-color: var(--ink); outline-offset: 3px; }
+/* Paper by day and by night, as most see-through pictures are made for that. */
+.poster-frame > i { position: relative; display: block; width: 100%; height: 100%; border-radius: calc(0.003 * var(--unit)); background: light-dark(#fdf8ea, #ece3d0); }
+.poster-frame img { position: absolute; inset: var(--mat); width: calc(100% - 2 * var(--mat)); height: calc(100% - 2 * var(--mat)); object-fit: contain; }
+.poster-frame [data-shown='false']:not(#root) { scale: 1; }
+.poster[data-held] { will-change: translate; }
+.poster[data-held] > .poster-frame { cursor: grabbing; }
+
+.poster-corner { position: absolute; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; margin: -0.875rem; touch-action: none; opacity: 0; transition: opacity 0.15s; }
+.poster-corner::before { content: ''; width: 0.875rem; height: 0.875rem; border-radius: 0.3125rem; background: var(--lamp); box-shadow: 0 0 0 0.1875rem var(--wall); }
+[data-corner^='n'] { top: 0; }
+[data-corner^='s'] { bottom: 0; }
+[data-corner$='w'] { left: 0; }
+[data-corner$='e'] { right: 0; }
+:is([data-corner='nw'], [data-corner='se']) { cursor: nwse-resize; }
+:is([data-corner='ne'], [data-corner='sw']) { cursor: nesw-resize; }
+
+/* Over the lower edge, so that it covers little and has room on a small one too. */
+.wall .poster > .tile-more { left: 50%; bottom: -1.125rem; width: 2.75rem; min-height: 2.25rem; margin-left: -1.375rem; background: var(--band); box-shadow: 0 0.25rem 0 var(--band-low); color: var(--band-ink); }
+.wall .poster > .tile-more:hover { background: var(--band-idle); color: var(--band-ink); }
+.wall .poster > .panel { top: calc(100% + 1.75rem); left: clamp(5.25rem - var(--across) * var(--unit), 50%, var(--unit) - var(--across) * var(--unit) - 5.25rem); }
+@media (hover: hover) { .poster:is(:hover, [data-held], :has(:focus-visible, .panel)) > .poster-corner { opacity: 1; } }
+/* A finger chooses one by holding it, or by opening it. */
+@media (hover: none) {
+  .poster-corner { width: 2.5rem; height: 2.5rem; margin: -1.25rem; }
+  .poster:focus-within > .poster-corner { opacity: 1; }
+  .poster:not(:focus-within) > :is(.poster-corner, .tile-more) { opacity: 0; pointer-events: none; }
+}
+
+/* Text is painted on the wall itself. Its box has the same edge as the frame of a poster. The line breaks where WIDEST in rules.ts says, and with exact letters at the same word at any size. */
+.wall-letters { display: block; width: max-content; max-width: 20em; font: 400 1em/1.25 'Marcellus', 'Georgia', serif; white-space: pre-wrap; overflow-wrap: break-word; text-rendering: geometricPrecision; }
+.wall-letters[data-font='plain'] { font-family: 'Alegreya Sans', 'Segoe UI', sans-serif; font-weight: 500; }
+.wall-letters[data-font='hand'] { font-family: 'Caveat', cursive; font-weight: 700; }
+.wall-letters[data-font='bold'] { font-family: 'Lilita One', 'Arial Black', sans-serif; }
+.wall .poster > .panel { font-size: 1.0625rem; }
+.wall .panel .wall-letters { width: auto; font-size: 1.25rem; }
+.wall .panel [aria-pressed='true'] { background: var(--lamp); color: var(--lit-ink); }
+.wall-probe { position: absolute; top: 0; left: 0; visibility: hidden; font-size: 100px !important; }
+.poster:has(> :is(.poster-text, textarea)) { --edge: calc(0.018 * var(--unit)); font-size: calc(var(--wide) / var(--em) * var(--unit)); }
+.wall .poster-text { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: var(--edge); border-radius: calc(0.009 * var(--unit)); background: none; box-shadow: none; color: var(--title); text-align: left; cursor: grab; -webkit-touch-callout: none; }
+.wall .poster-text:active { transform: none; }
+.poster[data-held] > .poster-text { cursor: grabbing; }
+.wall textarea { position: absolute; top: var(--edge); left: var(--edge); field-sizing: content; min-height: 0; padding: 0; border: 0; border-radius: 0.25rem; overflow: hidden; background: none; color: var(--title); outline-offset: 0.375rem; }
+/* Below it, as on a small text it would cover the words. */
+.wall .poster:has(> :is(.poster-text, textarea)) > .tile-more { bottom: -2.25rem; }
+.wall .poster:has(> .poster-text) > .panel { top: calc(100% + 2.875rem); }
+.poster[data-writing='true'] > .poster-corner { display: none; }
+
+/* A picture that cannot be found keeps its place. */
+.poster-gone { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--mat); overflow: hidden; color: #5d4a35; font-size: clamp(0.6875rem, 0.014 * var(--unit), 1rem); font-weight: 600; font-style: normal; text-align: center; text-wrap: balance; white-space: normal; transition: opacity 0.2s; }
+@starting-style { .poster-gone { opacity: 0; } }
+
+.wall-drop { position: fixed; z-index: 4; inset: 0.75rem; display: grid; place-items: end center; padding-bottom: 2.5rem; border: 4px solid var(--lamp); border-radius: 2.25rem; pointer-events: none; }
+.wall-drop[data-shown='false']:not(#root) { scale: 1; }
+.wall-drop span { padding: 0.75rem 1.75rem; border-radius: 1.5rem; background: var(--lamp); box-shadow: 0 0.375rem 0 var(--lamp-low); color: var(--lit-ink); font: 400 1.375rem/1.25 'Marcellus', 'Georgia', serif; }
+
+/* Large, it keeps its own size at most, on the same paper. */
+.poster-large { width: 100vw; height: 100dvh; max-width: none; max-height: none; padding: 1rem; border: 0; background: none; cursor: zoom-out; }
+.poster-large[open] { display: grid; }
+.poster-large { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); gap: 0.75rem; } /* also while it closes */
+.poster-large::backdrop { background: #0b0c12d9; }
+.poster-large, .poster-large::backdrop { opacity: 0; transition: opacity 0.2s, scale 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), display 0.25s allow-discrete, overlay 0.25s allow-discrete; }
+.poster-large { scale: 0.96; }
+.poster-large[open], .poster-large[open]::backdrop { opacity: 1; scale: 1; }
+@starting-style {
+  .poster-large[open], .poster-large[open]::backdrop { opacity: 0; }
+  .poster-large[open] { scale: 0.96; }
+}
+.poster-large > .quiet { display: grid; place-items: center; justify-self: end; width: 2.75rem; min-height: 2.75rem; padding: 0; border-radius: 1rem; background: var(--band); color: var(--band-ink); }
+.poster-large > :is(img, p) { place-self: center; max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; border-radius: 0.5rem; background: light-dark(#fdf8ea, #ece3d0); }
+.poster-large > p { margin: 0; padding: 1rem 1.5rem; color: #3b2c1c; }
+
+/* Always at hand, over the lower edge of the wall. */
+.wall-zoom { position: sticky; z-index: 1; bottom: 1.375rem; display: flex; gap: 0.25rem; width: max-content; margin: -3.25rem 0 -1.625rem auto; padding: 0.25rem; border-radius: 1.375rem; background: var(--band); box-shadow: 0 0.25rem 0 var(--band-low); color: var(--band-ink); touch-action: manipulation; }
+.wall-zoom button { display: grid; place-items: center; min-width: 2.75rem; min-height: 2.75rem; padding: 0 0.25rem; border-radius: 1.125rem; background: none; box-shadow: none; color: inherit; font-weight: 500; font-variant-numeric: lining-nums tabular-nums; }
+.wall-zoom button:nth-child(2) { min-width: 3.5rem; }
+.wall-zoom button:hover { background: var(--band-idle); }
+.wall-zoom button:active { transform: none; }
+.wall-zoom button[aria-disabled='true'] { background: none; cursor: default; }
+.wall-zoom button[aria-disabled='true'] .icon { opacity: 0.35; }
+.wall-zoom :focus-visible { outline-offset: -3px; }
+
+@media (max-width: 40rem) {
+  /* Above what can be undone. */
+  :root:has(.toast:not([inert])) .wall-zoom { bottom: 6rem; }
+  .wall-page h1 { font-size: 2rem; }
+}

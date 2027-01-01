@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEve
 import type { State } from '../core/state.ts'
 import { busyDays } from '../features/calendar/rules.ts'
 import { SmallMonth } from '../ui/SmallMonth.tsx'
-import { Icon } from '../ui/icons.tsx'
+import { Icon, PLUS } from '../ui/icons.tsx'
 import { PAGES, PageLink, go, leaveCalendar } from '../ui/nav.tsx'
 
 type Props = {
@@ -16,6 +16,8 @@ type Props = {
   /** The chosen one in the calendar. */
   day: string
   pick: (day: string) => void
+  /** Opens the box for a new task. */
+  capture: () => void
   open: boolean
   setOpen: (open: boolean) => void
 }
@@ -23,8 +25,8 @@ type Props = {
 /** With a mouse, hovering alone opens and closes the dock. */
 const byMouse = (e: MouseEvent) => (e.nativeEvent as PointerEvent).pointerType === 'mouse'
 
-/** Rests as a small pill showing the time and what is next, and extends downwards. The time opens and closes the calendar; the handle beside it opens the dock without a mouse. It holds a small calendar, and below that only Settings on wide screens; narrow ones show every page, as they have no side panel. */
-export function Dock({ page, time, next, finished, state, today, day, pick, open, setOpen }: Props) {
+/** Rests as a small pill showing the time and what is next, and extends downwards. The time opens and closes the calendar; the handle beside it opens the dock without a mouse, and the plus is for a new task. It holds a small calendar, and below that only Settings on wide screens; narrow ones show every page, as they have no side panel. */
+export function Dock({ page, time, next, finished, state, today, day, pick, capture, open, setOpen }: Props) {
   const handle = useRef<HTMLButtonElement>(null)
   /** Until the mouse has stayed on it, or is believed to have left. */
   const waiting = useRef(0)
@@ -92,8 +94,22 @@ export function Dock({ page, time, next, finished, state, today, day, pick, open
           <span className="sr-only">, {inCalendar ? 'close' : 'open'} calendar</span>
         </button>
         {/* A mouse has already opened the dock by hovering, so a click must not close it again. */}
-        <button ref={handle} className="dock-handle" aria-label="Dock" aria-expanded={open} aria-controls="dock-more" onClick={(e) => setOpen(byMouse(e) || !open)}>
+        <button ref={handle} className="dock-handle" data-glide aria-label="Dock" aria-expanded={open} aria-controls="dock-more" onClick={(e) => setOpen(byMouse(e) || !open)}>
           <Icon path="M7 10l5 5 5-5" />
+        </button>
+        <button
+          className="dock-add"
+          data-glide
+          aria-label="New task"
+          aria-keyshortcuts="n"
+          title="New task (N)"
+          onClick={(e) => {
+            clearTimeout(waiting.current)
+            shutUntil.current = e.timeStamp + 1000
+            capture()
+          }}
+        >
+          <Icon path={PLUS} />
         </button>
       </div>
       <div id="dock-more">

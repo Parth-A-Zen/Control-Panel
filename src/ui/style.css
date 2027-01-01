@@ -116,7 +116,7 @@ button:disabled { opacity: 0.35; cursor: default; }
 /* The tree pushes the page away from where it starts, and draws back to let the page return. */
 /* It holds its own margins, so that every page starts at the same height and none of them jumps as they change. */
 /* These grow and shrink while they are used, so the scrollbar is always there, or they would jump sideways as it comes and goes. */
-:root:has(.page > :not([inert]) > :is(.home, .settings, .tools, .all-tasks)) { overflow-y: scroll; }
+:root:has(.page > :not([inert]) > :is(.home, .settings, .tools, .all-tasks, .wall-page)) { overflow-y: scroll; }
 .page { display: flow-root; overflow-x: clip; view-transition-name: page; } /* clip, or what slides in would make a narrow page scroll sideways */
 /* Named so that they stay on top of the page as it slides. */
 .side { view-transition-name: side; }
@@ -264,7 +264,7 @@ input[type='checkbox']:checked { background: var(--lamp); border-color: var(--la
 
 /* The tree is painted on a canvas (canvas.ts), which reads its colours from here. The buttons over it are unseen. */
 .skills { height: 100dvh; overflow: auto; scrollbar-width: none; display: flex; }
-.skills canvas { --bark: light-dark(#a3834f, #465079); --bark-lit: light-dark(#8a6a3c, #6673a6); --rest: light-dark(#fdf8ea, #6a77a8); position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.skills canvas { --bark: light-dark(#a3834f, #465079); --bark-lit: light-dark(#8a6a3c, #6673a6); --rest: light-dark(#fdf8ea, #6a77a8); --branch: light-dark(#6f9c4f, #7fb36b); position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .tree { position: relative; flex: none; width: max(70rem, min(100%, 100dvh * 16 / 9)); aspect-ratio: 16 / 9; }
 .tree button { position: absolute; width: 2.5rem; height: 2.5rem; min-height: 0; margin: -1.25rem; padding: 0; border-radius: 0.75rem; background: none; box-shadow: none; }
 .tree button[data-depth='0'] { width: 4rem; height: 4rem; margin: -2rem; }
@@ -281,6 +281,7 @@ input[type='checkbox']:checked { background: var(--lamp); border-color: var(--la
 .dock-pill { display: flex; }
 .dock-time { flex: 1; touch-action: manipulation; user-select: none; display: flex; align-items: center; justify-content: flex-end; gap: 0.75rem; min-width: 0; min-height: 2.75rem; padding: 0 1.125rem; border-radius: 1.375rem; background: none; box-shadow: none; color: inherit; font-variant-numeric: lining-nums tabular-nums; }
 .dock-handle { flex: none; display: grid; place-items: center; width: 2.75rem; min-height: 2.75rem; margin-left: -0.5rem; padding: 0; border-radius: 1.375rem; background: none; box-shadow: none; color: inherit; }
+.dock-add { flex: none; display: grid; place-items: center; width: 2.75rem; min-height: 2.75rem; padding: 0; border-radius: 1.375rem; background: var(--band-idle); box-shadow: none; color: inherit; }
 .dock-handle .icon { transition: rotate 0.4s cubic-bezier(0.2, 0.9, 0.3, 1); }
 [data-open='true'] > * > .dock-handle .icon { rotate: 180deg; }
 .dock time { white-space: nowrap; }

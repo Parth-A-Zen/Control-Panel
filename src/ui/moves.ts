@@ -1,4 +1,4 @@
-import { Component } from 'react'
+import { Component, type RefObject } from 'react'
 
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -8,25 +8,29 @@ export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
  * and after it, such as a day: it slides to the side the next one comes from. In style.css, --from says how far.
  * `data-name` is for one that can turn up elsewhere as a new element: it carries on from where the last one with that name was.
  */
-const PIECES = '.page main:not(.skills) > *, .plate, .plate > *, .band, .band > *, .tasks li, .tasks li > :not(label), .widget-more, .tiles li, .tiles li > *, .panels li, .choice > *, .finance-spent i, .rows-line i, .hours i, .week button > *, .toast, .problem, .dock, .dock-time > *, .week > *, .note, .skill-card, [data-glide], [data-order], [data-name], .calendar, .row, .row > .grip, .row-end, .row-end > *, .books li, .books li > *, .panel, .lms-foot > *, .turn, .day > :is(small, .mark), .chip, .timeline-head, .timeline-body, .day-panel > *, .day-panel li, .entry > *, .entry-time > *, .card, .ask, .tool > .tile-more'
+const PIECES = '.page main:not(.skills) > *, .plate, .plate > *, .band, .band > *, .tasks li, .tasks li > :not(label), .widget-more, .tiles li, .tiles li > *, .panels li, .choice > *, .finance-spent i, .rows-line i, .hours i, .week button > *, .toast, .problem, .dock, .dock-time > *, .week > *, .note, .skill-card, [data-glide], [data-order], [data-name], .calendar, .row, .row > .grip, .row-end, .row-end > *, .books li, .books li > *, .panel, .lms-foot > *, .turn, .day > :is(small, .mark), .chip, .timeline-head, .timeline-body, .day-panel > *, .day-panel li, .entry > *, .entry-time > *, .card, .ask, .tool > .tile-more, .skill-card .tile-more'
 /** Nothing in these is a piece, which saves looking. */
 const WHOLE = 'svg, .chip, .block, [data-whole]'
 /** These have a background of their own in ::before, which can change size without stretching what is on it. */
-const BOXES = '.plate, .band, .dock, .week > *, .note, .book, .card, .calendar, .day-panel, .timeline-head, .storage-card, .ask, .panel, .skill-card'
+const BOXES = '.plate, .band, .dock, .week > *, .note, .book, .card, .calendar, .day-panel, .timeline-head, .storage-card, .ask, .capture-found > button, .panel, .skill-card'
+/** A box that cuts off what is on it at its lower edge, also while that moves. The edge below it counts as well. */
+const CUTS = '.capture'
 /** Small pictures, which can be stretched a little. */
-const PICTURES = '.choice > *, .tool'
+const PICTURES = '.choice > *, .tool, .poster'
 /** What has nothing around it to push, so that its real size can follow. */
 const SIZES = '.block, .finance-spent i, .rows-line i'
 /** These fill what is left over, so that an edge has to follow what makes them smaller. */
 const FILLS = '.day-panel ul'
 /** An area of the matrix with all its tasks shown. */
 const LONG = '.rows[data-long="true"]'
-/** This cuts off only what does not fit. When all of it does, nothing on its way is cut off. */
+/** This cuts off only what does not fit. When all of it does, before and after, nothing on its way is cut off. */
 const FITS = '.book-list, .new-fields, .skill-body'
 /** These cut off what is in them, also what is on its way out. */
 const SCROLLERS = `.timeline, .cal-side, .cal-fold > .panel, .day-panel ul, .files-pane, .book-list, .new-fields, .skill-body, ${LONG}`
 /** What is in these shows only as far as the box around them has grown, and goes under its edge as that shrinks. */
 const EDGES = '.skill-body'
+/** In the corner of the box around it, which it goes along with as it comes or goes. */
+const CORNER = '.skill-done'
 /** What only goes along to where the thing it is on turns up when it is the same there. If not, the old one fades out and the new one in. */
 const PARTS = '.panel, .sort-now, .left-acts, .row-end [data-glide], .tasks li > :not(label)'
 /** What changes colour or fades by itself. That stops at once when the list around it changes, or when it leaves, so there it is done here. */
@@ -53,12 +57,16 @@ const faded = ([el, old]: [Element, string[]]) => {
   return [el as HTMLElement, Object.fromEntries(LOOKS.flatMap((name, i) => (is[i] === old[i] ? [] : [[name, old[i]]])))] as const
 }
 
-/** How much of its foot is cut off. */
-const cut = (px: number) => ({ clipPath: `inset(0px 0px ${px}px 0px)` })
+/** How much is cut off at the right and at the foot. */
+const cut = ([right, foot]: number[]) => ({ clipPath: `inset(0px ${right}px ${foot}px 0px)` })
 
 /** How everything in TINTS looked before the change. */
 const tints = new Map<Element, string[]>()
 let before: Map<HTMLElement, Seen> | null = null
+/** Those of FITS where all of it fitted before the change. */
+let fitted: HTMLElement[] = []
+/** All that is looked at and moved for this change, when that is not the whole page. What moves elsewhere goes on. */
+let scope: Element | null = null
 let scrolled = 0
 let paused = false
 /** Pieces on their way to their place, and those on their way out. */
@@ -79,8 +87,8 @@ export function atOnce(change: () => void) {
 export const near = ({ top, height }: Spot, screen: number) => top < screen * 1.5 && top + height > screen * -0.5
 
 /** Every piece and where it is, from the outside in. What cannot be seen is left out, such as what is inside a row far away. */
-function pieces(from: Element = document.body, all = new Map<HTMLElement, DOMRect>()) {
-  for (const el of from.children as HTMLCollectionOf<HTMLElement>) {
+function pieces(some: Iterable<Element> = scope ? [scope] : document.body.children, all = new Map<HTMLElement, DOMRect>()) {
+  for (const el of some as Iterable<HTMLElement>) {
     if (el.inert) continue
     if (el.matches(PIECES)) {
       const spot = el.getBoundingClientRect()
@@ -88,18 +96,23 @@ function pieces(from: Element = document.body, all = new Map<HTMLElement, DOMRec
       all.set(el, spot)
       if (!near(spot, innerHeight) && el.matches('.row')) continue
     }
-    if (el.firstElementChild && !el.matches(WHOLE)) pieces(el, all)
+    if (el.firstElementChild && !el.matches(WHOLE)) pieces(el.children, all)
   }
   return all
 }
 
+const outside = (el: Element) => !!scope && el.isConnected && !scope.contains(el)
+
+const fits = (el: Element) => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth
+
 function look() {
   const all = pieces()
-  for (const el of leaving.keys()) all.set(el, el.getBoundingClientRect())
+  fitted = [...document.querySelectorAll<HTMLElement>(FITS)].filter((el) => !outside(el) && (running.has(el) || fits(el)))
+  for (const el of leaving.keys()) if (!outside(el)) all.set(el, el.getBoundingClientRect())
   tints.clear()
   for (const [el, spot] of all) if (el.matches('li') && spot.top < innerHeight && spot.bottom > 0) for (const part of el.querySelectorAll(TINTS)) tints.set(part, looksOf(part))
   if (document.activeElement?.matches('button')) tints.set(document.activeElement, looksOf(document.activeElement))
-  for (const el of document.querySelectorAll('.start')) tints.set(el, looksOf(el)) // underlined while the mouse is on it
+  for (const el of (scope ?? document).querySelectorAll('.start')) tints.set(el, looksOf(el)) // underlined while the mouse is on it
   return new Map([...all].map(([el, spot]): [HTMLElement, Seen] => {
     const { left, top, width, height } = spot
     const seen = { left, top, width, height, parent: el.parentElement!, opacity: '1', padding: '', from: '', scroll: 0, moving: running.has(el) }
@@ -107,7 +120,8 @@ function look() {
     const style = getComputedStyle(el)
     // The box of something turned, such as a diamond, is larger than the thing itself.
     const size = seen.moving && el.matches(BOXES) ? getComputedStyle(el, '::before') : style
-    return [el, { ...seen, width: parseFloat(size.width) || width, height: (parseFloat(size.height) || height) - (seen.moving && el.matches(EDGES) ? parseFloat(style.clipPath.split(' ')[2]) || 0 : 0), opacity: style.opacity, padding: style.padding, from: style.getPropertyValue('--from'), scroll: el.matches(SCROLLERS) ? el.scrollTop : 0 }]
+    const [, right, foot] = seen.moving && el.matches(EDGES) ? style.clipPath.split(' ').map((part) => parseFloat(part) || 0) : []
+    return [el, { ...seen, width: (parseFloat(size.width) || width) - (right ?? 0), height: (parseFloat(size.height) || height) - (foot ?? 0), opacity: style.opacity, padding: style.padding, from: style.getPropertyValue('--from'), scroll: el.matches(SCROLLERS) ? el.scrollTop : 0 }]
   }))
 }
 
@@ -122,10 +136,17 @@ function glide(was: Map<HTMLElement, Seen>) {
     return up
   }
   const held = (el: Element) => paused && !!el.closest('.page')
-  for (const all of running.values()) for (const one of all) one.cancel()
-  running.clear()
+  for (const [el, all] of running) {
+    if (outside(el)) continue
+    for (const one of all) one.cancel()
+    running.delete(el)
+  }
   for (const el of leaving.keys()) {
-    if (!held(el) && (el.isConnected || el.closest('[data-name] > [inert]'))) continue
+    if (outside(el)) continue
+    if (!held(el) && (el.isConnected || el.closest('[data-name] > [inert]'))) {
+      el.style.inset = '0 auto auto 0' // or a list that scrolls would count it as something that does not fit
+      continue
+    }
     leaving.delete(el)
     el.remove()
   }
@@ -185,7 +206,7 @@ function glide(was: Map<HTMLElement, Seen>) {
   }
   const come = [...spots].filter(([el, spot]) => !was.has(el) && (near(spot, innerHeight) || starting(el, spot)) && outermost(el)).map(([el]) => el)
   const gone = [...was].filter(([el, old]) => !leaving.has(el) && !el.parentNode && old.parent.isConnected && near(old, innerHeight) && !held(old.parent))
-  const grown = (el: Element | null) => (spots.get(el as HTMLElement)?.height ?? 0) - (was.get(el as HTMLElement)?.height ?? 0)
+  const grown = (el: Element) => (['width', 'height'] as const).map((side) => (spots.get(el as HTMLElement)?.[side] ?? 0) - (was.get(el as HTMLElement)?.[side] ?? 0))
   const begun: Animation[] = []
   const start = (el: Element, frames: Keyframe[], options: KeyframeAnimationOptions) => {
     const one = el.animate(frames, options)
@@ -219,15 +240,15 @@ function glide(was: Map<HTMLElement, Seen>) {
     const [last, next] = outer && !loose(outer) ? [was.get(outer), spots.get(outer)] : []
     const { x, y } = shift(old, is, last && next && shift(last, next))
     const moves = Math.abs(x) > 0.5 || Math.abs(y) > 0.5
-    // Where the edge comes in from further down, what it goes over is there until then, with room kept for the scrollbar that comes after.
-    const wide = el.matches(EDGES) && is.height < old.height && !el.scrollTop && { overflow: 'visible', paddingRight: `calc(${getComputedStyle(el).paddingRight} + ${el.offsetWidth - el.clientWidth}px)` }
-    const fits = wide || (el.matches(FITS) && el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth && { overflow: 'visible' })
+    // Where the edge comes in from further out, what it goes over is there until then, with room kept for the scrollbar that comes after.
+    const wide = el.matches(EDGES) && (is.height < old.height || is.width < old.width) && !el.scrollTop && { overflow: 'visible', paddingRight: `calc(${getComputedStyle(el).paddingRight} + ${el.offsetWidth - el.clientWidth}px)` }
     // Adding to a place of its own is something only the processor can do, so that is kept for those that have one.
-    return { el, is, old, x, y, moves, fits, composite: moves && getComputedStyle(el).translate !== 'none' ? 'add' as const : 'replace' as const }
+    return { el, is, old, x, y, moves, wide, composite: moves && getComputedStyle(el).translate !== 'none' ? 'add' as const : 'replace' as const }
   })
+  const fitting = fitted.filter((el) => el.isConnected && fits(el))
 
-  for (const { el, is, old, x, y, moves, fits, composite } of stay) {
-    if (fits) play(el, [fits, fits])
+  for (const { el, is, old, x, y, moves, wide, composite } of stay) {
+    if (wide) play(el, [wide, wide])
     if (moves && el.matches(SIZES)) play(el, [{ zIndex: 1 }, { zIndex: 1 }]) // over the other days on its way
     if (moves && heirs.has(el) && el.matches(PICTURES)) play(el, [{ zIndex: 1 }, { zIndex: 1 }]) // over what it passes
     if (moves && heirs.has(el) && el.matches('.row, .tasks li')) play(el, [{ zIndex: 1, backgroundColor: 'transparent', borderRadius: '1rem' }, { backgroundColor: 'var(--plate)', offset: 0.3 }, { backgroundColor: 'var(--plate)', offset: 0.9 }, { zIndex: 1, backgroundColor: 'transparent', borderRadius: '1rem' }]) // or its words would run through those it passes
@@ -235,7 +256,7 @@ function glide(was: Map<HTMLElement, Seen>) {
     const home = plate && (was.get(plate) ?? spots.get(plate))
     // Coming from another plate, it goes over the ones on its way, and is not cut off by its own list.
     if (home && (old.left + 1 < home.left || old.top + 1 < home.top || old.left > home.left + home.width || old.top > home.top + home.height)) {
-      play(plate, [{ zIndex: 1 }, { zIndex: 1 }])
+      play(plate, [{ zIndex: 2 }, { zIndex: 2 }]) // also over one with something open in it
       const list = el.closest<HTMLElement>(LONG)
       if (list && list.scrollHeight <= list.clientHeight) play(list, [{ overflow: 'visible' }, { overflow: 'visible' }])
     }
@@ -244,13 +265,15 @@ function glide(was: Map<HTMLElement, Seen>) {
     const [w, h] = [is.width - old.width, is.height - old.height]
     if (el.matches(PICTURES) && Math.abs(w) > 0.5) play(el, [{ scale: `${old.width / is.width} ${old.height / is.height}`, transformOrigin: '0 0' }, { scale: '1', transformOrigin: '0 0' }])
     if (el.matches(BOXES) && (Math.abs(w) > 0.5 || Math.abs(h) > 0.5)) play(el, [{ inset: `0px ${w}px ${h}px 0px` }, { inset: '0px' }], { pseudoElement: '::before' })
-    if (el.matches(EDGES) && Math.abs(h) > 0.5) play(el, [cut(h), cut(0)])
+    if (el.matches(CUTS) && Math.abs(h) > 0.5) play(el, [h, 0].map((left) => ({ clipPath: `inset(0px 0px calc(${left}px - 0.5rem) round 2rem)` })))
+    if (el.matches(EDGES) && (Math.abs(w) > 0.5 || Math.abs(h) > 0.5)) play(el, [cut([w, h]), cut([0, 0])])
     if (el.matches(FILLS) && Math.abs(h) > 0.5) play(el, [{ marginBottom: `${h}px`, offset: 0 }])
     if (el.matches(`${SIZES}, .new-when > *`) && (Math.abs(w) > 0.5 || Math.abs(h) > 0.5)) play(el, [{ width: `${old.width}px`, height: `${old.height}px`, offset: 0 }])
   }
   for (const [el, place, own] of starts) {
     play(el, [{ ...(!own && place), opacity: 0, offset: 0 }])
-    if (el.matches(EDGES)) play(el, [cut(grown(el.parentElement)), cut(0)])
+    if (el.matches(EDGES)) play(el, [cut(grown(el.parentElement!)), cut([0, 0])])
+    if (el.matches(CORNER)) play(el, [{ translate: grown(el.parentElement!).map((by) => `${-by}px`).join(' ') }, { translate: '0px' }])
     if (own && place) play(el, [{ ...place, offset: 0 }], { composite: 'add' }) // from its own place, which may be half its width to the left
   }
   for (const [el, old] of gone) {
@@ -263,15 +286,18 @@ function glide(was: Map<HTMLElement, Seen>) {
   for (const [el, old, place] of ends) {
     const one = start(el, [{ ...(place && { translate: '0px' }), opacity: old.opacity }, { ...place, opacity: 0 }], LEAVE)
     leaving.set(el, one)
-    if (el.matches(EDGES)) start(el, [cut(0), cut(-grown(old.parent))], MOVE)
+    if (el.matches(EDGES)) start(el, [cut([0, 0]), cut(grown(old.parent).map((by) => -by))], MOVE)
+    if (el.matches(CORNER)) start(el, [{ translate: '0px' }, { translate: grown(old.parent).map((by) => `${by}px`).join(' ') }], MOVE)
     one.onfinish = () => {
       leaving.delete(el)
       el.remove()
     }
   }
+  for (const el of fitting) if ([...running.keys(), ...leaving.keys()].some((one) => el.contains(one))) play(el, [{ overflow: 'visible' }, { overflow: 'visible' }])
   // Last, what is on its way out goes back to where it was on screen, as the pieces around it are now where they start from.
-  for (const el of leaving.keys()) el.style.inset = '0 auto auto 0'
-  const at = [...leaving.keys()].map((el) => [el, el.getBoundingClientRect()] as const)
+  const out = [...leaving.keys()].filter((el) => !outside(el))
+  for (const el of out) el.style.inset = '0 auto auto 0'
+  const at = out.map((el) => [el, el.getBoundingClientRect()] as const)
   for (const [el, { scroll }] of was) if (scroll && el.closest('[inert]')) el.scrollTop = scroll // forgotten when it was taken out
   for (const [el, { left, top }] of at) el.style.inset = `${was.get(el)!.top - top}px auto auto ${was.get(el)!.left - left}px`
   const back = [...tints].filter(([el]) => el.closest('[inert]')).map(faded)
@@ -284,18 +310,25 @@ function glide(was: Map<HTMLElement, Seen>) {
 /**
  * Put this in a component, and whatever its changes add, take away or move does so smoothly. It shows nothing itself.
  * With `when`, it only looks at changes that also change that, so that typing or dragging does not have to wait for it.
+ * With `within`, it only looks at what is in there, for something over a page that does not change along with it.
  */
-export class Moves extends Component<{ when?: unknown }> {
+export class Moves extends Component<{ when?: unknown; within?: RefObject<Element | null> }> {
   getSnapshotBeforeUpdate({ when: last }: { when?: unknown }) {
-    const { when } = this.props
+    const { when, within } = this.props
     if ((when !== undefined && when === last) || matchMedia('(prefers-reduced-motion: reduce)').matches) return null
     scrolled = scrollY
-    return (before ??= look())
+    const wanted = within?.current ?? null
+    // Several of these can be in one change. If they look at different things, it is about the whole page.
+    if (!before || (scope && scope !== wanted)) {
+      scope = before ? null : wanted
+      before = look()
+    }
+    return true
   }
-  // Several of these can be in one change. The first one does the work for all.
-  componentDidUpdate(_: unknown, __: unknown, was: ReturnType<typeof look> | null) {
-    if (was && was === before) glide(was)
-    if (was) before = null
+  // The first one does the work for all.
+  componentDidUpdate(_: unknown, __: unknown, looked: true | null) {
+    if (looked && before) glide(before)
+    if (looked) before = null
   }
   render() {
     return null

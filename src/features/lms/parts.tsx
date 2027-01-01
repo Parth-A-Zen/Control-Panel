@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
+import { addDays, isDay } from '../../core/dates.ts'
+import { format } from '../../ui/format.ts'
+import { BIN } from '../../ui/TileMenu.tsx'
 import { Icon, PLUS } from '../../ui/icons.tsx'
 import { Moves, calm } from '../../ui/moves.ts'
 import { addressOf } from '../tools/rules.ts'
 import { countOfText, siteOf } from './links.ts'
-import { MOST, countOf, currentIn, isFinished, lecturesOf, type Count, type Course, type Lecture, type Link, type Section } from './rules.ts'
+import { MOST, countOf, currentIn, isFinished, lecturesOf, type Count, type Course, type Lecture, type Link, type Question, type Section } from './rules.ts'
 
 /** What the pages of the LMS are made of. */
 export const CHECK = 'M5 12.500l4.500 4.500L19 7.500'
@@ -12,7 +15,8 @@ export const NEXT = 'M9.500 6l6 6-6 6'
 export const OUT = 'M8 16L17 7M9.500 7H17v7.500'
 export const UP = 'M12 19V5M6 11l6-6 6 6'
 export const LOWER = 'M12 5v14M6 13l6 6 6-6'
-const CROSS = 'M7 7l10 10M17 7L7 17'
+export const NOTE = 'M6 7h12M6 12h12M6 17h7'
+export const CROSS = 'M7 7l10 10M17 7L7 17'
 
 export const ICONS: Record<string, [name: string, path: string]> = {
   book: ['Book', 'M12 6.500C10 5 7 4.500 4 5v13c3-.5 6 0 8 1.500 2-1.500 5-2 8-1.500V5c-3-.5-6 0-8 1.500zM12 6.500v13'],
@@ -130,6 +134,10 @@ function Form({ label, save, close, button = 'Save', children }: { label: string
   )
 }
 const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim()
+const finishIn = (data: FormData): Pick<Course, 'finish' | 'days'> => {
+  const [finish, days] = [text(data, 'finish'), data.getAll('days').map((n) => +String(n)).sort()]
+  return { finish: isDay(finish) ? finish : undefined, days: isDay(finish) && days.length && days.length < 7 ? days : undefined }
+}
 const linksIn = (data: FormData): Link[] => {
   const names = data.getAll('name')
   return data.getAll('url').flatMap((url, i) => {
@@ -138,15 +146,20 @@ const linksIn = (data: FormData): Link[] => {
   })
 }
 
-export type CourseFields = Pick<Course, 'title' | 'icon' | 'about' | 'from' | 'expected'>
+/** The days of the week, Monday first, as the calendars have them. */
+const WEEKDAYS = Array.from({ length: 7 }, (_, i) => [(i + 1) % 7, addDays('2024-01-01', i)] as const)
+
+export type CourseFields = Pick<Course, 'title' | 'icon' | 'about' | 'from' | 'expected' | 'finish' | 'days'>
 export function CourseForm({ course, save, close }: { course?: Course; save: (fields: CourseFields) => void; close: () => void }) {
+  const [finish, setFinish] = useState(!!course?.finish)
   return (
     <Form
       label={course ? `Edit ${course.title}` : 'New course'}
       button={course ? 'Save' : 'Create course'}
       close={close}
-      save={(data) => save({ title: text(data, 'title'), icon: text(data, 'icon'), about: text(data, 'about') || undefined, from: linksIn(data)[0], expected: countOfText(data.get('expected')) })}
+      save={(data) => save({ title: text(data, 'title'), icon: text(data, 'icon'), about: text(data, 'about') || undefined, from: linksIn(data)[0], expected: countOfText(data.get('expected')), ...finishIn(data) })}
     >
+      <Moves when={finish} />
       <Field name="Title"><input {...TITLE} defaultValue={course?.title} /></Field>
       <fieldset className="lms-icons">
         <legend className="sr-only">Picture</legend>
@@ -164,7 +177,21 @@ export function CourseForm({ course, save, close }: { course?: Course; save: (fi
         <Field name="Its page" hint="optional"><input name="url" data-alone defaultValue={course?.from?.url} {...ADDRESS} placeholder="example.com" /></Field>
       </div>
       <Field name="About" hint="optional"><input name="about" defaultValue={course?.about} maxLength={500} autoComplete="off" /></Field>
-      <Field name="Lectures in all" hint="also those you do not have yet"><Number name="expected" value={course?.expected} /></Field>
+      <div className="lms-two">
+        <Field name="Lectures in all" hint="also those you do not have yet"><Number name="expected" value={course?.expected} /></Field>
+        <Field name="Finish by" hint="optional"><input name="finish" type="date" max="9999-12-31" defaultValue={course?.finish} onInput={(e) => setFinish(!!e.currentTarget.value)} /></Field>
+      </div>
+      {finish && (
+        <fieldset className="lms-icons lms-days" data-glide>
+          <legend><b>Study days</b> <small>any day, unless you choose</small></legend>
+          {WEEKDAYS.map(([n, day]) => (
+            <label key={n}>
+              <input type="checkbox" name="days" value={n} defaultChecked={course?.days?.includes(n)} aria-label={format(day, { weekday: 'long' })} />
+              <span aria-hidden="true">{format(day, { weekday: 'short' })}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
     </Form>
   )
 }
@@ -175,6 +202,17 @@ export function SectionForm({ section, save, close }: { section: Section; save: 
     <Form label={`Edit ${section.title}`} close={close} save={(data) => save({ title: text(data, 'title'), expected: countOfText(data.get('expected')) })}>
       <Field name="Section"><input {...TITLE} defaultValue={section.title} /></Field>
       <Field name="Lectures in all" hint="also those you do not have yet"><Number name="expected" value={section.expected} /></Field>
+    </Form>
+  )
+}
+
+export type QuestionFields = Pick<Question, 'ask' | 'answer'>
+export function QuestionForm({ question, save, close, remove }: { question?: Question; save: (fields: QuestionFields) => void; close: () => void; remove?: () => void }) {
+  return (
+    <Form label={question ? `Edit ${question.ask}` : 'New question'} button={question ? 'Save' : 'Add question'} close={close} save={(data) => save({ ask: text(data, 'ask'), answer: text(data, 'answer') })}>
+      <Field name="Question"><input {...TITLE} name="ask" maxLength={1000} defaultValue={question?.ask} /></Field>
+      <Field name="Answer"><textarea name="answer" defaultValue={question?.answer} /></Field>
+      {remove && <button type="button" className="quiet lms-more" onClick={remove}><Icon path={BIN} />Delete</button>}
     </Form>
   )
 }

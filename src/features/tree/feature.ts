@@ -1,5 +1,5 @@
 import type { Feature } from '../../feature.ts'
-import { GROWTHS, LEAVES, ORIGINS, readSkills, type SkillData, type TreeData } from './rules.ts'
+import { GROWTHS, KINDS, LEAVES, ORIGINS, readSkills, treeOf, type SkillData, type TreeData } from './rules.ts'
 
 const first: TreeData = { leaves: 'few', growth: 'quick', origin: 'bottom-left' }
 
@@ -21,6 +21,12 @@ export const skills: Feature<SkillData> = {
     first: {},
     later: { skills: true },
     read: ({ skills }) => ({ skills: readSkills(skills) }),
-    about: ({ skills }) => (skills?.length ? `${skills.length} ${skills.length === 1 ? 'skill' : 'skills'}` : ''),
+    about: ({ skills = [] }) => {
+      const all = [...treeOf(skills).standing.values()]
+      return Object.entries(KINDS).flatMap(([kind, names]) => {
+        const count = all.filter((s) => s.kind === kind).length
+        return count ? `${count} ${names[+(count > 1)]}` : []
+      }).join(', ')
+    },
   },
 }

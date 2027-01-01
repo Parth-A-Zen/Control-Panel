@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { SHAPE, layout, parentsFirst, travel, type Branch, type Id } from './branches.ts'
-import { ORIGINS, addSkill, deleteSkill, isWithin, moveSkill, originAt, parentOf, pathTo, stepSkill, treeOf, type Skill } from './rules.ts'
+import { SHAPE, layout, nameAt, parentsFirst, travel, within as inside, type Branch, type Id } from './branches.ts'
+import { ORIGINS, addSkill, deleteSkill, isWithin, moveSkill, originAt, parentOf, pathTo, stepSkill, treeOf, type Kind, type Skill } from './rules.ts'
 
 const skill = (id: string, parent = '', name = id): Skill => ({ id, ...(parent && { parent }), name, level: id.length % 6 })
 /** So many in each, level by level. The id of one is the way to it: '2.0' is the first in the third. */
@@ -58,7 +58,7 @@ test('branches stay on screen, joined to their parent, and can turn into one ano
         assert.deepEqual([...byId.keys()].sort(), want.map((s) => s.id).sort(), 'every skill that is near enough is there, once')
         for (const b of shown) {
           assert.ok(b.x > 0 && b.x < 1600 && b.y > 0 && b.y < 900, `${name} ${origin} ${focus} ${b.id}`)
-          assert.equal(b.shape.length, SHAPE.alpha + 1)
+          assert.equal(b.shape.length, SHAPE.side + 2)
           assert.ok(b.shape.every(Number.isFinite))
           assert.deepEqual(b.shape.slice(12, 14), [b.x, b.y])
           const parent = byId.get(b.parent)
@@ -79,6 +79,75 @@ test('every branch has a tip of its own to point at', () => {
       assert.ok(nearest > (shown.length > 200 ? 3 : 14), `${name} ${origin}: ${nearest}`)
     }
   }
+})
+
+test('branches, sets and skills are told apart by size, however crowded', () => {
+  for (const [name, skills] of Object.entries(TREES)) {
+    for (const origin of ORIGINS) {
+      const shown = layout(treeOf(skills), '', origin)
+      const sizes = (kind: string) => shown.filter((b) => b.kind === kind).map((b) => b.shape[SHAPE.size])
+      assert.deepEqual(shown.map((b) => b.kind), shown.map((b) => (b.depth === 1 ? 'branch' : b.depth === 2 ? 'set' : 'skill')))
+      assert.ok(Math.min(...sizes('branch')) > 1.1 * Math.max(0, ...sizes('set')), `${name} ${origin}: branches`)
+      const last = new Map(shown.map((b) => [b.id, b.shape[SHAPE.size]]))
+      for (const b of shown) if (b.kind === 'skill') assert.ok(b.shape[SHAPE.size] < 0.9 * last.get(b.parent)!, `${name} ${origin}: skills`)
+    }
+  }
+  const entered = (id: string) => layout(treeOf(TREES.even), id, 'left')[0].shape[SHAPE.size]
+  assert.ok(entered('0') > entered('0.0') && entered('0.0') > entered('0.0.0') && entered('0.0.0') === entered('0.0.0.0'))
+})
+
+test('what is near always shows its name, whole where it can, and no name or rim covers another near one', () => {
+  const names = ['Art', 'Technology and engineering', 'Robotics', 'Very long name for a branch at the top', 'Music', 'Health and strength', 'Go', 'Languages of the world']
+  const kinds: Kind[] = ['branch', 'set', 'skill']
+  let [near, whole] = [0, 0]
+  for (let top = 1; top <= 8; top++) for (const within of [0, 1, 3, 6]) for (const mixed of [0, 1, 2]) {
+    const skills = grown(top, within, 2).map((s, i) => ({ ...s, name: names[(i + mixed) % 8], kind: mixed ? kinds[Math.max(0, s.id.split('.').length - 1, (i * mixed) % 3)] ?? 'skill' : undefined }))
+    for (const origin of ORIGINS) for (const focus of ['', skills[0].id]) {
+      const shown = layout(treeOf(skills), focus, origin)
+      const at = (b: Branch) => ({ ...nameAt(b.shape[SHAPE.side], b.shape[SHAPE.side + 1], b.shape[SHAPE.size], b.name.length / 2 + 1, 1), w: b.name.length / 2 + 1 })
+      const boxes = shown.filter((b) => b.labelled).map((b) => ({ b, x: inside(b.x + at(b).x * 20, at(b).w * 20), y: b.y + at(b).y * 20, w: at(b).w * 20, h: 26 }))
+      const what = `${top} with ${within}, ${mixed}, ${origin}, ${focus}`
+      for (const b of shown) if (b.depth < 2) {
+        near++
+        if (!b.name.endsWith('…') || b.name.length > 30) whole++
+        assert.ok(b.labelled, `${what}: ${b.id} has no name`)
+      }
+      for (const [i, a] of shown.entries()) for (const b of shown.slice(i + 1)) if (a.depth < 2 && b.depth < 2) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 0.66 * 20 * (a.shape[SHAPE.size] + b.shape[SHAPE.size]), `${what}: ${a.id} touches ${b.id}`)
+      for (const m of boxes) {
+        assert.ok(m.x - m.w / 2 >= 0 && m.x + m.w / 2 <= 1600 && m.y > 0 && m.y < 900, what)
+        for (const n of boxes) if (m !== n) assert.ok(Math.abs(m.x - n.x) >= (m.w + n.w) / 2 - 1e-6 || Math.abs(m.y - n.y) >= 26 - 1e-6, `${what}: ${m.b.name} over ${n.b.name}`)
+        for (const b of shown) if (b.depth < 2) assert.ok(Math.abs(m.x - b.x) >= (m.w + b.shape[SHAPE.size] * 20) / 2 || Math.abs(m.y - b.y) >= (26 + b.shape[SHAPE.size] * 20) / 2, `${what}: ${m.b.name} over ${b.id}`)
+      }
+    }
+  }
+  assert.ok(whole > 0.97 * near, `${whole} of ${near} are whole`)
+})
+
+test('nothing is drawn larger than what it is in, whatever is in what', () => {
+  const as = (skills: Skill[], kindOf: (s: Skill, i: number) => Kind) => skills.map((s, i) => ({ ...s, kind: kindOf(s, i) }))
+  const deep = (s: Skill) => s.id.split('.').length
+  const MIXED: Record<string, Skill[]> = {
+    'branches in branches': as(grown(3, 4, 3), (s) => (deep(s) < 3 ? 'branch' : 'set')),
+    'skills in a branch': as(grown(3, 12), (s) => (deep(s) < 2 ? 'branch' : 'skill')),
+    'sets in sets': as(grown(2, 4, 4), (s) => (deep(s) < 4 ? 'set' : 'skill')),
+    'only skills': as(grown(4, 6, 6), () => 'skill'),
+    'all three side by side': as(grown(5, 6, 6), (s, i) => (deep(s) < 3 && i % 3 ? (['set', 'branch'] as const)[i % 2] : 'skill')),
+    hundreds: as(grown(5, 6, 9), (s, i) => (deep(s) < 2 ? 'branch' : deep(s) < 3 ? (['branch', 'set', 'skill'] as const)[i % 3] : 'skill')),
+  }
+  for (const [name, skills] of Object.entries(MIXED)) for (const origin of ORIGINS) for (const focus of stopsIn(skills)) {
+    const tree = treeOf(skills)
+    const shown = layout(tree, focus, origin)
+    const size = new Map(shown.map((b) => [b.id, b.shape[SHAPE.size]]))
+    const most = (kind: Kind) => Math.max(0, ...shown.filter((b) => b.depth && b.kind === kind).map((b) => size.get(b.id)!))
+    const least = (kind: Kind) => Math.min(Infinity, ...shown.filter((b) => b.kind === kind).map((b) => size.get(b.id)!))
+    assert.ok(least('branch') > 1.1 * most('set') && least('set') > 1.1 * most('skill') && least('branch') > 1.1 * most('skill'), `${name} ${origin} ${focus}`)
+    for (const b of shown) if (b.depth > 1 || (focus && b.depth)) assert.ok(size.get(b.id)! <= size.get(b.parent)!, `${name} ${origin} ${b.id}`)
+  }
+})
+
+test('the drawing has the progress of a set, none for a branch, and the level of a skill', () => {
+  const all = [skill('a'), skill('b', 'a'), { ...skill('c', 'b'), level: 5 }, { ...skill('d', 'b'), level: 0 }]
+  assert.deepEqual(layout(treeOf(all), '', 'left').map((b) => [b.id, b.part]), [['a', 0], ['b', 0.5], ['c', 1], ['d', 0]])
 })
 
 test('a branch with nothing in it takes the room of one tip', () => {
@@ -167,7 +236,7 @@ test('moving, and a view whose skill is gone, end in the right place', () => {
     const { from, to } = travel(now, next, focus, nextFocus, tree, (id) => parentOf(old, id))
     assert.equal(from.size, next.length)
     assert.deepEqual(new Set(to.keys()), new Set([...now.keys(), ...from.keys()]))
-    for (const shape of [...from.values(), ...to.values()]) assert.ok(shape.length === SHAPE.alpha + 1 && shape.every(Number.isFinite))
+    for (const shape of [...from.values(), ...to.values()]) assert.ok(shape.length === SHAPE.side + 2 && shape.every(Number.isFinite))
   }
 })
 

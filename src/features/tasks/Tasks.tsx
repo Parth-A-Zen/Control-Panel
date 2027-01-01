@@ -1,5 +1,4 @@
-import { useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent, type RefObject } from 'react'
-import { flushSync } from 'react-dom'
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import type { State } from '../../core/state.ts'
 import { Panel } from '../../ui/Panel.tsx'
 import { follow } from '../../ui/followPointer.ts'
@@ -10,8 +9,8 @@ import { Details, STEPS } from './Details.tsx'
 import { Find } from './Find.tsx'
 import { NewTask, type Kept } from './NewTask.tsx'
 import { Box, SeveralBar, newChoice, startWith } from './Several.tsx'
-import { BELL, BOLT, DAY, DayPanel, GRIP, LeftActs, NOTES, REMIND_NAMES, REPEAT, STAR, TitleField, bookName, cancelText, dayText, repeatText, rescheduled, toggleText, type TitleProps } from './TaskParts.tsx'
-import { NO_FILTER, addBook, addTask, after, branchOf, cancelTask, deleteBook, deleteTask, editTask, findTasks, groupTasks, hasReminder, isFilter, isFinished, isImportant, isLeftOver, isUrgent, lengthText, moveBook, moveTask, outline, placeTask, renameBook, stepTask, toggleTask, deleted, type Place, type Row, type Task } from './rules.ts'
+import { BELL, BOLT, DAY, DayPanel, GRIP, LeftActs, NOTES, REPEAT, STAR, TitleField, bookName, cancelText, dayText, remindersText, repeatText, rescheduled, toggleText, type TitleProps } from './TaskParts.tsx'
+import { NO_FILTER, addBook, addTask, after, ahead, branchOf, cancelTask, deleteBook, deleteTask, editTask, findTasks, groupTasks, hasReminder, isFilter, isFinished, isImportant, isInInbox, isLeftOver, isUrgent, lengthText, moveBook, moveTask, outline, placeTask, remindsOf, renameBook, stepTask, toggleTask, deleted, type Place, type Row, type Task } from './rules.ts'
 import './tasks.css'
 
 type Edit = (state: State) => State
@@ -24,14 +23,14 @@ type Props = {
   /** Like update, for what is only a way of looking, such as folding. Keeps the undo that is on offer. */
   look: (change: Edit) => void
   pick: (day: string) => void
-  /** Opens the form for a new task. */
-  newTask: RefObject<(() => void) | null>
 }
 type Shown = Extract<Row, { task: Task }>
 /** How far a drag goes sideways to reach the next level. */
 const LEVEL = 24
 /** How many of the found tasks are shown at first, and with each Show more. */
 const SOME = 50
+/** How many of the Inbox are, so that what is coming up stays near. */
+const FEW = 10
 /** Too narrow for the books beside the list. Not in the styles, or moves.ts could not see the change coming. */
 const NARROW = matchMedia('(max-width: 68rem)')
 const watchNarrow = (tell: () => void) => {
@@ -39,12 +38,13 @@ const watchNarrow = (tell: () => void) => {
   return () => NARROW.removeEventListener('change', tell)
 }
 
-/** Every task, in books. All gathers the ones with a date; a book shows its tasks inside one another. */
-export function AllTasks({ state, today, update, change, look, pick, newTask }: Props) {
+/** Every task, in books. All gathers the ones with a date, and those without one in the Inbox; a book shows its tasks inside one another. */
+export function AllTasks({ state, today, update, change, look, pick }: Props) {
   const narrow = useSyncExternalStore(watchNarrow, () => NARROW.matches)
   const [asked, setFilter] = useState(NO_FILTER)
   const filter = state.books.some((b) => b.id === asked.book) ? asked : { ...asked, book: '' } // the book may be deleted
   const [most, setMost] = useState(SOME)
+  const [mostInbox, setMostInbox] = useState(FEW)
   /** While something is looked for, what is found takes the place of the list, and works as All does. */
   const found = isFilter(filter) ? findTasks(state.tasks, filter, today) : null
   const book = found ? undefined : state.books.find((b) => b.id === state.openBook)
@@ -57,7 +57,7 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
   /** The task whose day is being chosen. */
   const [panel, setPanel] = useState<string | null>(null)
   /** The task whose details are shown, last. Before it, the ones it was opened from. */
-  const [trail, setTrail] = useState<string[]>([])
+  const [trail, setTrail] = useState(() => [location.hash.slice(1)].filter(Boolean)) // /tasks#id opens one
   const way = trail.flatMap((id) => state.tasks.find((t) => t.id === id) ?? []) // another tab can delete one
   const detailed = way.at(-1)
   const kept = useRef<Kept>(null)
@@ -82,11 +82,6 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
     focusNext.current = null
     target?.focus({ preventScroll: true })
     target?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'instant' : 'smooth' })
-  })
-  const form = useRef<() => void>(null)
-  useImperativeHandle(newTask, () => () => {
-    if (detailed) flushSync(() => setTrail([]))
-    form.current?.()
   })
   /** The row the details were opened from. It gets the focus back, without the list going there. */
   const from = useRef<string>(undefined)
@@ -281,8 +276,9 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
     if (!isDraft) listed.push(t.id)
     const late = isLeftOver(t, today)
     const left = late && !book
+    const loose = !book && !found && isInInbox(t)
     const day = t.day && (book || found || t.day !== today) && dayText(t.day, today)
-    const marks = [isImportant(t.area) && ['Important', STAR], isUrgent(t.area) && ['Urgent', BOLT], hasReminder(t) && [`Reminder, ${REMIND_NAMES[t.remind!].toLowerCase()}`, BELL], t.repeat && !t.done && [repeatText(t.repeat), REPEAT], t.notes && ['Notes', NOTES]].filter((m) => !!m)
+    const marks = [isImportant(t.area) && ['Important', STAR], isUrgent(t.area) && ['Urgent', BOLT], hasReminder(t) && [`Reminder, ${remindersText(ahead(t).length ? ahead(t) : remindsOf(t)).toLowerCase()}`, BELL], t.repeat && !t.done && [repeatText(t.repeat), REPEAT], t.notes && ['Notes', NOTES]].filter((m) => !!m)
     const forDay = { 'aria-expanded': panel === t.id, onClick: () => setPanel(panel === t.id ? null : t.id) }
     const more = <button className="quiet row-more" disabled={selecting} aria-label={`Details of ${t.title}`} aria-expanded={detailed?.id === t.id} onClick={() => { setPanel(null); setTrail(detailed?.id === t.id ? [] : [t.id]) }}><Icon path={MORE} /></button>
     return (
@@ -309,7 +305,7 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
           </>
         )}
         <Box choice={choice} selecting={selecting} id={t.id} title={t.title} checked={!!t.done} disabled={isDraft} aria-label={t.title || 'New task'} onChange={(e) => {
-          if ((left || found) && e.target.matches(':focus-visible')) focusBeside(t.id)
+          if ((left || loose || found) && e.target.matches(':focus-visible')) focusBeside(t.id)
           change(toggleText(t, state.tasks, today), (s) => toggleTask(s, t.id, today))
         }} />
         {editing === t.id ? <TitleField id={t.id} title={t.title} {...title} /> : (
@@ -333,9 +329,9 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
             today={today}
             close={() => setPanel(null)}
             save={(when) => {
-              if (!left && !found) return update((s) => editTask(s, t.id, when))
+              if (!left && !loose && !found) return update((s) => editTask(s, t.id, when))
               const next = { ...t, ...when }
-              focusOn(next, isLeftOver(next, today))
+              focusOn(next, loose ? isInInbox(next) : isLeftOver(next, today))
               change(rescheduled(t, when, today), (s) => editTask(s, t.id, when))
             }}
             pick={pick}
@@ -360,9 +356,18 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
     const branch = inside(task.id)
     return row({ task, depth: 0, inside: branch.length, kept: branch.filter((t) => !t.cancelled).length, finished: branch.filter(isFinished).length })
   })
-  const due = ([['Left over', groups.left], ['Today', groups.now], ['Coming up', groups.coming]] as const).filter(([, tasks]) => tasks.length)
+  const due = ([['Left over', groups.left], ['Today', groups.now], ['Inbox', groups.inbox.slice(0, mostInbox)], ['Coming up', groups.coming]] as const).filter(([, tasks]) => tasks.length)
+  /** `next` is the first of those, which gets the focus when this was pressed with the keyboard. */
+  const showMore = (count: number, next: string, show: () => void) => (
+    <li key="more" className="row">
+      <button className="quiet finished" onClick={(e) => {
+        if (!e.detail) focusNext.current = next
+        show()
+      }}><Icon path={DOWN} />Show more <span key={count} className="when" data-glide>{count}</span></button>
+    </li>
+  )
 
-  const some = found ? found.length : book ? rows.length : Object.values(groups).flat().length
+  const some = found ? found.length : book ? rows.length : due.flatMap(([, tasks]) => tasks).length + groups.finished.length
 
   return (
     <main className="all-tasks" data-narrow={narrow} data-selecting={selecting} data-covered={narrow && !!details} data-many={some > 200}>
@@ -374,7 +379,6 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
         <div className="side-body">
           {!narrow && details || <>
           <NewTask
-            ref={form}
             kept={kept}
             books={state.books}
             openBook={state.openBook}
@@ -403,14 +407,7 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
           <section className="plate" data-open={found.some((t) => t.id === panel)} aria-label="Found">
             <ul key="found" className="rows" data-all>
               {flat(found.slice(0, most))}
-              {found.length > most && (
-                <li key="more" className="row">
-                  <button className="quiet finished" onClick={(e) => {
-                    if (!e.detail) focusNext.current = found[most].id // with the keyboard, on to the first of them
-                    setMost(most + SOME)
-                  }}><Icon path={DOWN} />Show more <span key={found.length - most} className="when" data-glide>{found.length - most}</span></button>
-                </li>
-              )}
+              {found.length > most && showMore(found.length - most, found[most].id, () => setMost(most + SOME))}
             </ul>
           </section>
         ) : book ? rows.length > 0 && (
@@ -422,8 +419,11 @@ export function AllTasks({ state, today, update, change, look, pick, newTask }: 
           </section>
         ) : due.map(([name, tasks]) => (
           <section key={name} className="plate" data-group={name} data-open={tasks.some((t) => t.id === panel)} aria-label={name}>
-            <h2>{name}</h2>
-            <ul className="rows" data-all>{flat(tasks)}</ul>
+            <h2>{name}{name === 'Inbox' && <span key={groups.inbox.length} className="when" data-glide>{groups.inbox.length}</span>}</h2>
+            <ul className="rows" data-all>
+              {flat(tasks)}
+              {name === 'Inbox' && groups.inbox.length > mostInbox && showMore(groups.inbox.length - mostInbox, groups.inbox[mostInbox].id, () => setMostInbox(mostInbox + SOME))}
+            </ul>
           </section>
         ))}
         {found?.length === 0 && <p key="none" className="all-clear" data-glide>Nothing found</p>}
