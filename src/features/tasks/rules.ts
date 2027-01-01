@@ -11,22 +11,22 @@ export const isImportant = (area: Area) => area === 'now' || area === 'plan'
 export const isUrgent = (area: Area) => area === 'now' || area === 'hand'
 export const areaOf = (important: boolean, urgent: boolean): Area => (important ? (urgent ? 'now' : 'plan') : urgent ? 'hand' : '')
 
-/** How many minutes before a task its reminder can be. */
-export const REMINDERS = [0, 10, 60, 1440] as const
-export type Remind = (typeof REMINDERS)[number]
+/** The usual ones of how many minutes before a task a reminder comes. */
+export const REMINDERS = [0, 10, 60, 1440]
 /** When the next one comes. `days` are weekdays, 1 for Monday to 7 for Sunday. `on` is the wanted day of the month, so 31 is always the last one. `after` counts days from when this one is closed. */
 export type Repeat = { kind: 'day' } | { kind: 'week'; days: number[] } | { kind: 'month'; on: number } | { kind: 'after'; after: number }
-/** The most days `after` can be. */
+/** The most days `after` can be, and a reminder can come before its task. */
 export const LONGEST = 365
 /**
  * `day` and `done` are local dates (YYYY-MM-DD); `day` is '' for no date. `time` is HH:MM, or '' for any time.
  * `parent` is the task this one is inside, always in the same book. Tasks side by side keep the order of the array.
  * `cancelled` is there only for one that was cancelled, on the day in `done`. So it is closed like a finished one, but does not count as finished.
  * `length` is how many whole minutes it takes, at most a day, and `notes` is plain text. Both are absent until used.
- * `remind` is absent without a reminder, and needs a day. `again` is the moment, in ms, a reminder that was put off comes back.
+ * `remind` is in minutes before, and needs a day: absent without a reminder, a number for one, and a list for several, the first to come first.
+ * `told` are those of them that were dismissed or put off, and `again` is the moment, in ms, what was put off comes back. Before there could be several, `again` alone said that the one was put off.
  * `repeat` is absent without repeating, and needs a day. It goes over to the next one when that comes, so in a row of them only the last has it.
  */
-export type Task = { id: string; title: string; day: string; time: string; done: string | null; cancelled?: true; book: string; parent: string | null; folded: boolean; area: Area; remind?: Remind; again?: number; length?: number; notes?: string; repeat?: Repeat }
+export type Task = { id: string; title: string; day: string; time: string; done: string | null; cancelled?: true; book: string; parent: string | null; folded: boolean; area: Area; remind?: number | number[]; told?: number[]; again?: number; length?: number; notes?: string; repeat?: Repeat }
 export type Book = { id: string; name: string }
 export type TasksData = {
   tasks: Task[]
@@ -47,6 +47,8 @@ export const isBook = (b: Book | null) => !!b && typeof b.id === 'string' && b.i
 export const isFinished = (t: Task) => !!t.done && !t.cancelled
 /** Not finished on its day. It stays on that day until someone decides what becomes of it. */
 export const isLeftOver = (t: Task, today: string) => !t.done && t.day !== '' && t.day < today
+/** Without a day it would be in no list but that of its book. A step belongs to the task it is inside, which is where to find it. */
+export const isInInbox = (t: Task) => !t.done && !t.day && !t.parent
 const byDay = (a: Task, b: Task) => a.day.localeCompare(b.day) || (a.time || '99').localeCompare(b.time || '99')
 export const leftOver = (tasks: Task[], today: string) => tasks.filter((t) => isLeftOver(t, today)).sort(byDay)
 
@@ -57,13 +59,14 @@ export function tasksFor(tasks: Task[], day: string, today: string): Task[] {
     .sort((a, b) => (a.time || '99').localeCompare(b.time || '99'))
 }
 
-/** Every task that has a date, in one group. As in `tasksFor`, one finished today stays with today's. */
+/** Every task that has a date, in one group, and the Inbox with those that have none. As in `tasksFor`, one finished today stays with today's. */
 export function groupTasks(tasks: Task[], today: string) {
   const byTime = tasks.filter((t) => t.day).sort(byDay)
   const now = tasksFor(tasks, today, today)
   return {
     left: leftOver(tasks, today),
     now,
+    inbox: tasks.filter(isInInbox),
     coming: byTime.filter((t) => !t.done && t.day > today),
     finished: byTime.filter((t) => t.done && !now.includes(t)).sort((a, b) => b.done!.localeCompare(a.done!)),
   }
@@ -225,7 +228,7 @@ function nextOf(tasks: Task[], task: Task, day: string, today: string, taken: Se
     taken.add(id)
     return [t.id, id]
   }))
-  return all.flatMap((t) => (ids.has(t.id) ? sound({ ...t, id: ids.get(t.id)!, parent: ids.get(t.parent!) ?? t.parent, day: dayOf(t), done: null, again: undefined }) : []))
+  return all.flatMap((t) => (ids.has(t.id) ? sound({ ...t, id: ids.get(t.id)!, parent: ids.get(t.parent!) ?? t.parent, day: dayOf(t), done: null, told: undefined, again: undefined }) : []))
 }
 
 /** What is left of a repeat that may be damaged. */
@@ -241,17 +244,20 @@ function soundRepeat(repeat: Repeat | undefined): Repeat | undefined {
 
 /** Without anything optional that makes no sense or is empty, or what is left of it. */
 function sound(task: Task): Task {
-  const { remind, again, length } = task
+  const { length } = task
   if (!Number.isInteger(length) || length! < 1 || length! > 1440) delete task.length
   if (typeof task.notes !== 'string' || !task.notes) delete task.notes
   if (!task.done || task.cancelled !== true) delete task.cancelled
   const repeat = task.day ? soundRepeat(task.repeat) : undefined
   if (repeat) task.repeat = repeat
   else delete task.repeat
-  if (!task.day || !REMINDERS.includes(remind!)) {
-    delete task.remind
-    delete task.again
-  } else if (typeof again !== 'number') delete task.again
+  const all = task.day ? remindsOf(task).filter((r) => Number.isInteger(r) && r >= 0 && r <= LONGEST * 1440) : []
+  if (all.length) task.remind = remindFrom(all)
+  else delete task.remind
+  const told = Array.isArray(task.told) ? all.filter((r) => task.told!.includes(r)) : []
+  if (told.length) task.told = [...new Set(told)].sort((a, b) => b - a)
+  else delete task.told
+  if (typeof task.again !== 'number' || !toldOf(task).length) delete task.again
   return task
 }
 
@@ -261,15 +267,19 @@ export function deleteTask(state: State, ids: Ids): State {
   return { ...state, tasks: state.tasks.filter((t) => !branch.has(t.id)) }
 }
 
-/** A reminder goes along to another day or time, and one that was put off starts over. */
-export function editTask(state: State, ids: Ids, edit: Partial<Pick<Task, 'title' | 'day' | 'time' | 'folded' | 'remind' | 'again' | 'length' | 'notes' | 'repeat'>>): State {
+/** The reminders go along to another day or time, and start over there. */
+export function editTask(state: State, ids: Ids, edit: Partial<Pick<Task, 'title' | 'day' | 'time' | 'folded' | 'remind' | 'length' | 'notes' | 'repeat'>>): State {
   const all = setOf(ids)
   return {
     ...state,
     tasks: state.tasks.map((t) => {
       if (!all.has(t.id)) return t
       const next = { ...t, ...edit }
-      if (next.day !== t.day || next.time !== t.time || next.remind !== t.remind) next.again = undefined
+      if (next.day !== t.day || next.time !== t.time) next.told = next.again = undefined
+      else if (String(next.remind) !== String(t.remind)) {
+        next.told = toldOf(t).filter((r) => remindsOf(next).includes(r))
+        if (!next.told.length) next.again = undefined
+      }
       return sound({ ...next, title: next.title.trim() || t.title, time: next.day && next.time }) // a time needs a day
     }),
   }
@@ -283,23 +293,51 @@ export function setArea(state: State, id: string, area: Area): State {
 const MINUTE = 60000
 export const LATER = 10 * MINUTE
 
-/** The moment a reminder is for. Without a time the task counts from 9:00. A day before is at the same time on the clock, also when that changes for summer. */
-export function remindAt({ day, time, remind = 0 }: Pick<Task, 'day' | 'time' | 'remind'>): number {
-  const at = dateOf(remind === 1440 ? addDays(day, -1) : day)
-  const [hours, minutes] = (time || '09:00').split(':').map(Number)
-  at.setHours(hours, minutes)
-  return +at - (remind === 1440 ? 0 : remind * MINUTE)
+export const remindsOf = ({ remind = [] }: Pick<Task, 'remind'>): number[] => (Array.isArray(remind) ? remind : [remind])
+/** How several are saved: each once, the first to come first. */
+export function remindFrom(minutes: number[]): Task['remind'] {
+  const all = [...new Set(minutes)].sort((a, b) => b - a)
+  return all.length > 1 ? all : all[0]
+}
+export const toldOf = (t: Task): number[] => t.told ?? (t.again !== undefined && typeof t.remind === 'number' ? [t.remind] : [])
+/** The reminders that were not dealt with yet. */
+export const ahead = (t: Task) => remindsOf(t).filter((r) => !toldOf(t).includes(r))
+
+/** The moment a reminder is for. Without a time the task counts from 9:00. Whole days before are at the same time on the clock, also when that changes for summer. */
+export function remindAt({ day, time }: Pick<Task, 'day' | 'time'>, minutes: number): number {
+  const days = minutes % 1440 ? 0 : minutes / 1440
+  const at = dateOf(addDays(day, -days))
+  const [hours, mins] = (time || '09:00').split(':').map(Number)
+  at.setHours(hours, mins)
+  return +at - (days ? 0 : minutes * MINUTE)
 }
 
-export const hasReminder = (t: Task) => t.remind !== undefined && !t.done
-/** When a due reminder came, which also tells it apart from the same one put off. */
-export const cameAt = (t: Task) => t.again ?? remindAt(t)
+/** Whether one is still to come, now or later. */
+export const hasReminder = (t: Task) => t.remind !== undefined && !t.done && (t.again !== undefined || ahead(t).length > 0)
+/** One put off for longer than that was so by a clock that has been set back since. */
+const waits = ({ again = 0 }: Task, now: number) => again > now && again < now + LATER + 2 * MINUTE
+
+/** When the last reminder of a task came that is due now, or 0 if none is. Several at once are one, and the next one to come is told apart from it by this. */
+export function cameAt(t: Task, now: number): number {
+  if (!hasReminder(t)) return 0
+  const back = t.again !== undefined && !waits(t, now) && toldOf(t).some((r) => remindAt(t, r) <= now) ? t.again : 0
+  return Math.max(back, ...ahead(t).map((r) => remindAt(t, r)).filter((at) => at <= now))
+}
 
 /** The tasks to remind of now, the longest due first. */
-export function dueTasks(tasks: Task[], now: number): Task[] {
-  // One put off for longer than that was so by a clock that has been set back since.
-  const waits = ({ again = 0 }: Task) => again > now && again < now + LATER + 2 * MINUTE
-  return tasks.filter((t) => hasReminder(t) && remindAt(t) <= now && !waits(t)).sort((a, b) => cameAt(a) - cameAt(b))
+export const dueTasks = (tasks: Task[], now: number): Task[] =>
+  tasks.map((t) => [t, cameAt(t, now)] as const).filter(([, at]) => at).sort(([, a], [, b]) => a - b).map(([t]) => t)
+
+/** Dismisses what is due of a task, or puts it off until `again`. What comes later still comes, also what was put off before. */
+export function dealWith(state: State, id: string, now: number, again?: number): State {
+  return {
+    ...state,
+    tasks: state.tasks.map((t) => {
+      if (t.id !== id || !cameAt(t, now)) return t
+      const told = [...toldOf(t), ...ahead(t).filter((r) => remindAt(t, r) <= now)]
+      return sound({ ...t, told, again: again ?? (waits(t, now) ? t.again : undefined) })
+    }),
+  }
 }
 
 /** The open tasks of every book by area. One inside another comes along with that one, and is also there by itself once it has an area. */
@@ -454,7 +492,7 @@ export function lengthText(minutes: number): string {
   return minutes < 60 ? `${minutes} min` : `${(minutes - rest) / 60} h${rest ? ` ${rest}` : ''}`
 }
 
-const withInside = (verb: string, title: string, inside: number) => `${verb} “${title}”${inside ? ` and ${inside} inside` : ''}`
+export const withInside = (verb: string, title: string, inside: number) => `${verb} “${title}”${inside ? ` and ${inside} inside` : ''}`
 /** What ticking a task is about to do, for the undo message. */
 export function toggled(task: Task, tasks: Task[]): string {
   if (task.done) return withInside('Reopened', task.title, 0)

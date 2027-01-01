@@ -1,4 +1,4 @@
-import { useImperativeHandle, useLayoutEffect, useRef, useState, type FormEvent, type Ref, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import type { State } from '../../core/state.ts'
 import { Icon, PLUS } from '../../ui/icons.tsx'
 import { Moves, calm } from '../../ui/moves.ts'
@@ -11,15 +11,13 @@ const EMPTY = { title: '', area: '' as Area, day: null as string | null, time: '
 export type Kept = { task: typeof EMPTY; chosen: string }
 
 /** The button above the books, and the form it unfolds. It keeps what is typed to itself, so that a long list is not drawn again for each letter. */
-export function NewTask({ books, openBook, today, narrow, add, leave, kept, ref }: Pick<State, 'books' | 'openBook'> & {
+export function NewTask({ books, openBook, today, narrow, add, leave, kept }: Pick<State, 'books' | 'openBook'> & {
   today: string
   narrow: boolean
   /** Gives back the id. */
   add: (task: Pick<Task, 'title' | 'area' | 'day' | 'time' | 'remind' | 'length' | 'repeat' | 'book'>) => string
   leave: () => void
   kept: RefObject<Kept | null>
-  /** Opens the form, and puts the focus in it. */
-  ref: Ref<() => void>
 }) {
   const [open, setOpen] = useState(false)
   const [task, setTask] = useState(kept.current?.task ?? EMPTY)
@@ -44,10 +42,6 @@ export function NewTask({ books, openBook, today, narrow, add, leave, kept, ref 
     title.current?.focus({ preventScroll: true })
     title.current?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'instant' : 'smooth' })
   }
-  useImperativeHandle(ref, () => () => {
-    setOpen(true)
-    focus()
-  })
   useLayoutEffect(focus, [open])
 
   // The new task is on the page by now. If it is out of sight, the list goes there. Where that would take the form away, or it is not in the list, it says so.
@@ -65,7 +59,7 @@ export function NewTask({ books, openBook, today, narrow, add, leave, kept, ref 
     if (!task.title.trim()) return
     const name = books.find((b) => b.id === book)!.name
     setSaid('')
-    added.current = { id: add({ title: task.title, area, day, time, remind, length, repeat, book }), text: `Added to ${name}${openBook || day ? '' : ', as it has no day'}` }
+    added.current = { id: add({ title: task.title, area, day, time, remind, length, repeat, book }), text: `Added to ${openBook || day ? name : 'the Inbox'}` }
     setTask(EMPTY)
     focus()
   }

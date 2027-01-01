@@ -80,6 +80,17 @@
 .choose > .icon { position: absolute; left: 0.875rem; width: 1.125rem; height: 1.125rem; color: var(--muted); pointer-events: none; }
 .choose select { flex: 1; min-width: 0; min-height: 2.625rem; padding: 0 0.75rem 0 2.625rem; border: 0; border-radius: inherit; outline: none; background: none; font: inherit; color: inherit; text-overflow: ellipsis; cursor: pointer; }
 .choose option { background: var(--band); color: var(--band-ink); }
+/* One line for each reminder, below what adds one. */
+.reminds, .reminds > ul { display: grid; gap: 0.5rem; }
+.reminds > ul { gap: 0.25rem; }
+.reminds li { display: flex; align-items: center; gap: 0.5rem; padding-left: 1rem; line-height: 1.375; }
+.reminds li > span { flex: 1; min-width: 0; }
+.reminds small { display: block; color: var(--muted); font-size: 1rem; }
+:is(.all-tasks, .board) .reminds li > button { flex: none; display: grid; place-items: center; width: 2.75rem; min-height: 2.75rem; padding: 0; border-radius: 1rem; }
+.reminds li .icon { width: 1.125rem; height: 1.125rem; }
+.remind-own { scroll-margin-bottom: 4rem; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr); gap: 0.5rem; }
+.remind-own > input { padding: 0 0.875rem; appearance: textfield; }
+.remind-own > input::-webkit-inner-spin-button { display: none; }
 .remind-note { padding: 0 1rem; color: var(--muted); font-size: 1rem; line-height: 1.375; }
 /* The list that opens is drawn like the panels, where the browser allows that. */
 @supports (appearance: base-select) {
@@ -138,6 +149,8 @@
 .all-tasks .plate > h2::before { content: ''; flex: none; width: 0.75rem; height: 0.75rem; margin: 0.3125rem; rotate: 45deg; border-radius: 28%; background: var(--muted); }
 .all-tasks [data-group='Left over'] > h2::before { background: var(--late); }
 .all-tasks [data-group='Today'] > h2::before { background: var(--lamp); }
+
+.plate > h2 > .when { font: 400 1.0625rem 'Alegreya Sans', 'Segoe UI', sans-serif; font-variant-numeric: lining-nums tabular-nums; }
 
 /* Or what opens in it would be behind the next group. It stays above until that has faded. */
 .task-list > .plate { z-index: 0; transition: border-radius 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), z-index 0s 0.15s; }
@@ -222,6 +235,10 @@
 /* A row stays quiet until it is pointed at, tapped or reached with the keyboard. */
 .grip, .row-more, .row-day[data-set='false'] { opacity: 0; }
 .row:is(:hover, :focus-within) :is(.grip, .row-more, .row-day), .row-more[aria-expanded='true'] { opacity: 1; }
+/* Giving a day is what the Inbox is for. */
+.all-tasks [data-group='Inbox'] .row .row-day[data-set] { display: flex; opacity: 1; }
+/* On a phone it is not there until its row is tapped, and here it can fade out, as the row keeps its height. */
+.all-tasks [data-group='Inbox'] .row-more { transition: background-color 0.15s, opacity 0.2s, display 0.2s allow-discrete; }
 @starting-style { .row:is(:hover, :focus-within) :is(.row-more, .row-day[data-set='false']) { opacity: 0; } }
 .grip { position: absolute; left: calc(var(--pad) * -1 + 0.125rem - min(var(--depth), var(--deepest)) * var(--step)); display: grid; place-items: center; width: 1.75rem; height: 2.75rem; color: var(--muted); cursor: grab; touch-action: none; }
 .grip:active { cursor: grabbing; }
@@ -241,13 +258,14 @@
 .all-tasks :is(.panel, .details) [aria-disabled='true'] { opacity: 0.35; cursor: default; }
 .panel :focus-visible { outline-offset: -3px; }
 .panel .choose { border: 0; background: #0004; }
-.panel :is(.choose > .icon, .remind-note) { color: inherit; }
+.panel :is(.choose > .icon, .remind-note, .reminds small) { color: inherit; }
+.panel .reminds li { padding-left: 0.875rem; }
 .panel .choose select::picker-icon { border-color: currentColor; }
 .panel .remind-note { padding: 0.25rem 0.875rem 0.375rem; }
 .steps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.25rem; }
 .all-tasks .steps button { justify-content: center; padding: 0; background: var(--band-low); }
 .panel-fields { display: grid; gap: 0.375rem; padding: 0.375rem 0; }
-.panel-fields input { min-height: 2.75rem; min-width: 0; padding: 0 0.875rem; border: 0; border-radius: 1rem; background: #0004; color-scheme: dark; }
+:is(.panel-fields, .panel .remind-own) input { min-height: 2.75rem; min-width: 0; padding: 0 0.875rem; border: 0; border-radius: 1rem; background: #0004; color-scheme: dark; }
 
 .all-clear { display: grid; justify-items: center; gap: 2rem; padding: clamp(3rem, 12vh, 7rem) 0; color: var(--title); font: 400 1.625rem/1.25 'Marcellus', 'Georgia', serif; }
 .all-clear i { display: grid; place-items: center; width: 6rem; height: 6rem; border-radius: 1.75rem; background: var(--lamp); box-shadow: 0 0.375rem 0 var(--lamp-low), 0 1rem 0 -0.375rem var(--lower); color: var(--lit-ink); }

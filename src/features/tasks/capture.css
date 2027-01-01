@@ -1,0 +1,13 @@
+/* A small box over any page, made like the questions of storage.css. It hangs from the top, so that it only grows downwards, and stays clear of a phone's keyboard. */
+.ask.capture { width: min(34rem, 100vw - 2rem); margin-top: 16vh; padding: 1rem; gap: 0.5rem; }
+.capture input { width: 100%; min-height: 3.25rem; padding: 0 1.125rem; border: 0; border-radius: 1.25rem; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); font-size: 1.1875rem; }
+.capture input:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--gold); }
+.ask .capture-found { margin: 0; display: flex; flex-flow: row wrap; justify-content: flex-start; align-items: center; gap: 0.5rem; min-height: 2.75rem; }
+.capture-found > p { padding: 0 1.125rem; color: var(--muted); overflow-wrap: anywhere; }
+.capture-found > button { position: relative; isolation: isolate; display: flex; align-items: center; gap: 0.5rem; max-width: 100%; padding: 0.25rem 0.875rem; border-radius: 1rem; background: none; box-shadow: none; color: var(--ink); font-weight: 500; text-align: left; line-height: 1.375; }
+/* On its own, so that it can grow with the words without stretching them. */
+.capture-found > button::before { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: var(--well); transition: background-color 0.15s; }
+.capture-found > button:hover::before { background: var(--low); }
+.capture-found .icon { width: 1.125rem; height: 1.125rem; color: var(--muted); }
+.capture-found i { display: grid; }
+.capture-found i > .icon { width: 0.875rem; height: 0.875rem; }

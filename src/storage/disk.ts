@@ -34,7 +34,7 @@ declare global {
 }
 
 /** In the Windows app, a folder is reached in another way. A browser never loads that. */
-export const inApp = '__TAURI_INTERNALS__' in window
+export const inApp = '__TAURI_INTERNALS__' in globalThis
 export const app = inApp ? await import('./windows.ts') : null
 /** Where everything is kept before it is in the folder. */
 export const HERE = inApp ? 'the app' : 'this browser'

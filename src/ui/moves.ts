@@ -1,4 +1,4 @@
-import { Component } from 'react'
+import { Component, type RefObject } from 'react'
 
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -12,16 +12,18 @@ const PIECES = '.page main:not(.skills) > *, .plate, .plate > *, .band, .band > 
 /** Nothing in these is a piece, which saves looking. */
 const WHOLE = 'svg, .chip, .block, [data-whole]'
 /** These have a background of their own in ::before, which can change size without stretching what is on it. */
-const BOXES = '.plate, .band, .dock, .week > *, .note, .book, .card, .calendar, .day-panel, .timeline-head, .storage-card, .ask, .panel'
+const BOXES = '.plate, .band, .dock, .week > *, .note, .book, .card, .calendar, .day-panel, .timeline-head, .storage-card, .ask, .capture-found > button, .panel, .skill-card'
+/** A box that cuts off what is on it at its lower edge, also while that moves. The edge below it counts as well. */
+const CUTS = '.capture'
 /** Small pictures, which can be stretched a little. */
-const PICTURES = '.choice > *, .tool'
+const PICTURES = '.choice > *, .tool, .poster'
 /** What has nothing around it to push, so that its real size can follow. */
 const SIZES = '.block, .finance-spent i, .rows-line i'
 /** These fill what is left over, so that an edge has to follow what makes them smaller. */
 const FILLS = '.day-panel ul'
 /** An area of the matrix with all its tasks shown. */
 const LONG = '.rows[data-long="true"]'
-/** This cuts off only what does not fit. When all of it does, nothing on its way is cut off. */
+/** This cuts off only what does not fit. When all of it does, before and after, nothing on its way is cut off. */
 const FITS = '.book-list, .new-fields'
 /** These cut off what is in them, also what is on its way out. */
 const SCROLLERS = `.timeline, .cal-side, .cal-fold > .panel, .day-panel ul, .files-pane, .book-list, .new-fields, ${LONG}`
@@ -54,6 +56,10 @@ const faded = ([el, old]: [Element, string[]]) => {
 /** How everything in TINTS looked before the change. */
 const tints = new Map<Element, string[]>()
 let before: Map<HTMLElement, Seen> | null = null
+/** Those of FITS where all of it fitted before the change. */
+let fitted: HTMLElement[] = []
+/** All that is looked at and moved for this change, when that is not the whole page. What moves elsewhere goes on. */
+let scope: Element | null = null
 let scrolled = 0
 let paused = false
 /** Pieces on their way to their place, and those on their way out. */
@@ -74,8 +80,8 @@ export function atOnce(change: () => void) {
 export const near = ({ top, height }: Spot, screen: number) => top < screen * 1.5 && top + height > screen * -0.5
 
 /** Every piece and where it is, from the outside in. What cannot be seen is left out, such as what is inside a row far away. */
-function pieces(from: Element = document.body, all = new Map<HTMLElement, DOMRect>()) {
-  for (const el of from.children as HTMLCollectionOf<HTMLElement>) {
+function pieces(some: Iterable<Element> = scope ? [scope] : document.body.children, all = new Map<HTMLElement, DOMRect>()) {
+  for (const el of some as Iterable<HTMLElement>) {
     if (el.inert) continue
     if (el.matches(PIECES)) {
       const spot = el.getBoundingClientRect()
@@ -83,18 +89,23 @@ function pieces(from: Element = document.body, all = new Map<HTMLElement, DOMRec
       all.set(el, spot)
       if (!near(spot, innerHeight) && el.matches('.row')) continue
     }
-    if (el.firstElementChild && !el.matches(WHOLE)) pieces(el, all)
+    if (el.firstElementChild && !el.matches(WHOLE)) pieces(el.children, all)
   }
   return all
 }
 
+const outside = (el: Element) => !!scope && el.isConnected && !scope.contains(el)
+
+const fits = (el: Element) => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth
+
 function look() {
   const all = pieces()
-  for (const el of leaving.keys()) all.set(el, el.getBoundingClientRect())
+  fitted = [...document.querySelectorAll<HTMLElement>(FITS)].filter((el) => !outside(el) && (running.has(el) || fits(el)))
+  for (const el of leaving.keys()) if (!outside(el)) all.set(el, el.getBoundingClientRect())
   tints.clear()
   for (const [el, spot] of all) if (el.matches('li') && spot.top < innerHeight && spot.bottom > 0) for (const part of el.querySelectorAll(TINTS)) tints.set(part, looksOf(part))
   if (document.activeElement?.matches('button')) tints.set(document.activeElement, looksOf(document.activeElement))
-  for (const el of document.querySelectorAll('.start')) tints.set(el, looksOf(el)) // underlined while the mouse is on it
+  for (const el of (scope ?? document).querySelectorAll('.start')) tints.set(el, looksOf(el)) // underlined while the mouse is on it
   return new Map([...all].map(([el, spot]): [HTMLElement, Seen] => {
     const { left, top, width, height } = spot
     const seen = { left, top, width, height, parent: el.parentElement!, opacity: '1', padding: '', from: '', scroll: 0, moving: running.has(el) }
@@ -117,10 +128,17 @@ function glide(was: Map<HTMLElement, Seen>) {
     return up
   }
   const held = (el: Element) => paused && !!el.closest('.page')
-  for (const all of running.values()) for (const one of all) one.cancel()
-  running.clear()
+  for (const [el, all] of running) {
+    if (outside(el)) continue
+    for (const one of all) one.cancel()
+    running.delete(el)
+  }
   for (const el of leaving.keys()) {
-    if (!held(el) && (el.isConnected || el.closest('[data-name] > [inert]'))) continue
+    if (outside(el)) continue
+    if (!held(el) && (el.isConnected || el.closest('[data-name] > [inert]'))) {
+      el.style.inset = '0 auto auto 0' // or a list that scrolls would count it as something that does not fit
+      continue
+    }
     leaving.delete(el)
     el.remove()
   }
@@ -213,13 +231,12 @@ function glide(was: Map<HTMLElement, Seen>) {
     const [last, next] = outer && !loose(outer) ? [was.get(outer), spots.get(outer)] : []
     const { x, y } = shift(old, is, last && next && shift(last, next))
     const moves = Math.abs(x) > 0.5 || Math.abs(y) > 0.5
-    const fits = el.matches(FITS) && el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth
     // Adding to a place of its own is something only the processor can do, so that is kept for those that have one.
-    return { el, is, old, x, y, moves, fits, composite: moves && getComputedStyle(el).translate !== 'none' ? 'add' as const : 'replace' as const }
+    return { el, is, old, x, y, moves, composite: moves && getComputedStyle(el).translate !== 'none' ? 'add' as const : 'replace' as const }
   })
+  const fitting = fitted.filter((el) => el.isConnected && fits(el))
 
-  for (const { el, is, old, x, y, moves, fits, composite } of stay) {
-    if (fits) play(el, [{ overflow: 'visible' }, { overflow: 'visible' }])
+  for (const { el, is, old, x, y, moves, composite } of stay) {
     if (moves && el.matches(SIZES)) play(el, [{ zIndex: 1 }, { zIndex: 1 }]) // over the other days on its way
     if (moves && heirs.has(el) && el.matches(PICTURES)) play(el, [{ zIndex: 1 }, { zIndex: 1 }]) // over what it passes
     if (moves && heirs.has(el) && el.matches('.row, .tasks li')) play(el, [{ zIndex: 1, backgroundColor: 'transparent', borderRadius: '1rem' }, { backgroundColor: 'var(--plate)', offset: 0.3 }, { backgroundColor: 'var(--plate)', offset: 0.9 }, { zIndex: 1, backgroundColor: 'transparent', borderRadius: '1rem' }]) // or its words would run through those it passes
@@ -227,7 +244,7 @@ function glide(was: Map<HTMLElement, Seen>) {
     const home = plate && (was.get(plate) ?? spots.get(plate))
     // Coming from another plate, it goes over the ones on its way, and is not cut off by its own list.
     if (home && (old.left + 1 < home.left || old.top + 1 < home.top || old.left > home.left + home.width || old.top > home.top + home.height)) {
-      play(plate, [{ zIndex: 1 }, { zIndex: 1 }])
+      play(plate, [{ zIndex: 2 }, { zIndex: 2 }]) // also over one with something open in it
       const list = el.closest<HTMLElement>(LONG)
       if (list && list.scrollHeight <= list.clientHeight) play(list, [{ overflow: 'visible' }, { overflow: 'visible' }])
     }
@@ -236,6 +253,7 @@ function glide(was: Map<HTMLElement, Seen>) {
     const [w, h] = [is.width - old.width, is.height - old.height]
     if (el.matches(PICTURES) && Math.abs(w) > 0.5) play(el, [{ scale: `${old.width / is.width} ${old.height / is.height}`, transformOrigin: '0 0' }, { scale: '1', transformOrigin: '0 0' }])
     if (el.matches(BOXES) && (Math.abs(w) > 0.5 || Math.abs(h) > 0.5)) play(el, [{ inset: `0px ${w}px ${h}px 0px` }, { inset: '0px' }], { pseudoElement: '::before' })
+    if (el.matches(CUTS) && Math.abs(h) > 0.5) play(el, [h, 0].map((left) => ({ clipPath: `inset(0px 0px calc(${left}px - 0.5rem) round 2rem)` })))
     if (el.matches(FILLS) && Math.abs(h) > 0.5) play(el, [{ marginBottom: `${h}px`, offset: 0 }])
     if (el.matches(`${SIZES}, .new-when > *`) && (Math.abs(w) > 0.5 || Math.abs(h) > 0.5)) play(el, [{ width: `${old.width}px`, height: `${old.height}px`, offset: 0 }])
   }
@@ -258,9 +276,11 @@ function glide(was: Map<HTMLElement, Seen>) {
       el.remove()
     }
   }
+  for (const el of fitting) if ([...running.keys(), ...leaving.keys()].some((one) => el.contains(one))) play(el, [{ overflow: 'visible' }, { overflow: 'visible' }])
   // Last, what is on its way out goes back to where it was on screen, as the pieces around it are now where they start from.
-  for (const el of leaving.keys()) el.style.inset = '0 auto auto 0'
-  const at = [...leaving.keys()].map((el) => [el, el.getBoundingClientRect()] as const)
+  const out = [...leaving.keys()].filter((el) => !outside(el))
+  for (const el of out) el.style.inset = '0 auto auto 0'
+  const at = out.map((el) => [el, el.getBoundingClientRect()] as const)
   for (const [el, { scroll }] of was) if (scroll && el.closest('[inert]')) el.scrollTop = scroll // forgotten when it was taken out
   for (const [el, { left, top }] of at) el.style.inset = `${was.get(el)!.top - top}px auto auto ${was.get(el)!.left - left}px`
   const back = [...tints].filter(([el]) => el.closest('[inert]')).map(faded)
@@ -273,18 +293,25 @@ function glide(was: Map<HTMLElement, Seen>) {
 /**
  * Put this in a component, and whatever its changes add, take away or move does so smoothly. It shows nothing itself.
  * With `when`, it only looks at changes that also change that, so that typing or dragging does not have to wait for it.
+ * With `within`, it only looks at what is in there, for something over a page that does not change along with it.
  */
-export class Moves extends Component<{ when?: unknown }> {
+export class Moves extends Component<{ when?: unknown; within?: RefObject<Element | null> }> {
   getSnapshotBeforeUpdate({ when: last }: { when?: unknown }) {
-    const { when } = this.props
+    const { when, within } = this.props
     if ((when !== undefined && when === last) || matchMedia('(prefers-reduced-motion: reduce)').matches) return null
     scrolled = scrollY
-    return (before ??= look())
+    const wanted = within?.current ?? null
+    // Several of these can be in one change. If they look at different things, it is about the whole page.
+    if (!before || (scope && scope !== wanted)) {
+      scope = before ? null : wanted
+      before = look()
+    }
+    return true
   }
-  // Several of these can be in one change. The first one does the work for all.
-  componentDidUpdate(_: unknown, __: unknown, was: ReturnType<typeof look> | null) {
-    if (was && was === before) glide(was)
-    if (was) before = null
+  // The first one does the work for all.
+  componentDidUpdate(_: unknown, __: unknown, looked: true | null) {
+    if (looked && before) glide(before)
+    if (looked) before = null
   }
   render() {
     return null

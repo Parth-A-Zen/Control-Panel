@@ -22,6 +22,7 @@
 .lms .lms-button { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 1.375rem; border-radius: 1.25rem; background: var(--metal); box-shadow: 0 0.25rem 0 var(--metal-low); color: var(--lit-ink); font-weight: 700; text-decoration: none; transition: background-color 0.2s, box-shadow 0.2s, color 0.2s; }
 .lms .lms-button:active { transform: translateY(0.1875rem); }
 .lms .lms-button[data-calm='true'] { background: var(--plate); box-shadow: 0 0.25rem 0 var(--low); color: var(--ink); font-weight: 500; }
+.lms .plate .lms-button[data-calm='true'] { background: var(--well); box-shadow: none; } /* on a plate its own colour would not show */
 .lms .lms-button .icon { stroke-width: 2.5; }
 
 .lms-back { justify-self: start; display: flex; align-items: center; gap: 0.375rem; min-height: 2.75rem; margin: 0 0 -0.75rem -0.375rem; padding: 0 0.875rem 0 0.375rem; border-radius: 1.25rem; color: var(--ink); font-weight: 500; text-decoration: none; }
@@ -73,6 +74,16 @@
 .lms [aria-expanded] > .icon:first-child { transition: rotate 0.25s; }
 .lms :is(.lms-fold, h2 > button)[aria-expanded='false'] > .icon { rotate: -90deg; }
 
+/* What was found */
+.lms .lms-found { padding-block: 1rem; }
+.lms-found li { overflow-wrap: anywhere; }
+.lms-found a { display: flex; align-items: center; gap: 1rem; margin: 0 -0.875rem; padding: 0.625rem 0.875rem; border-radius: 1rem; color: inherit; text-decoration: none; }
+.lms-found a:hover { background: var(--well); }
+.lms-found a > span { flex: 1; min-width: 0; }
+.lms-found b { display: block; font-weight: 500; }
+.lms-found .when { white-space: normal; }
+.lms-found small { flex: none; color: var(--muted); font-size: 0.9375rem; }
+
 /* One course */
 .lms-head { position: relative; display: flex; align-items: center; gap: 1.5rem; margin-bottom: 0.5rem; --under: var(--wall); }
 .lms-head > div:not(.panel) { flex: 1; min-width: 0; }
@@ -91,6 +102,7 @@
 .lms-standing dt, .lms-standing dd { color: var(--muted); }
 .lms-standing dd { margin: 0; }
 .lms-standing b { display: block; color: var(--title); font-size: 1.75rem; line-height: 1.2; font-variant-numeric: lining-nums; }
+.lms-standing .lms-plan { grid-column: 1 / -1; }
 .lms-standing small { display: block; font-size: 0.875rem; }
 /* The last eight weeks, as the columns of Analytics. */
 .lms-weeks { margin: 0.75rem 0 0; color: var(--muted); --full: light-dark(color-mix(in srgb, var(--lamp) 65%, var(--ink)), var(--lamp)); }
@@ -130,11 +142,16 @@
 .lms > .lms-add input { background: var(--plate); border-color: transparent; }
 .lms > .lms-add .quiet:hover { background: var(--plate); }
 
+.lms-playlist { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; }
+.lms-playlist > iframe { width: 20rem; max-width: 100%; height: 12.5rem; border: 0; border-radius: 1.25rem; background: var(--well); }
+.lms-playlist > p { flex: 1 1 10rem; color: var(--muted); }
+
 /* Forms */
 .lms-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.125rem; scroll-margin: 2rem 0 6rem; }
 .lms-field { display: grid; gap: 0.375rem; min-width: 0; font-weight: 500; }
 .lms-field small { color: var(--muted); font-size: 0.9375rem; font-weight: 400; }
 .lms-field :is(input, select) { width: 100%; min-width: 0; min-height: 2.75rem; padding: 0.5rem 1.125rem; border: 1px solid var(--line); border-radius: 1.25rem; background: var(--well); color: inherit; font: inherit; }
+.lms-field textarea { min-height: 6rem; field-sizing: content; border: 1px solid var(--line); background: var(--well); }
 .lms-field [type='number'] { max-width: 9rem; }
 .lms-two { display: flex; flex-wrap: wrap; align-items: end; gap: 1.125rem; }
 .lms-two > .lms-field { flex: 1 1 12rem; }
@@ -147,6 +164,10 @@
 .lms-icons input:hover + span { color: var(--ink); }
 .lms-icons input:checked + span { background: var(--metal); color: var(--lit-ink); }
 .lms-icons input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
+.lms .lms-days legend { margin-bottom: 0.375rem; font-family: inherit; font-size: inherit; color: inherit; }
+.lms-days legend b { font-weight: 500; }
+.lms-days legend small { color: var(--muted); font-size: 0.9375rem; font-weight: 400; }
+.lms-days span { width: 3.25rem; }
 .lms-form-end { display: flex; justify-content: flex-end; gap: 0.5rem; }
 
 /* One lesson */
@@ -156,9 +177,15 @@
 .lms-title .quiet { display: grid; place-items: center; min-height: 2.75rem; min-width: 2.75rem; margin: -0.25rem -0.75rem 0 0; }
 .lms-title p { grid-column: 1 / -1; white-space: normal; }
 .lms-play { display: grid; gap: 0.75rem; }
-.lms .lms-video { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; padding: 0; overflow: hidden; border-radius: 1.25rem; background: var(--well); box-shadow: none; }
+.lms .lms-video { position: relative; display: grid; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 1.25rem; background: var(--well); }
+.lms .lms-video > button { grid-area: 1 / 1; background: none; box-shadow: none; color: var(--ink); font-weight: 500; }
+.lms .lms-video > button:first-child { display: grid; align-content: center; justify-items: center; padding: 0; border-radius: inherit; }
+.lms .lms-video > button:first-child > span { height: 0; translate: 0 1.75rem; } /* below the diamond, which stays in the middle */
+.lms .lms-video > button:focus-visible { outline-offset: -0.375rem; }
+.lms .lms-video > .quiet { place-self: end center; min-height: 2.75rem; margin-bottom: 0.5rem; padding: 0 1rem; color: var(--muted); }
+.lms .lms-video > .quiet:hover { background: var(--plate); color: var(--ink); }
 .lms-video .gem { width: 3.75rem; height: 3.75rem; background: var(--lamp); box-shadow: 0.1875rem 0.1875rem 0 var(--lamp-low); color: var(--lit-ink); transition: scale 0.2s; }
-.lms-video:hover .gem { scale: 1.1; }
+.lms-video > button:first-child:hover .gem { scale: 1.1; }
 .lms-video iframe { width: 100%; height: 100%; border: 0; }
 .lms .lms-link { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.5rem; padding: 0.625rem 1.25rem; border-radius: 1.25rem; background: var(--well); box-shadow: none; color: inherit; font-weight: 400; text-align: left; text-decoration: none; }
 .lms-link > span { overflow-wrap: anywhere; }
@@ -167,9 +194,57 @@
 .lms-link:hover b { text-decoration: underline; text-underline-offset: 0.25rem; }
 .lms .lms-none { justify-content: center; color: var(--muted); }
 .lms .lms-none:hover { color: var(--ink); }
+/* A note is a field with the same text over it, unseen but for the moments, so both have to break their lines alike. */
+.lms .lms-note { flex: none; }
+.lms-note > * { grid-area: 1 / 1; min-width: 0; min-height: 6.5rem; margin: 0; padding: 0.875rem 1.125rem; border: 1px solid transparent; line-height: 1.5; font-variant-numeric: lining-nums; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lms-note > textarea { height: 100%; overflow: hidden; }
+.lms-note > div { color: transparent; pointer-events: none; }
+.lms-moment { --tint: color-mix(in srgb, var(--lamp) 30%, var(--well)); border-radius: 0.25rem; background: var(--tint); box-shadow: 0 0.125rem var(--tint), 0 -0.125rem var(--tint); color: var(--ink); pointer-events: auto; cursor: pointer; }
+.lms-moment:hover { --tint: color-mix(in srgb, var(--lamp) 50%, var(--well)); }
+.lms-has { flex: none; display: grid; color: var(--muted); }
+.lms-has .icon { width: 1.125rem; height: 1.125rem; }
+.lms-questions > h2 { font-size: 1.25rem; }
+.lms-questions > ul { margin-top: 0.25rem; }
+.lms .lms-question { display: flex; align-items: center; gap: 0.5rem; width: calc(100% + 1.25rem); min-height: 2.75rem; margin-left: -0.625rem; padding: 0.375rem 0.625rem; border-radius: 1rem; background: none; box-shadow: none; color: inherit; font-weight: 400; text-align: left; overflow-wrap: anywhere; }
+.lms .lms-question:hover { background: var(--well); }
+.lms .lms-question > .icon { color: var(--muted); rotate: -90deg; }
+.lms-question > span { min-width: 0; }
+.lms-questions .lms-edit { margin-left: 0; }
+/* What a lecture does not have yet. */
+.lms-tools { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: -0.5rem 0 -0.75rem -0.625rem; }
+.lms-tools button { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; }
+.lms-files > ul { display: grid; gap: 0.75rem; }
+.lms .lms-files .lms-link { gap: 0.25rem; padding: 0.375rem 0.5rem 0.375rem 0; }
+.lms-files .lms-link > :first-child { flex: 1; min-width: 0; min-height: 2.75rem; padding: 0.375rem 0.75rem 0.375rem 1.25rem; text-align: left; overflow-wrap: anywhere; }
+.lms-files .lms-link > span:first-child { align-content: center; }
+.lms-files .lms-link > button:first-child { border-radius: 1rem; background: none; box-shadow: none; color: inherit; font-weight: 400; }
+.lms-files .lms-link > .quiet { flex: none; display: grid; place-items: center; width: 2.75rem; min-height: 2.75rem; padding: 0; }
+.lms-files .lms-link > .quiet:hover { background: var(--plate); }
+.lms .lms-picker { display: grid; gap: 0.75rem; margin: 0; }
+.lms-picker > ul { max-height: 20rem; overflow-y: auto; overscroll-behavior: contain; }
+.lms .lms-picker li > button { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; width: 100%; min-height: 2.75rem; padding: 0.375rem 0.875rem; border-radius: 1rem; background: none; box-shadow: none; color: inherit; font-weight: 500; text-align: left; }
+.lms .lms-picker li > button:hover { background: var(--well); }
+.lms .lms-picker :focus-visible { outline-offset: -3px; }
+.lms-picker li span { min-width: 0; overflow-wrap: anywhere; }
+.lms-picker li .when { display: flex; align-items: center; gap: 0.375rem; font-weight: 400; white-space: normal; }
+.lms-picker li .when .icon { width: 1rem; height: 1rem; }
 .lms-foot { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 0.5rem; }
 .lms-foot > a:first-child { margin-right: auto; }
 .lms-foot > button { min-width: 11.5rem; } /* room for both texts, so that it keeps its size */
+
+/* Going through questions */
+.lms .lms-due { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; padding-block: 1.25rem; }
+.lms-due b { display: inline-block; color: var(--title); font-size: 1.25rem; }
+.lms .lms-ask { min-height: 22rem; }
+.lms-ask > .lms-bar > span { height: 0.375rem; border-radius: 0.1875rem; mask: none; }
+.lms-ask > p { margin-top: -0.75rem; }
+.lms-card-face { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 0.75rem; }
+.lms .lms-card-face h1 { font-size: clamp(1.5rem, 4vw, 2rem); line-height: 1.25; }
+.lms-card-face p { white-space: normal; overflow-wrap: anywhere; }
+.lms-card-face .when > a { display: inline-block; padding: 0.375rem 0; color: inherit; text-decoration: none; }
+.lms-card-face .when > a:hover { text-decoration: underline; text-underline-offset: 0.25rem; }
+.lms-card-face > .lms-answer { width: 100%; padding: 1rem 1.25rem; border-radius: 1.25rem; background: var(--well); font-size: 1.1875rem; white-space: pre-wrap; }
+.lms-ask > .lms-foot > * { min-width: 9rem; }
 
 @media (max-width: 40rem) {
   .lms-next .lms-track li:not(:first-child)::before { height: 0.375rem; }
