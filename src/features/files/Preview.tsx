@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { read } from '../../storage/fileStore.ts'
+import { folder, read } from '../../storage/fileStore.ts'
 import { storage } from '../../storage/sync.ts'
 import { Icon, CLOSE } from '../../ui/icons.tsx'
 import { kindOf, type Kind, type StoredFile } from './rules.ts'
@@ -63,6 +63,8 @@ function Contents({ file, kind }: { file: StoredFile; kind: Kind }) {
     let made = ''
     let here = true
     const start = async () => {
+      const address = ['sound', 'video'].includes(kind) && folder.address?.(file.id)
+      if (address) return setUrl(address)
       const blob = await read(file)
       const words = blob && kind === 'text' ? await blob.slice(0, TEXT).text() : ''
       const start = blob && kind === 'pdf' ? await blob.slice(0, 5).text() : '%PDF-'

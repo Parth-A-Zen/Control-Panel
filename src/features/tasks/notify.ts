@@ -1,14 +1,16 @@
+import { app } from '../../storage/disk.ts'
+
 /** Which reminders were told of already, so that a reload does not tell of them again. Only the tab that leads writes this. */
 const TOLD = 'control-panel-told'
 
 let asked = false
 let failed = false
 /** Whether the browser shows no notifications of this app, for good. */
-export const noNotices = () => failed || !('Notification' in window) || Notification.permission === 'denied'
+export const noNotices = () => !app && (failed || !('Notification' in window) || Notification.permission === 'denied')
 
 /** Asks once in a visit, and only if that was never answered. */
 export function askForNotices(then: () => void) {
-  if (asked || !('Notification' in window) || Notification.permission !== 'default') return
+  if (app || asked || !('Notification' in window) || Notification.permission !== 'default') return
   asked = true
   void Notification.requestPermission().then(then)
 }
@@ -32,7 +34,7 @@ export function lead(then: () => void): () => void {
 }
 
 type Due = { key: string; title: string; text: string }
-const shown = new Map<Notification, Due[]>()
+const shown = new Map<Pick<Notification, 'close'>, Due[]>()
 addEventListener('pagehide', () => shown.forEach((_, note) => note.close())) // clicking one could no longer do anything
 
 /** One notification for all that is new, and none any more for what has been dealt with. */
@@ -49,12 +51,13 @@ export function tell(due: Due[]) {
     else localStorage.removeItem(TOLD)
   } catch {} // storage is blocked
   const fresh = due.filter((d) => !told.includes(d.key))
-  if (!fresh.length || noNotices() || Notification.permission !== 'granted') return
+  if (!fresh.length || noNotices() || (!app && Notification.permission !== 'granted')) return
   try {
     const [first] = fresh
+    const Notice = app?.Notice ?? Notification
     const note = fresh.length === 1
-      ? new Notification(first.title, { body: first.text, tag: first.key, silent: true })
-      : new Notification(`${fresh.length} reminders`, { body: fresh.map((d) => d.title).join('\n'), tag: first.key, silent: true })
+      ? new Notice(first.title, { body: first.text, tag: first.key, silent: true })
+      : new Notice(`${fresh.length} reminders`, { body: fresh.map((d) => d.title).join('\n'), tag: first.key, silent: true })
     note.onclick = () => {
       window.focus()
       note.close()

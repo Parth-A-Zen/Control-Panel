@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "app": "tauri build --no-bundle && node src/windows/portable.ts",
     "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
@@ -12,10 +13,12 @@
     "@fontsource/caveat": "^6.0.2",
     "@fontsource/lilita-one": "^6.0.0",
     "@fontsource/marcellus": "^6.0.0",
+    "@tauri-apps/api": "^2.13.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

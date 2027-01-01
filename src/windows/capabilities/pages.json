@@ -1,0 +1,9 @@
+{
+  "identifier": "pages",
+  "description": "What our own pages may ask for. Nothing of Tauri itself or its plugins, and nothing for other sites.",
+  "windows": ["main", "whiteboard", "notes"],
+  "permissions": [
+    "allow-disk-list", "allow-disk-has", "allow-disk-about", "allow-disk-read", "allow-disk-make", "allow-disk-move", "allow-disk-remove",
+    "allow-disk-start", "allow-disk-add", "allow-disk-end", "allow-disk-stop", "allow-pick", "allow-close", "allow-tell", "allow-untell"
+  ]
+}

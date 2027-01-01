@@ -14,6 +14,8 @@ export type Disk = {
   has: (path: string[]) => Promise<boolean>
   /** Null when it is not there. Any other trouble is an error, so that it is never taken for that. */
   read: (path: string[]) => Promise<File | null>
+  /** Where a sound or video plays from, piece by piece. Without it, it has to be read first. */
+  address?: (path: string[]) => string
   /** All or nothing: until the last byte is there, what was there before stays. */
   write: (path: string[], contents: Blob) => Promise<File>
   makeFolder: (path: string[]) => Promise<void>
@@ -31,10 +33,17 @@ declare global {
   interface Window { showDirectoryPicker?: (how: object) => Promise<FileSystemDirectoryHandle> }
 }
 
-export const canUseFolders = () => 'showDirectoryPicker' in window
+/** In the Windows app, a folder is reached in another way. A browser never loads that. */
+export const inApp = '__TAURI_INTERNALS__' in globalThis
+export const app = inApp ? await import('./windows.ts') : null
+/** Where everything is kept before it is in the folder. */
+export const HERE = inApp ? 'the app' : 'this browser'
+
+export const canUseFolders = () => inApp || 'showDirectoryPicker' in window
 
 /** Null when nothing was chosen. */
 export async function pickDisk(): Promise<Disk | null> {
+  if (app) return app.pickDisk()
   try {
     return openDisk(await window.showDirectoryPicker!({ id: 'control-panel', mode: 'readwrite' }))
   } catch (e) {
@@ -59,6 +68,7 @@ export async function sameContents(a: Blob, b: Blob) {
 }
 
 export function openDisk(where: unknown): Disk {
+  if (app) return app.openDisk(where as string)
   const root = where as Folder & Handle
   const folderAt = async (path: string[], create = false) => {
     let dir = root as Folder

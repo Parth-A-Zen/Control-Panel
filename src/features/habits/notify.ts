@@ -1,3 +1,4 @@
+import { app } from '../../storage/disk.ts'
 import { noNotices } from '../tasks/notify.ts'
 
 /** Apart from the reminders of tasks: another lock, another place for what was told, and another notification. So neither can close or replace the other. */
@@ -36,7 +37,7 @@ export function saveDealt(dealt: Dealt) {
   } catch {} // storage is blocked or full
 }
 
-let shown: { note: Notification; keys: string[] } | null = null
+let shown: { note: Pick<Notification, 'close'>; keys: string[] } | null = null
 const close = () => {
   shown?.note.close()
   shown = null
@@ -52,10 +53,10 @@ export function tell(due: { key: string; name: string }[]) {
     if (due.length) localStorage.setItem(TOLD, JSON.stringify(due.map((d) => d.key)))
     else localStorage.removeItem(TOLD)
   } catch {} // storage is blocked
-  if (due.every((d) => told.includes(d.key)) || noNotices() || Notification.permission !== 'granted') return
+  if (due.every((d) => told.includes(d.key)) || noNotices() || (!app && Notification.permission !== 'granted')) return
   close()
   try {
-    const note = new Notification(due.length === 1 ? due[0].name : `${due.length} habits`, { body: due.length === 1 ? 'Still open today' : due.map((d) => d.name).join('\n'), tag: 'control-panel-habits', silent: true })
+    const note = new (app?.Notice ?? Notification)(due.length === 1 ? due[0].name : `${due.length} habits`, { body: due.length === 1 ? 'Still open today' : due.map((d) => d.name).join('\n'), tag: 'control-panel-habits', silent: true })
     note.onclick = () => {
       window.focus()
       note.close()

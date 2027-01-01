@@ -66,7 +66,7 @@ export const dropKept = async (ids: string[]) => {
 }
 
 /** Reads a file that is in the folder on the computer. Set by sync.ts. */
-export const folder: { read?: (id: string) => Promise<File | null> } = {}
+export const folder: { read?: (id: string) => Promise<File | null>; address?: (id: string) => string | null | undefined } = {}
 
 /** One of a file in the folder also says from when it is, as that file can change. */
 type Picture = Blob | { picture: Blob; changed: number }

@@ -3,10 +3,11 @@ import { BIN } from '../ui/TileMenu.tsx'
 import { countText, sizeText } from '../ui/format.ts'
 import { Icon, FOLDER } from '../ui/icons.tsx'
 import { Moves } from '../ui/moves.ts'
+import { HERE, inApp } from './disk.ts'
 import { ask, chooseFolder, emptyTrash, reconnect, trashSize, useStorage } from './sync.ts'
 import './storage.css'
 
-const WORDS = { opening: 'Opening', none: 'Not possible in this browser', off: 'No folder yet', on: 'Connected', locked: 'Not connected', stuck: 'Not connected', asking: 'Waiting for your choice' }
+const WORDS = { opening: 'Opening', none: 'Not possible in this browser', off: 'No folder yet', on: inApp ? 'Everything is saved here' : 'Connected', locked: 'Not connected', stuck: 'Not connected', asking: 'Waiting for your choice' }
 
 export function StorageSettings() {
   const { name, why, unsaved, ...now } = useStorage()
@@ -23,7 +24,7 @@ export function StorageSettings() {
   const choose = name ? 'Change folder' : 'Choose folder'
   const about = at === 'none' ? 'Everything stays in this browser, and clearing its data deletes it. Chrome and Edge can keep it in a folder.'
     : at === 'off' ? 'Everything is only in this browser now, and clearing its data deletes it. In a folder you can see it, copy it and back it up.'
-    : at === 'stuck' ? `${why} Changes are kept in this browser until then.`
+    : at === 'stuck' ? `${why} Changes are kept in ${HERE} until then.`
     : 'Your files are in Files, the whiteboard in Whiteboard and everything else in control-panel.json. Backups has a copy of the data for each of the last 14 days. Nothing else in the folder is touched.'
 
   return (
