@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto'
-import { copyFileSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
-import { PIECES, parseState, stateText } from '../core/state.ts'
-import { stamp } from '../storage/folder.ts'
+import { PIECES, parseState, stateText, type State } from '../core/state.ts'
+import { freeName } from '../features/files/rules.ts'
+import { BACKUPS, DATA, stamp } from '../storage/folder.ts'
+import { USE, act, todayText } from './commands.ts'
 
 /** Lets an AI, or any other program, read and change the data in the folder on the computer. GUIDE.md says how. The app takes over what changed when it is looked at again. */
 
@@ -33,27 +35,58 @@ export function change(text: string, { version, saved: _, ...parts }: Record<str
   return next
 }
 
+/** Puts `next` in place of `text`, all or nothing, with a copy of what was there. Gives back where that is. Throws if the data is no longer `text`. */
+export function save(folder: string, text: string, next: string): string {
+  const [at, backups] = [join(folder, DATA), join(folder, BACKUPS)]
+  // Two at the same moment do not write over each other's.
+  const fresh = `${at}.${process.pid}.new`
+  mkdirSync(backups, { recursive: true })
+  // Short commands can follow each other within a second, and each copy is kept.
+  const backup = join(backups, freeName(new Set(readdirSync(backups).map((n) => n.toLowerCase())), `control-panel ${stamp(new Date())} before an agent.json`))
+  // shortcut: one copy for each change, never cleared; drop the oldest when there are hundreds
+  copyFileSync(at, backup)
+  try {
+    writeFileSync(fresh, next)
+    if (readFileSync(at, 'utf8') !== text) throw new Error('The data was changed at this moment. Show it again.')
+    renameSync(fresh, at)
+  } finally {
+    rmSync(fresh, { force: true })
+  }
+  return backup
+}
+
+/** What goes in the file. Throws if the app would read it as something else. */
+function textOf(state: State): string {
+  const text = stateText(state)
+  const next = stateText(parseState(text))
+  if (!isDeepStrictEqual(JSON.parse(next), JSON.parse(text))) throw new Error('The app would not read this back as it is. Nothing was changed.')
+  return next
+}
+
 if (import.meta.main) {
   try {
     const [folder, what, ...parts] = process.argv.slice(2)
-    if (!folder || !['show', 'change', 'guide'].includes(what)) throw new Error('Use: node data.ts <folder> show [part ...] | change changed.json | guide')
-    const at = join(resolve(folder), 'control-panel.json')
+    if (!folder || !what) throw new Error(`Use: node data.ts <folder> and then one of\n  ${USE}`)
+    const at = join(resolve(folder), DATA)
     const text = readFileSync(at, 'utf8')
-    if (what === 'show') console.log(JSON.stringify(show(text, statSync(at).mtime.toLocaleString('en-GB'), parts), null, 2))
+    const saved = statSync(at).mtime.toLocaleString('en-GB')
+    if (what === 'show') console.log(JSON.stringify(show(text, saved, parts), null, 2))
     else if (what === 'guide') {
       const own = fileURLToPath(import.meta.url)
       writeFileSync(join(resolve(folder), 'AGENTS.md'), readFileSync(new URL('GUIDE.md', import.meta.url), 'utf8').replaceAll('TOOL', `node "${own}" "${resolve(folder)}"`))
       console.log('AGENTS.md is in the folder.')
-    } else {
+    } else if (what === 'change') {
       const next = change(text, JSON.parse(readFileSync(parts[0] ?? 0, 'utf8').replace(/^\uFEFF/, '')))
-      const backup = join(resolve(folder), 'Backups', `control-panel ${stamp(new Date())} before an agent.json`)
-      mkdirSync(join(resolve(folder), 'Backups'), { recursive: true })
-      // shortcut: one copy for each change, never cleared; drop the oldest when there are hundreds
-      copyFileSync(at, backup)
-      writeFileSync(`${at}.new`, next)
-      if (readFileSync(at, 'utf8') !== text) throw new Error('The data was changed at this moment. Show it again.')
-      renameSync(`${at}.new`, at)
-      console.log(`Saved. The data from before is in ${backup}`)
+      console.log(`Saved. The data from before is in ${save(resolve(folder), text, next)}`)
+    } else {
+      const now = new Date()
+      const state = parseState(text)
+      if (what === 'today' && !parts.length) console.log(todayText(state, saved, now))
+      else {
+        const { state: next, said } = act(state, [what, ...parts], now)
+        if (next !== state) save(resolve(folder), text, textOf(next))
+        console.log(said)
+      }
     }
   } catch (e) {
     console.error((e as Error).message)

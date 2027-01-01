@@ -19,6 +19,18 @@ It takes some minutes the first time, and needs [Rust](https://rustup.rs) and th
 
 Put the folder anywhere you can write to and start `Control Panel.exe`. Everything is kept in `Data` beside it, so copying the whole folder, with the app closed, takes everything along. To bring data over from the browser, save it to a folder there, and then choose that folder in the app in Settings, Storage. Or copy what is in it into `Data` before the first start.
 
+## The command line, for you or an AI
+
+Everyday things in one short command, on the folder your data is kept in:
+
+```
+node src/agent/data.ts "<folder>" today
+node src/agent/data.ts "<folder>" add task "Pay rent tomorrow 5pm"
+node src/agent/data.ts "<folder>" done task "pay rent"
+```
+
+Without a command it lists them all. Each change first puts a copy of the data in `Backups`, and the app shows it when its window is looked at again. `guide` puts an `AGENTS.md` in the folder, which tells an AI how to use all this. Run it again after an update of the code.
+
 ## Where things are in `src`
 
 - `app/`: the frame around every page: start, page switching, side panel, dock, backdrop
@@ -28,6 +40,7 @@ Put the folder anywhere you can write to and start `Control Panel.exe`. Everythi
 - `windows/`: the Windows app around it all, in Rust with Tauri. `storage/windows.ts` is the only place that talks to it
 - `widgets.ts`: the list of widgets that Home can show
 - `core/`: what everything shares: all the saved data as one (`state.ts`) and days (`dates.ts`)
+- `agent/`: the command line. `commands.ts` has the short commands, and `data.ts` reads and writes the folder
 - `features.ts`: the list of features that save something. `feature.ts` says what each can bring along
 
 To change something, start in its folder in `features/`. A new page also needs a line in `ui/nav.tsx` and in `app/App.tsx`, and if it saves something, a `feature.ts` in its folder and a line in `features.ts`. The saved data follows from that list.
