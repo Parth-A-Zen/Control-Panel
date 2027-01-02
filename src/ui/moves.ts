@@ -18,7 +18,7 @@ const CUTS = '.capture'
 /** Small pictures, which can be stretched a little. */
 const PICTURES = '.choice > *, .tool, .poster'
 /** What has nothing around it to push, so that its real size can follow. */
-const SIZES = '.block, .finance-spent i, .rows-line i'
+const SIZES = '.block, .finance-spent i, .rows-line i, .hours-event'
 /** These fill what is left over, so that an edge has to follow what makes them smaller. */
 const FILLS = '.day-panel ul'
 /** An area of the matrix with all its tasks shown. */

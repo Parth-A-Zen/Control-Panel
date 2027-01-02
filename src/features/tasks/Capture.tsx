@@ -1,4 +1,5 @@
 import { useImperativeHandle, useMemo, useRef, useState, type FormEvent, type Ref } from 'react'
+import { flushSync } from 'react-dom'
 import { dayKey } from '../../core/dates.ts'
 import type { State } from '../../core/state.ts'
 import { clockAt } from '../../ui/format.ts'
@@ -44,8 +45,11 @@ export function Capture({ books, now, update, ref }: Pick<State, 'books'> & {
   // The browser closes it with Escape, and gives the focus back.
   useImperativeHandle(ref, () => (at = '') => {
     if (box.current!.open) return
-    setAt(at)
-    setSaid('')
+    // Before it is seen, or what it said last time would still be fading out in it.
+    flushSync(() => {
+      setAt(at)
+      setSaid('')
+    })
     box.current!.showModal()
     field.current!.select() // what was left here is still there, and typing replaces it
   }, [])

@@ -169,7 +169,7 @@ button:disabled { opacity: 0.35; cursor: default; }
 .lamp { transition: background-color 0.15s, border-color 0.15s; top: 50%; width: 1rem; height: 1rem; margin: -0.5rem; rotate: 45deg; border-radius: 0.25rem; background: var(--lamp); border: 2px solid var(--wall); }
 .lamp[data-done='true'] { background: var(--wall); border-color: var(--muted); }
 /* Its colour comes from calendar.css. */
-.hours .hours-event { z-index: 0; bottom: 0.25rem; min-width: 0.375rem; height: 0.375rem; border-radius: 1rem; background: var(--event); }
+.hours .hours-event { z-index: 0; bottom: 0.25rem; min-width: 0.375rem; height: 0.375rem; border-radius: 1rem; background: var(--event); transition: background-color 0.15s; }
 .needle { top: -0.375rem; bottom: -0.375rem; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--lamp); outline: 2px solid var(--wall); }
 
 .problem { max-width: 70rem; width: calc(100% - 2 * var(--gap)); margin: var(--top) auto 0; padding: 0.875rem 1.5rem; border-radius: var(--round); background: #f0a08a; color: #1d1408; font-weight: 600; }
