@@ -7,7 +7,7 @@ import { Moves } from '../../ui/moves.ts'
 import { BELL, BOLT, BOOK, CLOCK, DAY, REPEAT, STAR, dayText, remindersText, repeatText } from './TaskParts.tsx'
 import { readCapture, type Captured, type Kind } from './capture.ts'
 import { askForNotices } from './notify.ts'
-import { addTask, lengthText, remindsOf } from './rules.ts'
+import { addCaptured, lengthText, remindsOf } from './rules.ts'
 import './capture.css'
 
 /** What a piece is understood as. A day that nobody said is told with what it follows from. */
@@ -59,11 +59,10 @@ export function Capture({ books, now, update, ref }: Pick<State, 'books'> & {
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!task.title) return
-    const { pieces, book, ...rest } = task
+    const { pieces, ...rest } = task
     const id = crypto.randomUUID()
     if (rest.remind !== undefined) askForNotices(() => {})
-    // On top, so that the last one is the first to be seen in the Inbox.
-    update((s) => addTask(s, { ...rest, id, book: (s.books.find((b) => b.id === book) ?? s.books[0]).id }, s.tasks[0]?.id))
+    update((s) => addCaptured(s, rest, id))
     type('')
     setAt('')
     setSaid(`Saved “${rest.title}” ${rest.day ? `for ${dayText(rest.day, today)}` : 'in the Inbox'}`)

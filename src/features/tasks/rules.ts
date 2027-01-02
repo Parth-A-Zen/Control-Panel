@@ -1,6 +1,7 @@
 import { addDays, dateOf, dayNumber, isDay, isDone } from '../../core/dates.ts'
 import type { State } from '../../core/state.ts'
 import { spread, type Period } from '../analytics/rules.ts'
+import type { Captured } from './capture.ts'
 
 /** The areas of the matrix: urgent and important, only important, only urgent, neither. */
 export const AREAS = ['now', 'plan', 'hand', 'let'] as const
@@ -135,6 +136,10 @@ export function addTask(state: State, task: NewTask, before: string | null = nul
   return title ? placeTask(state, { ...task, title }, before) : state
 }
 
+/** Adds what was understood from plain words. On top, so that the last one is the first to be seen in the Inbox. */
+export const addCaptured = (state: State, { book, ...task }: Omit<Captured, 'pieces'>, id: string): State =>
+  addTask(state, { ...task, id, book: (state.books.find((b) => b.id === book) ?? state.books[0]).id }, state.tasks[0]?.id)
+
 /** Finishing a task finishes everything open inside it. Reopening one reopens the finished ones it is inside. */
 export function toggleTask(state: State, id: string, today: string): State {
   if (state.tasks.find((t) => t.id === id)?.done) return { ...state, tasks: reopen(state.tasks, id) }
@@ -205,7 +210,7 @@ export function repeating(tasks: Task[], ids: Ids, today: string): [Task, string
 }
 
 /** The id without the day that `nextOf` puts behind it, which is the same for all in a row. */
-const rootOf = (id: string) => id.replace(/@[\d.-]+$/, '')
+export const rootOf = (id: string) => id.replace(/@[\d.-]+$/, '')
 
 /** The next one, on `day`, with everything inside it open again. Its ids follow from the data, as a change can run twice. They are added to `taken`. */
 function nextOf(tasks: Task[], task: Task, day: string, today: string, taken: Set<string>): Task[] {
