@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { SHAPE, layout, nameAt, parentsFirst, travel, within as inside, type Branch, type Id } from './branches.ts'
+import { SHAPE, WHOLE, layout, nameAt, parentsFirst, roomIn, travel, within as inside, type Branch, type Id } from './branches.ts'
 import { ORIGINS, addSkill, deleteSkill, isWithin, moveSkill, originAt, parentOf, pathTo, stepSkill, treeOf, type Kind, type Skill } from './rules.ts'
 
 const skill = (id: string, parent = '', name = id): Skill => ({ id, ...(parent && { parent }), name, level: id.length % 6 })
@@ -28,6 +28,8 @@ const TREES: Record<string, Skill[]> = {
   'thirty in each': grown(3, 30, 4),
   'long names': grown(6, 6).map((s) => ({ ...s, name: `A very long name that goes on and on ${s.id} `.repeat(5) })),
 }
+/** All of a laptop screen, and what is left of it beside a panel and of a phone above one. */
+const ROOMS = [WHOLE, roomIn(940, 860), roomIn(390, 400)]
 const stopsIn = (skills: Skill[]) => ['', skills[0].id, skills[skills.length >> 1].id, skills[skills.length - 1].id]
 
 test('an empty tree has no branches, and a branch with nothing in it is alone', () => {
@@ -51,13 +53,13 @@ test('branches stay on screen, joined to their parent, and can turn into one ano
   for (const [name, skills] of Object.entries(TREES)) {
     const tree = treeOf(skills)
     for (const origin of ORIGINS) {
-      for (const focus of stopsIn(skills)) {
-        const shown = layout(tree, focus, origin)
+      for (const room of ROOMS) for (const focus of stopsIn(skills)) {
+        const shown = layout(tree, focus, origin, room)
         const byId = new Map(shown.map((b) => [b.id, b]))
         const want = skills.filter((s) => isWithin(tree, s.id, focus) && pathTo(tree, s.id).length - pathTo(tree, focus).length <= 3)
         assert.deepEqual([...byId.keys()].sort(), want.map((s) => s.id).sort(), 'every skill that is near enough is there, once')
         for (const b of shown) {
-          assert.ok(b.x > 0 && b.x < 1600 && b.y > 0 && b.y < 900, `${name} ${origin} ${focus} ${b.id}`)
+          assert.ok(b.x > 0 && b.x < room.w && b.y > 0 && b.y < room.h, `${name} ${origin} ${focus} ${b.id}`)
           assert.equal(b.shape.length, SHAPE.side + 2)
           assert.ok(b.shape.every(Number.isFinite))
           assert.deepEqual(b.shape.slice(12, 14), [b.x, b.y])
@@ -68,6 +70,13 @@ test('branches stay on screen, joined to their parent, and can turn into one ano
       }
     }
   }
+})
+
+test('another room has the shape of its pixels, and as much space until things would get too small', () => {
+  const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6, `${a} is not ${b}`)
+  for (const [w, h] of [[940, 860], [1600, 900], [390, 400]]) near(roomIn(w, h).w / roomIn(w, h).h, w / h)
+  near(roomIn(940, 860).w * roomIn(940, 860).h, WHOLE.w * WHOLE.h)
+  near(roomIn(390, 400).w, 390 / 0.7)
 })
 
 test('every branch has a tip of its own to point at', () => {
@@ -102,10 +111,10 @@ test('what is near always shows its name, whole where it can, and no name or rim
   let [near, whole] = [0, 0]
   for (let top = 1; top <= 8; top++) for (const within of [0, 1, 3, 6]) for (const mixed of [0, 1, 2]) {
     const skills = grown(top, within, 2).map((s, i) => ({ ...s, name: names[(i + mixed) % 8], kind: mixed ? kinds[Math.max(0, s.id.split('.').length - 1, (i * mixed) % 3)] ?? 'skill' : undefined }))
-    for (const origin of ORIGINS) for (const focus of ['', skills[0].id]) {
-      const shown = layout(treeOf(skills), focus, origin)
+    for (const origin of ORIGINS) for (const [focus, room] of [['', WHOLE], [skills[0].id, WHOLE], [skills[0].id, ROOMS[1]]] as const) {
+      const shown = layout(treeOf(skills), focus, origin, room)
       const at = (b: Branch) => ({ ...nameAt(b.shape[SHAPE.side], b.shape[SHAPE.side + 1], b.shape[SHAPE.size], b.name.length / 2 + 1, 1), w: b.name.length / 2 + 1 })
-      const boxes = shown.filter((b) => b.labelled).map((b) => ({ b, x: inside(b.x + at(b).x * 20, at(b).w * 20), y: b.y + at(b).y * 20, w: at(b).w * 20, h: 26 }))
+      const boxes = shown.filter((b) => b.labelled).map((b) => ({ b, x: inside(b.x + at(b).x * 20, at(b).w * 20, room.w), y: b.y + at(b).y * 20, w: at(b).w * 20, h: 26 }))
       const what = `${top} with ${within}, ${mixed}, ${origin}, ${focus}`
       for (const b of shown) if (b.depth < 2) {
         near++
@@ -114,7 +123,7 @@ test('what is near always shows its name, whole where it can, and no name or rim
       }
       for (const [i, a] of shown.entries()) for (const b of shown.slice(i + 1)) if (a.depth < 2 && b.depth < 2) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 0.66 * 20 * (a.shape[SHAPE.size] + b.shape[SHAPE.size]), `${what}: ${a.id} touches ${b.id}`)
       for (const m of boxes) {
-        assert.ok(m.x - m.w / 2 >= 0 && m.x + m.w / 2 <= 1600 && m.y > 0 && m.y < 900, what)
+        assert.ok(m.x - m.w / 2 >= 0 && m.x + m.w / 2 <= room.w && m.y > 0 && m.y < room.h, what)
         for (const n of boxes) if (m !== n) assert.ok(Math.abs(m.x - n.x) >= (m.w + n.w) / 2 - 1e-6 || Math.abs(m.y - n.y) >= 26 - 1e-6, `${what}: ${m.b.name} over ${n.b.name}`)
         for (const b of shown) if (b.depth < 2) assert.ok(Math.abs(m.x - b.x) >= (m.w + b.shape[SHAPE.size] * 20) / 2 || Math.abs(m.y - b.y) >= (26 + b.shape[SHAPE.size] * 20) / 2, `${what}: ${m.b.name} over ${b.id}`)
       }

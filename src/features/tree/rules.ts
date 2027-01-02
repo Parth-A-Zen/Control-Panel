@@ -1,7 +1,8 @@
 import { dayNumber, isDay } from '../../core/dates.ts'
 import type { State } from '../../core/state.ts'
 import { clean, idOf, listOf, numberOf, percent, textOf, type Link } from '../lms/rules.ts'
-import { addTask, editTask, finishTasks, isFinished, toggleTask, withInside, type Task } from '../tasks/rules.ts'
+import type { Captured } from '../tasks/capture.ts'
+import { NO_FILTER, addCaptured, addTask, editTask, findTasks, finishTasks, isFinished, rootOf, toggleTask, withInside, type Task } from '../tasks/rules.ts'
 import { swap } from '../tools/rules.ts'
 
 export const LEAVES = ['none', 'few', 'many'] as const
@@ -46,9 +47,13 @@ export type Skill = {
   note?: string
   /** The ids of courses in the LMS. One that was deleted there stays, as it can come back with an undo. */
   courses?: string[]
+  /** The ids of files in Files, and of tasks. One that was deleted stays as well. */
+  files?: string[]
+  /** One that repeats goes on as another, which belongs here too: see `tasksIn`. */
+  tasks?: string[]
+  links?: Resource[]
   // The rest is only shown on a skill too, and waits in the same way.
   difficulty?: keyof typeof DIFFICULTIES
-  links?: Resource[]
   proof?: Proof[]
   /** The changes of level, one for each day. The days of steps and proof are with those. */
   levels?: { day: string; from: number; to: number }[]
@@ -254,10 +259,10 @@ export function untouchedSince(skill: Skill, today: string): string | undefined 
   const last = skill.level ? historyOf(skill)[0]?.day : undefined
   return last && dayNumber(today) - dayNumber(last) >= 90 ? last : undefined
 }
-export const toggleCourse = (skills: Skill[], id: string, course: string) => {
-  const linked = skills.find((s) => s.id === id)?.courses ?? []
-  const courses = linked.includes(course) ? linked.filter((c) => c !== course) : [...linked, course]
-  return changeSkill(skills, id, { courses: courses.length ? courses : undefined })
+/** Links or unlinks a course or a file. */
+export const toggleId = (skills: Skill[], id: string, key: 'courses' | 'files', one: string) => {
+  const linked = skills.find((s) => s.id === id)?.[key] ?? []
+  return changeSkill(skills, id, { [key]: filled(linked.includes(one) ? linked.filter((c) => c !== one) : [...linked, one]) })
 }
 export const filled = <T>(list: T[]) => (list.length ? list : undefined)
 /** Changes one of the lists of a skill. An empty one is not kept. */
@@ -334,6 +339,33 @@ export function addStepTask(state: State, id: string, step: string, task: string
   return { ...addTask(state, { id: task, title: name, day, time: '', notes: `Skill: ${skill!.name}` }), skills: changeList(state.skills!, id, 'steps', (list) => changeIn(list, step, { task })) }
 }
 
+/** Those in something, at any depth, that are skills. */
+export const skillsIn = (tree: Skills, id: string) => [...branchOf(tree, id)].filter((one) => one !== id && tree.standing.get(one)!.kind === 'skill').map((one) => tree.byId.get(one)!)
+const sameRow = (a = '', b = '') => rootOf(a) === rootOf(b)
+/** The tasks of something, with those of its steps, by day and the closed ones apart. `inside` are the open ones of what is in it. Each is there once, where it is nearest. */
+export function tasksIn(tree: Skills, tasks: Task[], id: string, today: string) {
+  const owners = new Map<string, Skill>()
+  for (const one of branchOf(tree, id)) {
+    const skill = tree.byId.get(one)!
+    const steps = tree.standing.get(one)!.kind === 'skill' ? skill.steps ?? [] : []
+    for (const task of [...(skill.tasks ?? []), ...steps.flatMap((s) => s.task ?? [])]) if (!owners.has(rootOf(task))) owners.set(rootOf(task), skill)
+  }
+  const found = findTasks(tasks.filter((t) => owners.has(rootOf(t.id))), NO_FILTER, today).map((task) => ({ task, skill: owners.get(rootOf(task.id))! }))
+  const own = found.filter((f) => f.skill.id === id).map((f) => f.task)
+  return { open: own.filter((t) => !t.done), closed: own.filter((t) => t.done), inside: found.filter((f) => f.skill.id !== id && !f.task.done) }
+}
+export const linkTask = (skills: Skill[], id: string, task: string) => skills.map((s) => (s.id === id ? { ...s, tasks: [...(s.tasks ?? []).filter((t) => !sameRow(t, task)), task] } : s))
+/** Lets go of a task, also where it is that of a step. The task and the step stay. */
+export const unlinkTask = (skills: Skill[], id: string, task: string) =>
+  skills.map((s) => (s.id === id ? clean({ ...s, tasks: filled((s.tasks ?? []).filter((t) => !sameRow(t, task))), steps: s.steps?.map((step) => (sameRow(step.task, task) ? clean({ ...step, task: undefined }) : step)) }) : s))
+/** Adds what was understood from plain words, and links it. */
+export function addNodeTask(state: State, id: string, captured: Omit<Captured, 'pieces'>, task: string, today: string): State {
+  const next = addCaptured(state, captured, task)
+  return next === state ? state : editSkills(next, (all) => linkTask(all, id, task), today)
+}
+/** Ticks or reopens a task, and its step along with it. */
+export const tickTask = (state: State, task: string, today: string) => editSkills(toggleTask(state, task, today), (all) => all, today)
+
 /** How far a direction got: what was reached last, and what comes next. */
 export function wayOn({ steps = [] }: Direction): { reached?: Step; next?: Step } {
   const dayOf = ({ done }: Step) => (typeof done === 'string' ? done : '')
@@ -374,6 +406,7 @@ export function deleteSkill(skills: Skill[], id: string): Skill[] {
 export const deletedSkill = (skills: Skill[], id: string) => withInside('Deleted', skills.find((s) => s.id === id)!.name, branchOf(treeOf(skills), id).size - 1)
 
 const wordsOf = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '')
+const idsOf = (list: unknown) => filled([...new Set(Array.isArray(list) ? list : [])].filter((one): one is string => typeof one === 'string' && !!one))
 const dayOf = (v: unknown) => (isDay(v) ? (v as string) : undefined)
 /** What can still be read of a list. A text alone becomes the `main` field of one. */
 const partsOf = (list: unknown, main: string): any[] => (Array.isArray(list) ? list : []).flatMap((one) => (wordsOf(one) ? { [main]: one } : typeof one === 'object' && one && !Array.isArray(one) ? one : []))
@@ -411,6 +444,8 @@ export function readSkills(saved: unknown): Skill[] {
       level: Math.min(numberOf(s.level) ?? 0, 5),
       note: textOf(s.note) || undefined,
       courses: courses.length ? courses : undefined,
+      files: idsOf(s.files),
+      tasks: idsOf(s.tasks),
       needs: Array.isArray(s.needs) ? s.needs : undefined,
     })
   })

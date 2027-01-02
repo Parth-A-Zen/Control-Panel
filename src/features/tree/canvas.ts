@@ -1,4 +1,4 @@
-import { REMS, SHAPE, hash, nameAt, parentsFirst, spreadOf, travel, wayOf, within, type Branch, type Id } from './branches.ts'
+import { REMS, SHAPE, WHOLE, hash, nameAt, parentsFirst, spreadOf, travel, wayOf, within, type Branch, type Id, type Room } from './branches.ts'
 import type { Kind, Skills, TreeData } from './rules.ts'
 
 /** A branch on screen, on its way from one shape to another. */
@@ -25,6 +25,8 @@ type Live = {
 type Colour = [number, number, number]
 
 const MOVE = 700
+/** How far the trunk goes on out of sight, in drawing units. */
+const TRUNK = 900
 /** The most dots to paint. A larger or denser screen gets a slightly softer tree, or its pictures would take hundreds of megabytes. */
 const SHARP = 3.2e6
 /** Keeps a picture in ordinary memory. On the graphics card a moving one takes some 100 bytes for each dot, which came to over 1 GB on large screens. */
@@ -96,6 +98,7 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
   let frame = 0
   let last = 0
   let colours = {} as Record<(typeof TOKENS)[number], Colour>
+  let room = WHOLE
   let view = { scale: 1, x: 0, y: 0, dpr: 1 }
   /** From what is learned first to what needs it, and how visible that is. `on` is false once it is no longer so. */
   let links: { from: Id; to: Id; on: boolean; shown: number }[] = []
@@ -107,7 +110,7 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
     const dpr = Math.min(devicePixelRatio, 2, Math.sqrt(SHARP / (mine.width * mine.height || 1))) // sharper than 2 cannot be seen, and costs a lot
     const [w, h] = [Math.round(mine.width * dpr), Math.round(mine.height * dpr)]
     if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h]
-    view = { scale: its.width / 1600, x: its.left - mine.left, y: its.top - mine.top, dpr }
+    view = { scale: its.width / room.w, x: its.left - mine.left, y: its.top - mine.top, dpr }
     rested = false
   }
   const recolour = () => {
@@ -355,7 +358,7 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
         let width = widths.get(name)
         if (width === undefined) widths.set(name, (width = ctx.measureText(name).width / rem))
         const at = nameAt(l.now[SHAPE.side], l.now[SHAPE.side + 1], l.now[SHAPE.size] * (1 + 0.16 * l.lit) * rem, (width + 1) * rem, rem)
-        const [x, y] = [within(l.now[12] + at.x, (width + 1) * rem), l.now[13] + at.y]
+        const [x, y] = [within(l.now[12] + at.x, (width + 1) * rem, room.w), l.now[13] + at.y]
         ctx.globalAlpha = l.now[SHAPE.alpha] * Math.min(1, named * 1.6)
         ctx.fillStyle = css(colours.wall)
         ctx.beginPath()
@@ -447,8 +450,9 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
       const by = strand * shape[SHAPE.spread + SPREAD_AT[i]]
       p.push(shape[i * 2] + side.x * by, shape[i * 2 + 1] + side.y * by)
     }
-    // The trunk goes on below its foot, which shows where the tree is lifted above the card.
-    ctx.moveTo(p[0] - 5 * (p[2] - p[0]), p[1] - 5 * (p[3] - p[1]))
+    // The trunk goes on below its foot, which shows where the tree is lifted above the card, and as the panel over it comes and goes.
+    const on = TRUNK / (Math.hypot(p[2] - p[0], p[3] - p[1]) || Infinity)
+    ctx.moveTo(p[0] - on * (p[2] - p[0]), p[1] - on * (p[3] - p[1]))
     ctx.lineTo(p[0], p[1])
     const [first, second] = reached(shape, share)
     if (Math.hypot(p[6] - p[0], p[7] - p[1]) > 1) curveTo(p, 0, first)
@@ -493,7 +497,8 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
   const settled = { grown: 1, growFrom: 1, growTo: 1, growStart: 0, growTime: 1 }
   const asleep = { leaving: false, lit: 0, sap: 0, named: 0, turned: 1 }
 
-  const observer = new ResizeObserver(refresh)
+  // The pictures of the nodes only depend on the canvas, and the tree also changes size beside the panel.
+  const observer = new ResizeObserver((all) => (all.some((e) => e.target === canvas) ? refresh() : scrolled()))
   observer.observe(canvas)
   observer.observe(tree)
   const dark = matchMedia('(prefers-color-scheme: dark)')
@@ -507,7 +512,8 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
   return {
     scrolled,
     /** Grows the whole tree from nothing. */
-    open(branches: Branch[], at: Id, next: typeof look) {
+    open(branches: Branch[], at: Id, next: typeof look, size: Room) {
+      room = size
       look = next
       focus = at
       near = null
@@ -516,7 +522,18 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
       refresh()
     },
     /** Moves to another branch, or to other skills in the same one, keeping everything attached to its parent all the way. */
-    turn(branches: Branch[], nextFocus: Id, tree: Skills) {
+    turn(branches: Branch[], nextFocus: Id, tree: Skills, size: Room) {
+      if (size !== room) {
+        // In another room all of it starts from where it is on the screen.
+        const { scale, x, y } = view
+        room = size
+        measure()
+        const by = scale / view.scale
+        const off = [(x - view.x) / view.scale, (y - view.y) / view.scale]
+        const moved = (shape: number[]) => shape.map((n, i) => (i < SHAPE.spread ? n * by + off[i % 2] : i < SHAPE.size ? n * by : n))
+        live = live.map((l) => ({ ...l, to: moved(l.to), now: moved(l.now) }))
+        byId = new Map(live.map((l) => [l.branch.id, l]))
+      }
       const way = wayOf(tree, focus, nextFocus)
       const was = byId
       const { from, to } = travel(new Map(live.map((l) => [l.branch.id, l.now])), branches, focus, nextFocus, tree, (id) => was.get(id)?.branch.parent ?? '')

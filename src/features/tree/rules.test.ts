@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { BLANK, aboutState, initialState, parseState, stateText, type State } from '../../core/state.ts'
 import { goBack } from '../files/rules.ts'
-import { cancelTask, deleteTask, editTask, isFinished, isInInbox, toggleTask } from '../tasks/rules.ts'
-import { FIRST, addFirst, addSkill, addStepTask, addTo, canMove, changeIn, changeList, changeSkill, deleteSkill, deletedSkill, dropFrom, editSkills, findSkills, historyOf, isLate, isWaiting, isWithin, kindsFor, kindsIn, levelAt, linesOf, monthsOf, moveSkill, needsOf, parentOf, pathTo, putIn, readSkills, readyIn, saidOf, setKind, setLevel, stepSkill, timelineOf, toggleCourse, toggleNeed, treeOf, untouchedSince, usualIn, wayOn, withTasks, type Direction, type Kind, type Proof, type Skill, type Step } from './rules.ts'
+import { addTask, cancelTask, deleteTask, editTask, isFinished, isInInbox, toggleTask } from '../tasks/rules.ts'
+import { FIRST, addFirst, addNodeTask, addSkill, addStepTask, addTo, canMove, changeIn, changeList, changeSkill, deleteSkill, deletedSkill, dropFrom, editSkills, findSkills, historyOf, isLate, isWaiting, isWithin, kindsFor, kindsIn, levelAt, linesOf, linkTask, monthsOf, moveSkill, needsOf, parentOf, pathTo, putIn, readSkills, readyIn, saidOf, setKind, setLevel, stepSkill, tasksIn, tickTask, timelineOf, toggleId, toggleNeed, treeOf, unlinkTask, untouchedSince, usualIn, wayOn, withTasks, type Direction, type Kind, type Proof, type Skill, type Step } from './rules.ts'
 
 /** 'a b/a c/b' is a, with b in it, and c in that. */
 const make = (text: string): Skill[] => text.split(' ').filter(Boolean).map((one) => {
@@ -117,9 +117,9 @@ test('deleting takes everything inside along, says so, and can be undone', () =>
 })
 
 test('courses are linked and unlinked, and never touch the level', () => {
-  const linked = toggleCourse(toggleCourse(make('a'), 'a', 'x'), 'a', 'y')
+  const linked = toggleId(toggleId(make('a'), 'a', 'courses', 'x'), 'a', 'courses', 'y')
   assert.deepEqual(linked, [{ id: 'a', name: 'A', level: 0, courses: ['x', 'y'] }])
-  assert.deepEqual(toggleCourse(toggleCourse(linked, 'a', 'x'), 'a', 'y'), make('a'))
+  assert.deepEqual(toggleId(toggleId(linked, 'a', 'courses', 'x'), 'a', 'courses', 'y'), make('a'))
 })
 
 const levels = (text: string, of: Record<string, number>) => make(text).map((s) => ({ ...s, level: of[s.id] ?? 0 }))
@@ -217,7 +217,7 @@ test('a set counts the skills of the sets in it too, and a branch in a branch on
 
 test('courses never change how far anything is', () => {
   const all = levels('a b/a c/b', { c: 2 })
-  const linked = ['a', 'b', 'c'].reduce((skills, id) => toggleCourse(skills, id, 'x'), all)
+  const linked = ['a', 'b', 'c'].reduce((skills, id) => toggleId(skills, id, 'courses', 'x'), all)
   assert.deepEqual([...treeOf(linked).standing], [...treeOf(all).standing])
 })
 
@@ -496,4 +496,67 @@ test('300 skills with 20 steps each are read and counted fast', () => {
     return process.cpuUsage(from).user / 1000
   }
   assert.ok(Math.min(...Array.from({ length: 5 }, time)) < 250)
+})
+
+/** What `tasksIn` finds, as ids: its own open ones, its closed ones, and those further in with what they belong to. */
+const found = (state: State, id: string, today = '2026-03-10') => {
+  const { open, closed, inside } = tasksIn(treeOf(state.skills!), state.tasks, id, today)
+  return [open.map((t) => t.id).join(' '), closed.map((t) => t.id).join(' '), inside.map(({ task, skill }) => `${task.id}/${skill.id}`).join(' ')]
+}
+const withTasksOf = (skills: Skill[], ...tasks: [string, string?][]) => tasks.reduce((state, [id, day = '']) => addTask(state, { id, title: id, day, time: '' }), { ...initialState, tasks: [], skills } as State)
+
+test('tasks and files are kept as they are, on all three types, and damaged ones cost nothing else', () => {
+  const all: Skill[] = make('a b/a c/b').map((s) => ({ ...s, tasks: ['t', 'gone'], files: ['f', 'gone'] }))
+  assert.deepEqual(readSkills(all), all)
+  const state = { ...initialState, skills: all }
+  assert.equal(stateText(parseState(stateText(state))), stateText(state))
+  assert.deepEqual(readSkills([{ ...make('a')[0], tasks: ['t', 5, null, '', 't', { id: 'x' }], files: [[], 'f'] }]), [{ ...make('a')[0], tasks: ['t'], files: ['f'] }])
+  for (const broken of [null, 5, {}, [], [7], 'x']) assert.deepEqual(readSkills([{ ...make('a')[0], tasks: broken, files: broken }]), make('a'))
+})
+
+test('a link to a task or a file is made and undone without a trace', () => {
+  const all = make('a b/a')
+  assert.deepEqual(linkTask(all, 'b', 't')[1], { ...all[1], tasks: ['t'] })
+  assert.deepEqual(linkTask(linkTask(all, 'b', 't'), 'b', 't@2026-03-11')[1].tasks, ['t@2026-03-11'], 'one in a row of repeats stands for all')
+  assert.deepEqual(unlinkTask(linkTask(all, 'b', 't'), 'b', 't@2026-03-11'), all)
+  assert.deepEqual(toggleId(toggleId(all, 'a', 'files', 'f'), 'a', 'files', 'f'), all)
+})
+
+test('tasks show by day where they belong, and those further in name their place, each once', () => {
+  const skills = [{ ...make('a')[0], tasks: ['t1', 't2', 't3', 'gone'] }, { ...make('b/a')[0], tasks: ['t1', 't4', 't5'] }, { ...make('c/b')[0], tasks: ['t4', 't6'] }]
+  let state = withTasksOf(skills, ['t1'], ['t2', '2026-03-12'], ['t3', '2026-03-01'], ['t4'], ['t5', '2026-03-01'], ['t6', '2026-03-02'], ['other'])
+  state = toggleTask(state, 't6', '2026-03-10')
+  assert.deepEqual(found(state, 'a'), ['t3 t2 t1', '', 't5/b t4/b'])
+  assert.deepEqual(found(state, 'c'), ['t4', 't6', ''])
+  assert.deepEqual(found(deleteTask(state, 't2'), 'a')[0], 't3 t1', 'a deleted one is not shown')
+  assert.deepEqual(found({ ...state, skills: deleteSkill(skills, 'b') }, 'a')[2], '')
+  assert.equal(editSkills(state, (all) => deleteSkill(all, 'a'), '2026-03-10').tasks.length, 7, 'tasks outlive what they belonged to')
+})
+
+test('tasks of steps belong to their skill, once, and let go of both ways', () => {
+  const day = '2026-03-10'
+  const start = { ...withTasksOf([...make('a b/a'), { ...make('c/b')[0], steps: [{ id: 's', name: 'Read' }] }]) }
+  const added = addStepTask(start, 'c', 's', 't')
+  const twice = editSkills(added, (all) => linkTask(all, 'c', 't'), day)
+  assert.deepEqual(found(twice, 'c'), ['t', '', ''])
+  assert.deepEqual(found(twice, 'a')[2], 't/c')
+  const off = editSkills(twice, (all) => unlinkTask(all, 'c', 't'), day)
+  assert.deepEqual([found(off, 'c')[0], off.tasks.length, off.skills![2]], ['', 1, start.skills![2]])
+  assert.deepEqual(found({ ...added, skills: setKind(added.skills!, 'c', 'set') }, 'c')[0], '', 'what waits on another type is not shown')
+  const ticked = tickTask(added, 't', day)
+  assert.equal(ticked.skills![2].steps![0].done, day, 'the step is saved with it, so that an undo takes back both')
+  assert.equal(withTasks(ticked.skills!, ticked.tasks), ticked.skills)
+})
+
+test('a task is added to what is looked at, and the next of one that repeats belongs there too', () => {
+  const day = '2026-03-10'
+  const start = withTasksOf(make('a b/a'))
+  const added = addNodeTask(start, 'b', { title: 'Practise', day, time: '17:00', area: '', repeat: { kind: 'day' } }, 't', day)
+  assert.deepEqual([found(added, 'b')[0], found(added, 'a')[2]], ['t', 't/b'])
+  const next = tickTask(added, 't', day)
+  assert.deepEqual(found(next, 'b'), ['t@2026-03-11', 't', ''])
+  assert.deepEqual(found(deleteTask(next, 't'), 'b'), ['t@2026-03-11', '', ''], 'also without the first one')
+  assert.deepEqual(goBack(added, start), start)
+  assert.equal(addNodeTask(start, 'b', { title: ' ', day: '', time: '', area: '' }, 't', day), start)
+  assert.ok(addNodeTask({ ...start, skills: undefined }, 'tech', { title: 'X', day: '', time: '', area: '' }, 't', day).skills!.find((s) => s.id === 'tech')!.tasks, 'also on a branch it starts with')
 })

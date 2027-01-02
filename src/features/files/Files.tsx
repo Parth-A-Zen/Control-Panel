@@ -63,7 +63,7 @@ try {
 } catch {} // storage is blocked, or it is damaged
 
 /** Why a file could not be stored. */
-async function whyNot(error: unknown) {
+export async function whyNot(error: unknown) {
   if (storage().at === 'on') return reason(error)
   const name = (error as Error | null)?.name ?? ''
   if (name === 'QuotaExceededError') {

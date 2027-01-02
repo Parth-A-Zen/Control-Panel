@@ -29,8 +29,6 @@ const FITS = '.book-list, .new-fields, .skill-body'
 const SCROLLERS = `.timeline, .cal-side, .cal-fold > .panel, .day-panel ul, .files-pane, .book-list, .new-fields, .skill-body, ${LONG}`
 /** What is in these shows only as far as the box around them has grown, and goes under its edge as that shrinks. */
 const EDGES = '.skill-body'
-/** In the corner of the box around it, which it goes along with as it comes or goes. */
-const CORNER = '.skill-done'
 /** What only goes along to where the thing it is on turns up when it is the same there. If not, the old one fades out and the new one in. */
 const PARTS = '.panel, .sort-now, .left-acts, .row-end [data-glide], .tasks li > :not(label)'
 /** What changes colour or fades by itself. That stops at once when the list around it changes, or when it leaves, so there it is done here. */
@@ -273,7 +271,6 @@ function glide(was: Map<HTMLElement, Seen>) {
   for (const [el, place, own] of starts) {
     play(el, [{ ...(!own && place), opacity: 0, offset: 0 }])
     if (el.matches(EDGES)) play(el, [cut(grown(el.parentElement!)), cut([0, 0])])
-    if (el.matches(CORNER)) play(el, [{ translate: grown(el.parentElement!).map((by) => `${-by}px`).join(' ') }, { translate: '0px' }])
     if (own && place) play(el, [{ ...place, offset: 0 }], { composite: 'add' }) // from its own place, which may be half its width to the left
   }
   for (const [el, old] of gone) {
@@ -287,7 +284,6 @@ function glide(was: Map<HTMLElement, Seen>) {
     const one = start(el, [{ ...(place && { translate: '0px' }), opacity: old.opacity }, { ...place, opacity: 0 }], LEAVE)
     leaving.set(el, one)
     if (el.matches(EDGES)) start(el, [cut([0, 0]), cut(grown(old.parent).map((by) => -by))], MOVE)
-    if (el.matches(CORNER)) start(el, [{ translate: '0px' }, { translate: grown(old.parent).map((by) => `${by}px`).join(' ') }], MOVE)
     one.onfinish = () => {
       leaving.delete(el)
       el.remove()
