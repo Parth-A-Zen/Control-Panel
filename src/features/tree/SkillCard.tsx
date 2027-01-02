@@ -87,12 +87,12 @@ export function SkillCard({ tree, skills, courses, tasks, files, today, toTasks,
       }}
     >
       {skills.length > 0 && (
-        <header className="tile">
-          {here ? <nav aria-label="Way back">
+        <header className="tile" data-glide>
+          {here ? <nav data-glide aria-label="Way back">
             {/* Deep down, only the start and the nearest steps fit. */}
             {['', ...pathTo(tree, here.id).slice(0, -1)].filter((_, i, all) => i === 0 || i > all.length - 3).map((id) => <button key={id} data-glide className="quiet" onClick={() => go(id)}>{tree.byId.get(id)?.name ?? 'Tree'}</button>)}
-          </nav> : <b aria-hidden="true">Tree</b>}
-          <button className="quiet skill-find" aria-label="Search the tree" title="Search (/)" aria-expanded={finding} onClick={() => (finding ? close() : setOpen('find'))}><Icon path={SEARCH} /></button>
+          </nav> : <b data-glide aria-hidden="true">Tree</b>}
+          <button className="quiet skill-find" data-glide aria-label="Search the tree" title="Search (/)" aria-expanded={finding} onClick={() => (finding ? close() : setOpen('find'))}><Icon path={SEARCH} /></button>
           {here && <TileMenu name={here.name} open={open === 'menu'} setOpen={(on) => setOpen(on ? 'menu' : null)}>
             <div className="steps">
               {step(-1, 'Move earlier', 'M19 12H5M11 6l-6 6 6 6')}
@@ -111,7 +111,7 @@ export function SkillCard({ tree, skills, courses, tasks, files, today, toTasks,
       {finding ? <div key="find" className="skill-body" data-glide><FindSkill key={open} tree={tree} among={skills} label="Search the tree" autoFocus={open === 'find'} title="Ready to start" idle={ready} pick={(id) => {
         next.current = '.skill-find'
         go(id)
-      }} /></div> : <div key="body" className="skill-body" data-glide>
+      }} /></div> : (here || ready.length > 0) && <div key="body" className="skill-body" data-glide>
         {!here && ready.length > 0 && <button key="ready" className="skill-row" data-glide onClick={() => {
           next.current = '.skill-found button'
           setOpen('ready')
@@ -123,7 +123,7 @@ export function SkillCard({ tree, skills, courses, tasks, files, today, toTasks,
           }}>
             <input name="name" autoFocus onFocus={(e) => e.target.select()} defaultValue={here.name} maxLength={200} required pattern=".*\S.*" autoComplete="off" aria-label="Name" />
           </Form>
-        ) : <h2 key="title"><span key={here.id + here.name} data-glide>{here.name}</span></h2>)}
+        ) : <h2 key="title" data-glide><span key={here.id + here.name} data-glide>{here.name}</span></h2>)}
         {here && (
           <p key={`kind ${here.id} ${about}`} className="skill-kind" data-glide>{about.map((text) => <span key={text}>{text}</span>)}</p>
         )}
