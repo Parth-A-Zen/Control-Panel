@@ -27,22 +27,24 @@ function meaning(kind: Kind, { pieces, day, time, area, length, repeat, book, ..
 export function Capture({ books, now, update, ref }: Pick<State, 'books'> & {
   now: Date
   update: (change: (state: State) => State) => void
-  /** Opens it. */
-  ref: Ref<() => void>
+  /** Opens it, for an hour of today if one is given. */
+  ref: Ref<(at?: string) => void>
 }) {
   const box = useRef<HTMLDialogElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const [text, setText] = useState('')
+  const [at, setAt] = useState('')
   /** Words that were turned back into text. They stay that for as long as they are there. */
   const [plain, setPlain] = useState<string[]>([])
   const [said, setSaid] = useState('')
   const today = dayKey(now)
-  const task = useMemo(() => readCapture(text, now, books, plain), [text, now, books, plain])
+  const task = useMemo(() => readCapture(text, now, books, plain, at), [text, now, books, plain, at])
   const found = task.pieces.map(({ kind, words }) => ({ kind, words, meant: meaning(kind, task, books, today) }))
 
   // The browser closes it with Escape, and gives the focus back.
-  useImperativeHandle(ref, () => () => {
+  useImperativeHandle(ref, () => (at = '') => {
     if (box.current!.open) return
+    setAt(at)
     setSaid('')
     box.current!.showModal()
     field.current!.select() // what was left here is still there, and typing replaces it
@@ -63,6 +65,7 @@ export function Capture({ books, now, update, ref }: Pick<State, 'books'> & {
     // On top, so that the last one is the first to be seen in the Inbox.
     update((s) => addTask(s, { ...rest, id, book: (s.books.find((b) => b.id === book) ?? s.books[0]).id }, s.tasks[0]?.id))
     type('')
+    setAt('')
     setSaid(`Saved “${rest.title}” ${rest.day ? `for ${dayText(rest.day, today)}` : 'in the Inbox'}`)
   }
 
@@ -86,10 +89,11 @@ export function Capture({ books, now, update, ref }: Pick<State, 'books'> & {
           <button
             key={kind}
             data-glide
-            aria-label={`${name}. Keep “${words}” as text`}
-            title={`Keep “${words}” as text`}
+            aria-label={words ? `${name}. Keep “${words}” as text` : `${name}. Remove`}
+            title={words ? `Keep “${words}” as text` : 'Remove'}
             onClick={() => {
-              setPlain([...plain, words.trim().replace(/\s+/g, ' ').toLowerCase()])
+              if (words) setPlain([...plain, words.trim().replace(/\s+/g, ' ').toLowerCase()])
+              else setAt('')
               field.current!.focus()
             }}
           >

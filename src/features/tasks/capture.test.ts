@@ -57,6 +57,19 @@ test('a time without a day is today, or tomorrow when it has passed', () => {
   ]) assert.equal(at(words), moment, words)
 })
 
+test('an hour that was picked is today, also when it has passed, until the words say otherwise', () => {
+  const at = (text: string) => {
+    const { title, day, time, pieces } = readCapture(text, NOW, BOOKS, [], '09:00')
+    return [title, day, time, pieces.map((p) => p.kind).join()]
+  }
+  assert.deepEqual(at(''), ['', '2026-12-31', '09:00', 'time'])
+  assert.deepEqual(at('Call mum'), ['Call mum', '2026-12-31', '09:00', 'time'])
+  assert.deepEqual(at('Call mum tomorrow'), ['Call mum', '2027-01-01', '09:00', 'day,time'])
+  assert.deepEqual(at('Call mum 9:30'), ['Call mum', '2027-01-01', '09:30', 'time'])
+  assert.deepEqual(at('tomorrow'), ['tomorrow', '2026-12-31', '09:00', 'time'])
+  assert.deepEqual(readCapture('Call mum remind 10m', NOW, BOOKS, [], '09:00').remind, 10)
+})
+
 test('lengths', () => {
   const length = (words: string) => read(`Call ${words}`).length
   assert.deepEqual(['15m', '1h', '1h30', '1h30m', '1 h 30', '30 min', '45 minutes', '2 hours', '1.5h', '1 hour 15 min', '1 hour and 15 minutes', 'for 20 mins', '24h'].map(length), [15, 60, 90, 90, 90, 30, 45, 120, 90, 75, 75, 20, 1440])

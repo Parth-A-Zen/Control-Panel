@@ -1,5 +1,7 @@
 import type { Feature } from '../../feature.ts'
-import type { TodayData } from './rules.ts'
+
+/** The scratch note, which is a widget. The panels are those of a page for today, which is gone. They stay in the data as they are, also for versions that still have it. */
+type TodayData = { note: string; panels: { id: string; on: boolean; wide: boolean }[] }
 
 const first: TodayData = {
   note: '',

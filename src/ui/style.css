@@ -84,14 +84,13 @@ button:disabled { opacity: 0.35; cursor: default; }
 .quiet:hover:enabled { background: var(--well); color: var(--ink); }
 .quiet[aria-pressed='true'] { background: var(--metal); color: var(--lit-ink); }
 :focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
-.problem + .band { margin-top: var(--gap); }
 .empty { color: var(--muted); max-width: 45ch; }
 /* Not with :has(), which made the browser work out the style of the whole page again at every letter typed. */
 [data-fading] body :not(label[data-choice='Theme'], label[data-choice='Glow']) { transition: none; }
 
 /* Things come, go and move by moves.ts. --from is how far off something starts, and a word cannot move unless it is a block. */
 @property --from { syntax: '*'; inherits: false; }
-.page > *, .page main > *, .plate > *, .band > *, li, .problem { --from: 0rem -0.75rem; }
+.page > *, .page main > *, .plate > *, li, .problem { --from: 0rem -0.75rem; }
 .page > * { display: flow-root; --from: 0rem 2.5rem; }
 .toast, .skill-card { --from: 0rem 2rem; }
 :is(.page, .dock) [data-order] { --from: 2rem 0rem; }
@@ -156,29 +155,29 @@ button:disabled { opacity: 0.35; cursor: default; }
 .ridge:has(.ridge-mid) { --drift: -110px; }
 .ridge:has(.ridge-near) { --drift: -210px; }
 
-/* The day band: the one loud thing on the page. */
-.band { max-width: 70rem; margin: var(--top) auto 0; width: calc(100% - 2 * var(--gap)); position: relative; isolation: isolate; color: var(--band-ink); border-radius: var(--round); padding: var(--pad) var(--pad) 3.25rem; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 1.5rem; }
-.band h1 { font-size: clamp(1.625rem, 3.4vw, 2.5rem); line-height: 1.1; text-wrap: balance; color: #ecd29c; }
-.band button { background: var(--band-idle); box-shadow: 0 0.25rem 0 var(--band-low); color: var(--band-ink); }
-.hours { grid-column: 1 / -1; position: relative; display: grid; grid-template-columns: repeat(24, 1fr); height: 2.25rem; }
-.hours button { position: relative; min-height: 0; padding: 0; border-radius: 0.625rem; background: var(--band-idle); border: solid var(--band); border-width: 0 2px; box-shadow: none; opacity: 1; }
-.hours button[data-past='true'] { background: color-mix(in srgb, var(--lamp) 45%, var(--band)); }
-.hours button:hover:enabled { background: var(--band-ink); }
-.hours span { position: absolute; top: calc(100% + 0.5rem); left: 0.25rem; font-size: 0.875rem; font-weight: 500; white-space: nowrap; color: #d2cab8; }
+/* The date at the top of Home, over the hours of the day. */
+.day-head { display: grid; gap: 1.75rem; padding-bottom: 1.75rem; margin-bottom: -1.5rem; }
+.day-head h1 { font-size: clamp(1.75rem, 4.5vw, 2.75rem); line-height: 1.1; text-wrap: balance; }
+.hours { position: relative; display: grid; grid-template-columns: repeat(24, 1fr); height: 2.5rem; }
+/* The gaps between them belong to them too. */
+.hours button { position: relative; min-width: 0; min-height: 0; padding: 0; border: solid transparent; border-width: 0 2px; border-radius: 0.75rem; background: var(--plate) padding-box; box-shadow: none; }
+.hours button[data-past='true'] { background-color: color-mix(in srgb, var(--lamp) 30%, var(--plate)); }
+.hours button:hover { background-color: var(--line); }
+.hours button:active { transform: none; }
+.hours span { position: absolute; top: calc(100% + 0.5rem); left: 0.125rem; font-size: 0.875rem; font-weight: 500; white-space: nowrap; color: var(--muted); }
 .hours i { position: absolute; z-index: 1; pointer-events: none; }
-.lamp { transition: background-color 0.15s, border-color 0.15s; top: 50%; width: 1rem; height: 1rem; margin: -0.5rem; rotate: 45deg; border-radius: 0.25rem; background: var(--lamp); border: 2px solid var(--band); }
-.lamp[data-done='true'] { background: var(--band); border-color: var(--band-ink); }
-.needle { top: -0.5rem; bottom: -0.5rem; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--lamp); outline: 2px solid var(--band); }
+.lamp { transition: background-color 0.15s, border-color 0.15s; top: 50%; width: 1rem; height: 1rem; margin: -0.5rem; rotate: 45deg; border-radius: 0.25rem; background: var(--lamp); border: 2px solid var(--wall); }
+.lamp[data-done='true'] { background: var(--wall); border-color: var(--muted); }
+/* Its colour comes from calendar.css. */
+.hours .hours-event { z-index: 0; bottom: 0.25rem; min-width: 0.375rem; height: 0.375rem; border-radius: 1rem; background: var(--event); }
+.needle { top: -0.375rem; bottom: -0.375rem; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--lamp); outline: 2px solid var(--wall); }
 
 .problem { max-width: 70rem; width: calc(100% - 2 * var(--gap)); margin: var(--top) auto 0; padding: 0.875rem 1.5rem; border-radius: var(--round); background: #f0a08a; color: #1d1408; font-weight: 600; }
 
-.board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); padding: var(--gap) var(--gap) 3rem; max-width: calc(70rem + 2 * var(--gap)); margin: 0 auto; }
 .plate, .week button, .note, .calendar, .day-panel { position: relative; isolation: isolate; }
 .plate { transition: border-radius 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); border-radius: var(--round); padding: var(--pad); min-height: 16rem; display: flex; flex-direction: column; gap: 1rem; }
 /* Apart from what is on it, so that it can change size on its own. */
-.plate::before, .band::before, .dock::before, .week button::before, .note::before, .calendar::before, .day-panel::before, .timeline-head::before, .card::before, .book::before { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: var(--plate); box-shadow: var(--sheets); }
-.band::before { background: var(--band); box-shadow: 0 0.375rem 0 var(--band-low), 0 1rem 0 -0.375rem var(--lower); }
-.plate[data-wide='true'] { grid-column: span 2; }
+.plate::before, .dock::before, .week button::before, .note::before, .calendar::before, .day-panel::before, .timeline-head::before, .card::before, .book::before { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: var(--plate); box-shadow: var(--sheets); }
 .plate-head { display: flex; align-items: center; gap: 0.25rem; margin-block: -0.5rem; }
 .plate-head h2 { flex: 1; }
 
@@ -227,8 +226,8 @@ input[type='checkbox']:checked { background: var(--lamp); border-color: var(--la
   background: none; color: inherit; text-align: left; font-weight: 400; font-size: 0.875rem;
 }
 .week button::before { background: transparent; box-shadow: inset 0 0 0 2px transparent; transition: background-color 0.15s, box-shadow 0.15s; }
-.week button:is(:hover, [aria-pressed='true'])::before { background: var(--well); }
-.week button[aria-pressed='true']::before { box-shadow: inset 0 0 0 2px var(--gold); }
+.week button:is(:hover, [aria-current])::before { background: var(--well); }
+.week button[aria-current]::before { box-shadow: inset 0 0 0 2px var(--gold); }
 .week b { display: block; font-size: 1.375rem; font-weight: 650; line-height: 1.25; }
 .week-task { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -335,14 +334,9 @@ input[type='checkbox']:checked { background: var(--lamp); border-color: var(--la
   .dock nav:has(> :nth-child(13)) { grid-template-columns: repeat(7, 1fr); }
   .dock nav > * { width: auto; }
 }
-@media (max-width: 75rem) {
-  .board { grid-template-columns: minmax(0, 1fr); }
-  .plate[data-wide] { grid-column: auto; min-height: 0; }
-}
 @media (max-width: 40rem) {
   :root { --gap: 0.75rem; --pad: 1.25rem; }
-  .band { gap: 1rem; }
-  .hours button { border-width: 0 1px; border-radius: 0.25rem; }
+  .hours button { border-width: 0 1px; border-radius: 0.375rem; }
   .add { flex-wrap: wrap; }
   .add input:first-child { flex-basis: 100%; }
   .add input:not(:first-child) { flex: 1; }

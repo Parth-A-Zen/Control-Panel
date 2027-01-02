@@ -1,6 +1,7 @@
 import { memo, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { dateOf, dayKey, monthGrid } from '../../../core/dates.ts'
 import { format, longDate } from '../../../ui/format.ts'
+import { go } from '../../../ui/nav.tsx'
 import type { Acts, Cal } from '../CalendarPage.tsx'
 import { Mark, keyOf } from '../items/ItemMark.tsx'
 import type { Item } from '../rules.ts'
@@ -49,7 +50,7 @@ export function Month({ cal }: { cal: Cal }) {
       </div>
       <DayPanel cal={cal} items={itemsOn(day)} titleInput={titleInput}>
         <h2><span key={day} data-order={day}><small>{day === today ? 'Today' : format(day, { weekday: 'long' })}</small>{format(day, { day: 'numeric', month: 'long' })}</span></h2>
-        <button className="open-day" onClick={() => cal.openDay(day)}>Open in Today</button>
+        <button className="open-day" onClick={() => go('/calendar/day')}>Open day</button>
       </DayPanel>
     </>
   )

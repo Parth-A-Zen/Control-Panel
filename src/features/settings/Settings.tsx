@@ -3,7 +3,6 @@ import { LAMPS, SPACINGS, THEMES, type State } from '../../core/state.ts'
 import { StorageSettings } from '../../storage/StorageSettings.tsx'
 import { Icon } from '../../ui/icons.tsx'
 import { PAGES, PageLink } from '../../ui/nav.tsx'
-import { PANELS, knownPanels, movePanel, type Panel } from '../today/rules.ts'
 import { FIRST, GROWTHS, LEAVES, ORIGINS, addFirst, originAt } from '../tree/rules.ts'
 import './settings.css'
 
@@ -13,13 +12,10 @@ const MINI_LEAVES = [[62, 71, -80], [92, 56, 15], [40, 77, 25], [106, 46, -95], 
 type Edit = (state: State) => State
 type Props = { state: State; update: (change: Edit) => void; /** Offers undo. */ change: (what: string, change: Edit) => void }
 
-const iconOf = (path: string) => PAGES.find((p) => p.path === path)!.icon
-
 /** A new section is one more line here. Its id is what the address has after the #. */
 const SECTIONS: { id: string; name: string; icon: string; Section: (props: Props) => ReactNode }[] = [
   { id: 'general', name: 'General', icon: 'M12 4a8 8 0 100 16 8 8 0 000-16zM12 4v16M12 8.500h7M12 12h8M12 15.500h7', Section: General },
-  { id: 'today', name: 'Today', icon: iconOf('/today'), Section: Today },
-  { id: 'tree', name: 'Tree', icon: iconOf('/tree'), Section: Tree },
+  { id: 'tree', name: 'Tree', icon: PAGES.find((p) => p.path === '/tree')!.icon, Section: Tree },
   { id: 'storage', name: 'Storage', icon: 'M4 6.500c0-1.400 3.600-2.500 8-2.500s8 1.100 8 2.500-3.600 2.500-8 2.500-8-1.100-8-2.500zM4 6.500v11c0 1.400 3.600 2.500 8 2.500s8-1.100 8-2.500v-11', Section: StorageSettings },
 ]
 
@@ -81,31 +77,6 @@ function General({ state, update }: Props) {
         }}
       </Choice>
     </>
-  )
-}
-
-function Today({ state, update }: Props) {
-  const panels = knownPanels(state.panels)
-  const change = (id: Panel['id'], part: Partial<Panel>) =>
-    update((s) => ({ ...s, panels: s.panels.map((p) => (p.id === id ? { ...p, ...part } : p)) }))
-
-  return (
-    <fieldset>
-      <legend>Panels on Today</legend>
-      <ul className="panels">
-        {panels.map((p, i) => (
-          <li key={p.id}>
-            <label>
-              <input type="checkbox" checked={p.on} onChange={() => change(p.id, { on: !p.on })} />
-              {PANELS[p.id]}
-            </label>
-            <button className="quiet" aria-pressed={p.wide} aria-label={`${PANELS[p.id]}, wide`} onClick={() => change(p.id, { wide: !p.wide })}>Wide</button>
-            <button className="quiet" disabled={i === 0} aria-label={`Move ${PANELS[p.id]} up`} onClick={() => update((s) => movePanel(s, p.id, -1))}>↑</button>
-            <button className="quiet" disabled={i === panels.length - 1} aria-label={`Move ${PANELS[p.id]} down`} onClick={() => update((s) => movePanel(s, p.id, 1))}>↓</button>
-          </li>
-        ))}
-      </ul>
-    </fieldset>
   )
 }
 
