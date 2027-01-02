@@ -345,7 +345,9 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
       }
     }
 
-    ctx.font = `500 ${rem * 0.9375}px 'Alegreya Sans', 'Segoe UI', sans-serif`
+    // In the dots of the page, as a font of another size is slow the first time, and the scale changes beside the panel.
+    ctx.setTransform(dpr, 0, 0, dpr, left, top)
+    ctx.font = `500 15px 'Alegreya Sans', 'Segoe UI', sans-serif`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     for (const layer of layers) {
@@ -354,15 +356,19 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
         // The old name fades out before the new one fades in.
         const changing = l.was.name !== l.branch.name
         const { name } = changing && l.turned < 0.5 ? l.was : l.branch
-        const named = l.named * (changing ? Math.abs(1 - 2 * l.turned) : 1)
+        // So does one that goes to another side, which would cross what it belongs to.
+        const aside = Math.max(Math.abs(l.now[SHAPE.side]), Math.abs(l.now[SHAPE.side + 1]))
+        const named = l.named * (changing ? Math.abs(1 - 2 * l.turned) : 1) * clamp(2 * aside - 1)
         let width = widths.get(name)
-        if (width === undefined) widths.set(name, (width = ctx.measureText(name).width / rem))
+        if (width === undefined) widths.set(name, (width = ctx.measureText(name).width / 16))
         const at = nameAt(l.now[SHAPE.side], l.now[SHAPE.side + 1], l.now[SHAPE.size] * (1 + 0.16 * l.lit) * rem, (width + 1) * rem, rem)
-        const [x, y] = [within(l.now[12] + at.x, (width + 1) * rem, room.w), l.now[13] + at.y]
+        const tip = l.now[12]
+        // One that is off the side takes its name along, or the names would pile up at the edge.
+        const [x, y] = [within(tip + at.x, (width + 1) * rem, room.w) + tip - within(tip, 0, room.w), l.now[13] + at.y].map((n) => n * scale)
         ctx.globalAlpha = l.now[SHAPE.alpha] * Math.min(1, named * 1.6)
         ctx.fillStyle = css(colours.wall)
         ctx.beginPath()
-        ctx.roundRect(x - (width / 2 + 0.5) * rem, y - 0.625 * rem, (width + 1) * rem, 1.25 * rem, 0.625 * rem)
+        ctx.roundRect(x - (width / 2 + 0.5) * 16, y - 10, (width + 1) * 16, 20, 10)
         ctx.fill()
         ctx.globalAlpha = l.now[SHAPE.alpha] * named
         ctx.fillStyle = css(mix(colours.muted, colours.ink, l.lit))
@@ -569,6 +575,10 @@ export function painter(canvas: HTMLCanvasElement, tree: HTMLElement) {
       rested = false
       show([...leaving, ...staying])
       wake()
+      // What has the focus goes along with its node, or its outline would wait at the end of the way.
+      const held = document.activeElement?.closest('.tree button')
+      const on = held && byId.get(held.id.slice('skill-'.length))
+      if (on && !calm.matches) held.animate([{ translate: [0, 1].map((i) => `${(on.from[12 + i] - on.to[12 + i]) * view.scale}px`).join(' ') }, { translate: '0px' }], { duration: MOVE, easing: 'cubic-bezier(0.65, 0, 0.35, 1)' }) // as ease()
     },
     link(next: [Id, Id][]) {
       const old = new Map(links.map((l) => [`${l.from} ${l.to}`, l]))

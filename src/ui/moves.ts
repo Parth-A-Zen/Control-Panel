@@ -101,6 +101,8 @@ function pieces(some: Iterable<Element> = scope ? [scope] : document.body.childr
 
 const outside = (el: Element) => !!scope && el.isConnected && !scope.contains(el)
 
+/** Cuts off nothing, and keeps the room for the scrollbar. */
+const uncut = (el: HTMLElement) => ({ overflow: 'visible', paddingRight: `calc(${getComputedStyle(el).paddingRight} + ${el.offsetWidth - el.clientWidth}px)` })
 const fits = (el: Element) => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth
 
 function look() {
@@ -239,11 +241,11 @@ function glide(was: Map<HTMLElement, Seen>) {
     const { x, y } = shift(old, is, last && next && shift(last, next))
     const moves = Math.abs(x) > 0.5 || Math.abs(y) > 0.5
     // Where the edge comes in from further out, what it goes over is there until then, with room kept for the scrollbar that comes after.
-    const wide = el.matches(EDGES) && (is.height < old.height || is.width < old.width) && !el.scrollTop && { overflow: 'visible', paddingRight: `calc(${getComputedStyle(el).paddingRight} + ${el.offsetWidth - el.clientWidth}px)` }
+    const wide = el.matches(EDGES) && (is.height < old.height || is.width < old.width) && !el.scrollTop && uncut(el)
     // Adding to a place of its own is something only the processor can do, so that is kept for those that have one.
     return { el, is, old, x, y, moves, wide, composite: moves && getComputedStyle(el).translate !== 'none' ? 'add' as const : 'replace' as const }
   })
-  const fitting = fitted.filter((el) => el.isConnected && fits(el))
+  const fitting = fitted.filter((el) => el.isConnected && fits(el)).map((el) => [el, uncut(el)] as const)
 
   for (const { el, is, old, x, y, moves, wide, composite } of stay) {
     if (wide) play(el, [wide, wide])
@@ -289,7 +291,7 @@ function glide(was: Map<HTMLElement, Seen>) {
       el.remove()
     }
   }
-  for (const el of fitting) if ([...running.keys(), ...leaving.keys()].some((one) => el.contains(one))) play(el, [{ overflow: 'visible' }, { overflow: 'visible' }])
+  for (const [el, open] of fitting) if ([...running.keys(), ...leaving.keys()].some((one) => el.contains(one))) play(el, [open, open])
   // Last, what is on its way out goes back to where it was on screen, as the pieces around it are now where they start from.
   const out = [...leaving.keys()].filter((el) => !outside(el))
   for (const el of out) el.style.inset = '0 auto auto 0'

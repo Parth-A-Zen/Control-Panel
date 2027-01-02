@@ -72,7 +72,7 @@
 
 .skill-proof small { display: block; }
 .skills .skill-proof .skill-row { flex: 1; min-width: 0; margin: 0; }
-.skill-proof .skill-form { flex: 1; padding: 0.375rem 0.625rem 0.75rem; }
+.skill-courses .skill-form { flex: 1; padding: 0.375rem 0.625rem 0.75rem; }
 .skill-courses li { display: flex; align-items: center; }
 .skill-courses { display: grid; gap: 0.25rem; margin: 0 -0.625rem; }
 .skill-courses :is(a, p) { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.75rem; padding: 0.375rem 0.625rem; border-radius: 1rem; color: inherit; text-decoration: none; line-height: 1.25; }
@@ -137,7 +137,7 @@
 .skills .skill-tabs button { min-height: 2.5rem; }
 .skills .skill-tabs button:hover { background: var(--low); }
 .skills .skill-tabs button[aria-pressed='true'] { background: var(--metal); color: var(--lit-ink); }
-.skill-panel .skill-body { flex: 1 1 0; align-content: start; gap: 1rem; min-height: 0; margin: 0.75rem -1.25rem 0; padding: 0.5rem 1.25rem 1.5rem; border-radius: 0 0 var(--round) var(--round); }
+.skill-panel .skill-body { flex: 1 1 0; align-content: start; gap: 1rem; min-height: 0; margin: 0.75rem -1.25rem 0; padding: 0.5rem 0.9375rem 1.5rem 1.25rem; scrollbar-gutter: stable; border-radius: 0 0 var(--round) var(--round); }
 .skill-body > section { min-width: 0; }
 
 .skill-tasks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.125rem; }
