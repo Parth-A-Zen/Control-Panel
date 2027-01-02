@@ -1,6 +1,6 @@
 # Control Panel
 
-A personal management system. So far, in the browser: Home (widgets you arrange yourself), Today, Tasks (N adds one from any page, in plain words such as "Pay rent tomorrow 5pm"), Habits (one streak for all of them, with yes or no, amounts, times a week and things to avoid), Finance (what came in, went out and is left each month), Calendar (month, week and day, with types of events in their own colours), Files (real files in a folder on your computer), Tools (a whiteboard, notes and shortcuts to websites), Analytics (how it all goes, by week, month or year), Achievements (a wall for your posters and texts, which you can zoom), LMS (your courses with links to YouTube and other sites, notes, review questions and files on each lecture, and how far each one is, with space for lectures you do not have yet) and the Tree (branches such as Tech with the directions they grow in, skill sets, and skills to learn, put in each other as you like, each skill with a level, a learning path with a timeline, whose steps can be added to Tasks, skills to learn first, proof of the level, and history; each of them opens a panel with its tasks, its links, files, courses and note, and how it goes).
+A personal management system. So far, in the browser: Home (the day: its date and hours, where a click on an hour adds a task, over widgets you arrange yourself), Tasks (N adds one from any page, in plain words such as "Pay rent tomorrow 5pm"), Habits (one streak for all of them, with yes or no, amounts, times a week and things to avoid), Finance (what came in, went out and is left each month), Calendar (month, week and day, with types of events in their own colours), Files (real files in a folder on your computer), Tools (a whiteboard, notes and shortcuts to websites), Analytics (how it all goes, by week, month or year), Achievements (a wall for your posters and texts, which you can zoom), LMS (your courses with links to YouTube and other sites, notes, review questions and files on each lecture, and how far each one is, with space for lectures you do not have yet) and the Tree (branches such as Tech with the directions they grow in, skill sets, and skills to learn, put in each other as you like, each skill with a level, a learning path with a timeline, whose steps can be added to Tasks, skills to learn first, proof of the level, and history; each of them opens a panel with its tasks, its links, files, courses and note, and how it goes).
 
 ```
 npm install
@@ -52,7 +52,7 @@ To add a section to Analytics, put an `insight.tsx` in the feature's folder, wit
 1. In the feature's folder, add `widget.tsx` with a `Widget` (see `features/home/widget.ts`): an id, a name, an icon, its sizes with the usual one first, and `draw`, which gets the app and the size it has.
 2. Add it to the list in `widgets.ts`.
 
-Sizes are columns (of 4) by rows. Home does the rest: the place in the gallery, docking, resizing, keyboard and phone. Do not change an id later, as it is in people's saved data.
+Sizes are columns (of 4) by rows. Home does the rest: the place in the gallery, docking, resizing, keyboard and phone. Do not change an id later, as it is in people's saved data. The date and hours above the widgets are not one of them, and always stay (`features/today/DayHead.tsx`).
 
 ## Where data is kept
 

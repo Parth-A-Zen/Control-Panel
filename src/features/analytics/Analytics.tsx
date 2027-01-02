@@ -91,7 +91,7 @@ export function Analytics({ state, today }: { state: State; today: string }) {
         </section>
       ))}
       {!sections.length && (current ? (
-        <PageLink className="start" href="/today">
+        <PageLink className="start" href="/home">
           Finish one thing, and it shows here
         </PageLink>
       ) : <p key={by} className="empty">Nothing in this {by}</p>)}

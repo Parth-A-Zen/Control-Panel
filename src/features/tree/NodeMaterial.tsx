@@ -98,7 +98,7 @@ export function NodeMaterial({ here: { id, name, links = [], files: linked = [],
         e.target.value = '' // so that the same file can be chosen again
         close()
       }} />
-      {/* Saved as it is typed, like the note on Today. */}
+      {/* Saved as it is typed, like the note on Home. */}
       <textarea key="note" className="skill-words" data-glide rows={3} value={note} placeholder="Write a note" aria-label={`Note on ${name}`} onChange={(e) => { const note = e.target.value || undefined; edit('', (all) => changeSkill(all, id, { note })) }} onKeyDown={(e) => {
         if (e.key !== 'Escape') return
         e.stopPropagation()

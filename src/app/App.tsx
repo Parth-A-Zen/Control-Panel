@@ -14,8 +14,7 @@ import { Capture } from '../features/tasks/Capture.tsx'
 import { Reminders } from '../features/tasks/Reminders.tsx'
 import { AllTasks } from '../features/tasks/Tasks.tsx'
 import { tasksFor } from '../features/tasks/rules.ts'
-import { Today } from '../features/today/Today.tsx'
-import type { Change, Update, View } from '../features/today/TodayPanels.tsx'
+import { DayHead } from '../features/today/DayHead.tsx'
 import { Tools } from '../features/tools/Tools.tsx'
 import { Tree } from '../features/tree/Tree.tsx'
 import { originAt } from '../features/tree/rules.ts'
@@ -38,6 +37,9 @@ const lms = import('../features/lms/Lms.tsx').then((m) => void (Lms = m.Lms))
 let Wall: typeof import('../features/wall/Wall.tsx').Wall | undefined
 const wall = import('../features/wall/Wall.tsx').then((m) => void (Wall = m.Wall))
 
+type Update = (change: (state: State) => State) => void
+/** Makes a change and offers to undo it. */
+type Change = (what: string, change: (state: State) => State) => void
 type Undo = { what: string; before: State }
 /** Deleted files are still in the trash of the folder after a reload, so bringing them back is still on offer. */
 const UNDO = 'control-panel-undo'
@@ -69,22 +71,17 @@ export function App() {
   const [first] = useState(start)
   const [state, setState] = useState(first.state)
   const [problem, setProblem] = useState(first.problem)
-  const [picked, setPicked] = useState<string | null>(null)
   const [undo, setUndo] = useState(lastUndo)
-  const [time, setTime] = useState('')
   const [dockOpen, setDockOpen] = useState(false)
   /** In the calendar. */
   const [chosen, setChosen] = useState<string | null>(null)
-  const openCapture = useRef<() => void>(null)
-  /** The field on Today, if that is on screen. */
-  const titleInput = useRef<HTMLInputElement>(null)
+  const openCapture = useRef<(at?: string) => void>(null)
   const arrived = useRef(false)
   const fading = useRef(0)
   const now = useNow()
   const [, setLoaded] = useState(0)
   useEffect(() => [lms, wall].forEach((page) => void page.then(() => setLoaded((n) => n + 1))), [])
   const today = dayKey(now)
-  const day = picked ?? today
 
   /** On screen at once. Gives back when it is saved. */
   const store = (change: (state: State) => State) => {
@@ -174,11 +171,15 @@ export function App() {
     return () => removeEventListener('focus', onFocus)
   }, [page.path])
 
-  const capture = () => {
+  const capture = (at?: string) => {
     setDockOpen(false)
-    openCapture.current!()
+    openCapture.current!(at)
   }
-  // The calendar opens on today, unless the dock asks for another day.
+  const openDay = (d: string) => {
+    setChosen(d === today ? null : d)
+    go('/calendar/day')
+  }
+  // The calendar opens on today, unless another day is asked for.
   useEffect(() => {
     if (!page.view) setChosen(null)
   }, [page])
@@ -225,7 +226,6 @@ export function App() {
     root.style.setProperty('--origin', `${from.x * 100}% ${from.y * 100}%`)
   }, [state.theme, state.lamp, state.spacing, state.origin])
 
-  const view: View = { state, update, day, today, pick: (d) => setPicked(d === today ? null : d) }
   const nowTime = now.toTimeString().slice(0, 5)
   const todays = tasksFor(state.tasks, today, today)
   const next = todays.find((t) => !t.done && t.time >= nowTime)
@@ -244,18 +244,17 @@ export function App() {
       <div className="page">
        {/* The tree moves by itself, and would not stay fixed to the screen inside something that glides. */}
        <div key={page.path} data-order={page.name === 'Tree' ? undefined : PAGES.findIndex((p) => p.path === page.path)}>
-        {page.name === 'Home' && <Home widgets={WIDGETS} app={{ state, day, today, change, update, openDay: (d) => { view.pick(d); go('/today') }, addTask: capture }} />}
-        {page.name === 'Tasks' && <AllTasks state={state} today={today} update={update} change={change} look={store} pick={(d) => { view.pick(d); go('/today') }} />}
+        {page.name === 'Home' && <Home widgets={WIDGETS} app={{ state, today, change, update, openDay, addTask: () => capture() }}><DayHead state={state} now={now} add={capture} /></Home>}
+        {page.name === 'Tasks' && <AllTasks state={state} today={today} update={update} change={change} look={store} pick={openDay} />}
         {page.name === 'Habits' && <Habits habits={state.habits} today={today} change={change} />}
         {page.name === 'Finance' && <Finance finance={state.finance} today={today} change={change} />}
-        {page.view && <CalendarPage view={page.view} state={state} now={now} chosen={chosen} setChosen={setChosen} change={change} update={update} openDay={(d) => { view.pick(d); go('/today') }} />}
+        {page.view && <CalendarPage view={page.view} state={state} now={now} chosen={chosen} setChosen={setChosen} change={change} update={update} />}
         {page.name === 'Files' && <Files state={state} today={today} change={change} update={update} arrive={arrive} tell={setProblem} />}
         {page.name === 'Tools' && <Tools state={state} change={change} />}
         {page.name === 'Analytics' && <Analytics state={state} today={today} />}
         {page.name === 'Achievements' && Wall && <Wall state={state} today={today} change={change} arrive={arrive} tell={setProblem} />}
         {page.name === 'LMS' && Lms && <Lms courses={state.courses} today={today} files={state.files} folders={state.folders} tell={setProblem} change={change} update={update} look={arrive} />}
         {page.name === 'Tree' && <Tree leaves={state.leaves} growth={state.growth} origin={state.origin} skills={state.skills} courses={state.courses} tasks={state.tasks} files={state.files} books={state.books} today={today} change={change} update={update} arrive={arrive} tell={setProblem} />}
-        {page.name === 'Today' && <Today {...view} now={now} time={time} setTime={setTime} titleInput={titleInput} change={change} />}
         {page.name === 'Settings' && <Settings state={state} update={update} change={change} />}
        </div>
       </div>
@@ -293,8 +292,8 @@ export function App() {
         state={state}
         today={today}
         day={chosen ?? today}
-        pick={(d) => { setChosen(d === today ? null : d); go('/calendar/day') }}
-        capture={capture}
+        pick={openDay}
+        capture={() => capture()}
         open={dockOpen}
         setOpen={setDockOpen}
       />

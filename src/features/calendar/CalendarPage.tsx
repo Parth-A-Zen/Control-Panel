@@ -29,8 +29,6 @@ type Props = {
   /** Makes a change and offers to undo it. */
   change: (what: string, change: (state: State) => State) => void
   update: (change: (state: State) => State) => void
-  /** Opens a day in Today. */
-  openDay: (day: string) => void
 }
 
 /** Always the same functions, so that parts which get them can skip being drawn again. */
@@ -63,7 +61,6 @@ export type Cal = Acts & {
   jump: number
   /** The field in the panel. */
   titleInput: RefObject<HTMLInputElement | null>
-  openDay: (day: string) => void
 }
 
 /** Too narrow for the small calendar beside the hours. Not in the styles, or moves.ts could not see the change coming. */
@@ -75,7 +72,7 @@ const watchNarrow = (tell: () => void) => {
 
 const PAGE = { month: Month, week: Week, day: Day }
 
-export function CalendarPage({ view, state, now, chosen, setChosen, change, update, openDay }: Props) {
+export function CalendarPage({ view, state, now, chosen, setChosen, change, update }: Props) {
   const today = dayKey(now)
   const day = chosen ?? today
   const pick = (d: string) => {
@@ -196,7 +193,7 @@ export function CalendarPage({ view, state, now, chosen, setChosen, change, upda
 
   const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i))
   const cal: Cal = {
-    ...steady, day, today, now, drag, add, openDay, acts: steady, week, jump, titleInput,
+    ...steady, day, today, now, drag, add, acts: steady, week, jump, titleInput,
     tasks: state.tasks,
     itemsOn: on, types, usual,
     draft: card && !card.id ? { ...card.values, ...timesOf(card.values), id: '', done: false, type: card.values.kind === 'event' ? typeOf(types, card.values.type, usual.id) : undefined } : null,

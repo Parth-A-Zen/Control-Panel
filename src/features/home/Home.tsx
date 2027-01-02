@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { follow } from '../../ui/followPointer.ts'
 import { CLOSE, Icon, PLUS } from '../../ui/icons.tsx'
 import { Moves, calm } from '../../ui/moves.ts'
@@ -24,8 +24,8 @@ const onPhone = (heard: () => void) => {
 /** What it would be if let go now. Something held has a `box`; something being resized has a `size`. */
 type Trial = { id: string; before: string | null; box?: { width: number; height: number }; size?: Size }
 
-/** A grid of widgets. It knows nothing about any of them but what is in widget.ts. */
-export function Home({ app, widgets }: { app: App; widgets: readonly Widget[] }) {
+/** A grid of widgets, under a heading that always stays. It knows nothing about any of them but what is in widget.ts. */
+export function Home({ app, widgets, children }: { app: App; widgets: readonly Widget[]; children: ReactNode }) {
   const columns = useSyncExternalStore(onPhone, () => phone.matches) ? 1 : COLUMNS
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -253,7 +253,7 @@ export function Home({ app, widgets }: { app: App; widgets: readonly Widget[] })
   return (
     <main className="home" data-editing={editing}>
       <Moves when={JSON.stringify([editing, adding, columns, trial?.id, [...placed.values()]])} />
-      <h1 className="sr-only">Home</h1>
+      {children}
       <div ref={grid} className="widgets" data-first={first} data-holding={!!held}>
         {order.map(widget)}
         {held && <i className="dock-here" data-glide style={place(held)} />}

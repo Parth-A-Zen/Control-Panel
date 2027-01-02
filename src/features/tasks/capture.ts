@@ -120,8 +120,10 @@ function look(text: string, now: Date, books: Book[], plain: string[]): Found[] 
   return found
 }
 
-/** Understands what was typed. The same words, moment and books always give the same. */
-export function readCapture(text: string, now: Date, books: Book[], plain: string[] = []): Captured {
+/** Understands what was typed. The same words, moment and books always give the same. `at` is an hour of today that was picked, for when no words say a time. Its piece has no words. */
+export function readCapture(text: string, now: Date, books: Book[], plain: string[] = [], at = ''): Captured {
+  const today = dayKey(now)
+  const picked: Piece[] = at ? [{ kind: 'time', words: '' }] : []
   const all = look(text, now, books, plain)
   const nothing = (from: number, to: number) => /^[\s,.;]*$/.test(text.slice(from, to))
   /** How many pieces follow one another at the start, and the first of those at the end. */
@@ -133,18 +135,18 @@ export function readCapture(text: string, now: Date, books: Book[], plain: strin
     !kept && (where === 'any' || (i >= end && (where !== 'beside' || all.length - end > 1)) || (i < start && (where === 'edge' || start > 1)))
   // Of two days the last one is meant: "Prepare for today tomorrow".
   const used = new Map(all.filter(counts).map((f) => [f.kind, f]))
-  if (!used.has('day') && !used.has('time') && !used.has('repeat')) used.delete('remind') // there is nothing for it to come before
+  if (!at && !used.has('day') && !used.has('time') && !used.has('repeat')) used.delete('remind') // there is nothing for it to come before
 
   let title = text
   for (const { from, to } of [...used.values()].sort((a, b) => b.from - a.from)) title = `${title.slice(0, from)} ${title.slice(to).replace(/^[,.;]/, '')}`
   if (used.size) title = title.replace(/\s+/g, ' ').replace(/^[\s,;]+|[\s,;]+$/g, '')
-  if (!title.trim()) return { title: text.trim(), day: '', time: '', area: '', pieces: [] }
+  if (!title.trim()) return { title: text.trim(), day: at && today, time: at, area: '', pieces: picked }
 
   const valueOf = <T>(kind: Kind) => used.get(kind)?.value as T | undefined
-  const time = valueOf<string>('time') ?? ''
-  const today = dayKey(now)
+  const said = valueOf<string>('time')
+  const time = said ?? at
   /** The first day on which this time is still to come. */
-  const least = time && time < `${pad(now.getHours())}:${pad(now.getMinutes())}` ? addDays(today, 1) : today
+  const least = said && said < `${pad(now.getHours())}:${pad(now.getMinutes())}` ? addDays(today, 1) : today
   const repeats = valueOf<(day: string) => Repeat>('repeat')
   const day = valueOf<string>('day') ?? (repeats ? nextDay(addDays(least, -1), repeats(least), least) : time ? least : '')
   return {
@@ -156,6 +158,6 @@ export function readCapture(text: string, now: Date, books: Book[], plain: strin
     length: valueOf<number>('length'),
     repeat: repeats?.(day),
     book: valueOf<string>('book'),
-    pieces: [...used.values()].sort((a, b) => a.from - b.from).map(({ kind, words }) => ({ kind, words })),
+    pieces: [...[...used.values()].sort((a, b) => a.from - b.from).map(({ kind, words }) => ({ kind, words })), ...(said ? [] : picked)],
   }
 }
