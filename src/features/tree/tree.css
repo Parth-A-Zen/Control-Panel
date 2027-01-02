@@ -4,11 +4,11 @@
 .skill-card > header { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 0.25rem; margin: 0 -0.625rem 0.25rem; }
 .skill-card nav { display: flex; min-width: 0; }
 .skill-card nav button { min-width: 0; min-height: 2.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.skill-card nav button:first-child { flex: none; }
+.skill-card nav button:nth-child(1 of :not([inert])) { flex: none; }
 .skills .skill-card .tile-more { position: static; flex: none; opacity: 1; }
 .skills .skill-card .panel { right: 0; left: auto; translate: 0; }
-/* Room around it, or what sticks out, such as an outline, would be cut off. */
-.skill-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; max-height: calc(100dvh - var(--top) - 9rem); margin: -0.375rem -1rem; padding: 0.375rem 1rem; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--low) transparent; }
+/* Room around it, or what sticks out, such as an outline, would be cut off. moves.ts moves the clip as the card changes size. */
+.skill-body { position: relative; clip-path: inset(0); display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; max-height: calc(100dvh - var(--top) - 9rem); margin: -0.375rem -1rem; padding: 0.375rem 1rem; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--low) transparent; }
 .skill-card h2 { overflow-wrap: anywhere; }
 .skill-kind { display: flex; flex-wrap: wrap; gap: 0 1rem; margin-top: -0.5rem; color: var(--muted); font-variant-numeric: lining-nums tabular-nums; }
 .skill-kind :first-child::first-letter { text-transform: uppercase; }
@@ -28,8 +28,8 @@
 .skill-card small { color: var(--muted); font-size: 0.9375rem; font-variant-numeric: lining-nums tabular-nums; }
 .skill-card small[data-late='true'], .skill-card small [data-late='true'] { color: var(--ink); font-weight: 700; }
 
-/* All that a skill can have. The card is wider while it shows. */
-.skill-card:has(.skill-details) { width: min(28rem, 100vw - 2rem); }
+/* All that a skill can have. The card is wider while it shows. What is on its way out does not count, or the card would change size again once it is gone. */
+.skill-card:has(.skill-details:not([inert], [inert] *)) { width: min(28rem, 100vw - 2rem); }
 .skill-details, .skill-details > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
 .skill-details { gap: 1.25rem; padding-top: 0.5rem; }
 .skill-choice { display: flex; gap: 0.25rem; margin-left: -0.625rem; }
@@ -122,8 +122,6 @@
 
 .skills .add { flex-wrap: wrap; }
 .skill-body + .add { margin-top: 0.75rem; }
-.skill-body:empty { display: none; }
-.skill-body:empty + .add { margin: 0; }
 .skills .add input:not([type='radio']) { flex: 1 1 0; }
 .skill-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
 .skills .skill-form :is(input:not([type='checkbox'], [type='radio']), select, textarea) { width: 100%; min-height: 2.75rem; padding: 0.5rem 1.125rem; border: 1px solid var(--line); border-radius: 1.25rem; background: var(--well); color: inherit; font: inherit; }
@@ -148,10 +146,10 @@
   .skills .skill-card .panel { top: auto; right: 3.25rem; bottom: -6rem; }
   :root:has(.toast:not([inert])) .skill-card { bottom: 5.5rem; }
   /* Low, so that the branches stay in sight. */
-  .skill-card:not(:has(.skill-form)) .skill-body { max-height: 9rem; }
-  .skill-card:has(.pips):not(:has(.skill-form, .skill-details)) .skill-body { max-height: 11.5rem; }
-  .skill-card:has(.skill-details) .skill-body { max-height: 60dvh; }
-  .skill-card:has(.skill-found) .skill-body { max-height: 40dvh; }
+  .skill-card:not(:has(.skill-form:not([inert], [inert] *))) .skill-body:not([inert]) { max-height: 9rem; }
+  .skill-card:has(.pips:not([inert], [inert] *)):not(:has(:is(.skill-form, .skill-details):not([inert], [inert] *))) .skill-body:not([inert]) { max-height: 11.5rem; }
+  .skill-card:has(.skill-details:not([inert], [inert] *)) .skill-body:not([inert]) { max-height: 60dvh; }
+  .skill-card:has(.skill-found:not([inert], [inert] *)) .skill-body:not([inert]) { max-height: 40dvh; }
   /* What grows behind the card can be scrolled up. */
   .skills { position: relative; }
   .skills::after { content: ''; position: absolute; top: 0; width: 1px; height: calc(100% + 17rem); }
