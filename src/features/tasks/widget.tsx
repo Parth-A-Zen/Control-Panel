@@ -12,19 +12,20 @@ export const tasks: Widget = {
   sizes: [[4, 2], [2, 2], [2, 3]],
   first: true,
   bare: true,
-  draw: ({ state, today, change, addTask, openDay }, { w, h }) => {
-    const all = tasksFor(state.tasks, today, today)
+  draw: ({ state, today, change, update, addTask }, { w, h }) => {
+    const tasks = tasksFor(state.tasks, today, today)
     const toggle = (t: Task) => change(toggleText(t, state.tasks, today), (s) => toggleTask(s, t.id, today))
-    const title = <h2><PageLink href="/today">Today</PageLink></h2>
+    // All is the one list that has what is left over and today, each with everything that can be done to it.
+    const all = { href: '/tasks', onClick: () => { if (state.openBook) update((s) => ({ ...s, openBook: '' })) } }
+    const title = <h2><PageLink {...all}>Today</PageLink></h2>
     const left = leftOver(state.tasks, today).length
-    // Not a link, as Today may still be on another day.
-    const more = left > 0 && <button key="left" className="quiet left-count" data-glide onClick={() => openDay(today)}><span key={left} data-glide>{left} left over</span></button>
+    const more = left > 0 && <PageLink key="left" {...all} className="left-count" data-glide><span key={left} data-glide>{left} left over</span></PageLink>
     if (w === 4)
       return (
         <>
           <div className="tiles-head">{title}{more}</div>
           <ul className="tiles">
-            {all.map((t) => (
+            {tasks.map((t) => (
               <li key={t.id}>
                 <button aria-pressed={!!t.done} aria-label={t.title} onClick={() => toggle(t)}>
                   {t.time && <span data-shown={!t.done}>{clockAt(t.time)}</span>}
@@ -38,7 +39,7 @@ export const tasks: Widget = {
         </>
       )
     // What is still open comes first, or finished tasks could take all the room.
-    const shown = [...all.filter((t) => !t.done), ...all.filter((t) => t.done)].slice(0, h === 2 ? 3 : 6)
+    const shown = [...tasks.filter((t) => !t.done), ...tasks.filter((t) => t.done)].slice(0, h === 2 ? 3 : 6)
     return (
       <>
         <div className="plate-head">{title}{more}<button className="quiet widget-add" aria-label="Add a task" onClick={addTask}><Icon path={PLUS} /></button></div>
@@ -55,7 +56,7 @@ export const tasks: Widget = {
             ))}
           </ul>
         ) : <p className="empty">Nothing planned.</p>}
-        {all.length > shown.length && <PageLink className="widget-more" href="/today">{all.length - shown.length} more</PageLink>}
+        {tasks.length > shown.length && <PageLink {...all} className="widget-more">{tasks.length - shown.length} more</PageLink>}
       </>
     )
   },

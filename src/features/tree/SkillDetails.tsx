@@ -9,15 +9,14 @@ import { download } from '../../storage/fileStore.ts'
 import { Preview } from '../files/Preview.tsx'
 import { sortItems, type StoredFile } from '../files/rules.ts'
 import { openable, siteOf } from '../lms/links.ts'
-import { countOf, percent, type Course } from '../lms/rules.ts'
 import { GRIP, dayText } from '../tasks/TaskParts.tsx'
 import type { Task } from '../tasks/rules.ts'
 import { addressOf } from '../tools/rules.ts'
 import { FindSkill } from './FindSkill.tsx'
 import type { EditSkills } from './SkillCard.tsx'
-import { DIFFICULTIES, MEANINGS, addTo, canNeed, changeIn, changeList, changeSkill, dropFrom, isLate, isLearned, monthsOf, needsOf, percentOf, putIn, timelineOf, toggleNeed, wayOn, linesOf, filled, type Direction, type Event, type Month, type Proof, type Resource, type Skill, type Skills, type Step } from './rules.ts'
+import { DIFFICULTIES, MEANINGS, addTo, canNeed, changeIn, changeList, changeSkill, dropFrom, isLate, isLearned, monthsOf, needsOf, percentOf, putIn, timelineOf, toggleNeed, wayOn, linesOf, filled, type Direction, type Event, type Month, type Proof, type Skill, type Skills, type Step } from './rules.ts'
 
-const OUT = 'M8 16L17 7M9.500 7H17v7.500'
+export const OUT = 'M8 16L17 7M9.500 7H17v7.500'
 const TASK = PAGES.find((p) => p.path === '/tasks')!.icon
 const NOTHING = { current: null }
 const DAYS = { type: 'date', min: '2000-01-01', max: '2999-12-31' }
@@ -25,80 +24,31 @@ const NAME = { maxLength: 200, required: true, pattern: '.*\\S.*', autoComplete:
 const textIn = (data: FormData, name: string) => String(data.get(name) ?? '').trim()
 const byDay = (step: Step, today: string) => (isLate(step, today) ? `Late, ${dayText(step.day!, today)}` : dayText(step.day!, today))
 
-/** How much of its path is done. */
-export function Completion({ steps, part }: { steps: Step[]; part: number }) {
+/** How far something is, such as how much of its path is done. */
+export function Far({ name, about, part }: { name: string; about: string; part: number }) {
   return (
     <p className="skill-far" data-glide>
-      <span>Completion</span> <small>{steps.filter((s) => s.done).length} of {steps.length} {steps.length === 1 ? 'step' : 'steps'}</small> <b>{percentOf(part)}%</b>
+      <span>{name}</span> <small>{about}</small> <b>{percentOf(part)}%</b>
       <i aria-hidden="true" style={{ '--part': part } as CSSProperties} />
     </p>
   )
 }
 
-/** The courses and the skill's own links. `more` goes after a link. */
-export function Resources({ links, courses, more }: { links: Resource[]; courses: Course[]; more?: (link: Resource) => ReactNode }) {
-  return (
-    <ul className="skill-courses" data-glide aria-label="Resources">
-      {courses.map((c) => {
-        const { done, all } = countOf([c])
-        return <li key={c.id} data-glide><PageLink href={`/lms#${c.id}`}><span>{c.title}</span><b>{percent(done, all)}%</b></PageLink></li>
-      })}
-      {links.map((link) => {
-        const url = openable(link)
-        return (
-          <li key={link.id} data-glide>
-            {url ? <a href={url} target="_blank" rel="noopener noreferrer"><span>{link.name || siteOf(url)}<span className="sr-only">, opens a new tab</span></span><Icon path={OUT} /></a> : <p>{link.name || link.url}</p>}
-            {more?.(link)}
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
-/** The next step to take. It opens the details. */
-export function NextStep({ steps, today, open }: { steps: Step[]; today: string; open: () => void }) {
-  const step = steps.find((s) => !s.done)
-  return step && (
-    <button className="skill-row" data-glide onClick={open}>
-      <small>Next</small>
-      <span key={step.id + step.name} data-glide>{step.name}</span>
-      {step.day && <small key={step.id + step.day} data-glide data-late={isLate(step, today)}>{byDay(step, today)}</small>}
-    </button>
-  )
-}
-
-/** All that a skill can have beside its name, level and note, to be changed in one place. */
-export function SkillDetails({ skill, courses, tasks, today, edit, toTasks }: { skill: Skill; courses: Course[]; tasks: Task[]; today: string; edit: EditSkills; toTasks: (id: string, step: Step) => void }) {
-  const { id, steps = [], links = [], start, finish, difficulty } = skill
-  /** Whose form is open: the id of a link, or 'plan' or 'link'. */
-  const [open, setOpen] = useState('')
+/** The learning path of a skill, as steps or on a line, and what belongs to its plan. */
+export function SkillPlan({ skill, tasks, today, edit, toTasks }: { skill: Skill; tasks: Task[]; today: string; edit: EditSkills; toTasks: (id: string, step: Step) => void }) {
+  const { id, steps = [], start, finish, difficulty } = skill
+  /** Whether the form for the start and finish is open. */
+  const [open, setOpen] = useState(false)
   const [asLine, setAsLine] = useState(false)
-  /** The id of what gets the focus once the page has changed. */
-  const next = useRef('')
+  const was = useRef(open)
   useEffect(() => {
-    if (next.current) document.getElementById(next.current)?.focus({ preventScroll: true })
-    next.current = ''
-  })
-  const close = () => {
-    next.current = `edit-${open}`
-    setOpen('')
-  }
+    if (was.current && !open) document.getElementById('edit-plan')?.focus({ preventScroll: true })
+    was.current = open
+  }, [open])
+  const close = () => setOpen(false)
   const line = timelineOf(skill, today)
   const inTasks = new Set(tasks.map((t) => t.id))
   const shown = asLine && line.length > 0
-
-  const linkForm = (link?: Resource) => (
-    <LinkForm key={link?.id ?? 'link'} link={link} close={close} save={(fields) => {
-      const saved = { ...link, id: link?.id ?? crypto.randomUUID(), ...fields }
-      edit('', (all) => changeList(all, id, 'links', (list) => (link ? changeIn(list, link.id, saved) : addTo(list, saved))))
-    }} remove={link && (() => {
-      next.current = 'edit-link'
-      setOpen('')
-      edit(`Deleted “${link.name || link.url}”`, (all) => changeList(all, id, 'links', (list) => dropFrom(list, link.id)))
-    })} />
-  )
-  const changed = links.find((l) => l.id === open)
 
   return (
     <div className="skill-details" data-glide onKeyDown={(e) => {
@@ -107,21 +57,11 @@ export function SkillDetails({ skill, courses, tasks, today, edit, toTasks }: { 
       close()
     }}>
       <Moves when={[open, shown].join()} />
-      <section aria-label="Difficulty">
-        <h3>Difficulty</h3>
-        <div className="skill-choice">
-          {(Object.keys(DIFFICULTIES) as (keyof typeof DIFFICULTIES)[]).map((one) => (
-            <button key={one} className="quiet" aria-pressed={one === difficulty} onClick={() => edit('', (all) => changeSkill(all, id, { difficulty: one === difficulty ? undefined : one }))}>{DIFFICULTIES[one]}</button>
-          ))}
-        </div>
-      </section>
-
       <section aria-label="Learning path" data-glide>
-        <h3>Learning path</h3>
         {line.length > 0 && (
           <div key="views" className="skill-choice" data-glide>
             <button className="quiet" aria-pressed={!shown} onClick={() => setAsLine(false)}>Steps</button>
-            <button className="quiet" aria-pressed={shown} onClick={() => { setOpen(''); setAsLine(true) }}>Timeline</button>
+            <button className="quiet" aria-pressed={shown} onClick={() => { setOpen(false); setAsLine(true) }}>Timeline</button>
           </div>
         )}
         {shown ? (
@@ -140,7 +80,7 @@ export function SkillDetails({ skill, courses, tasks, today, edit, toTasks }: { 
         ) : (
           <PathList key="steps" what="step" list={steps} today={today} change={(how, what = '') => edit(what, (all) => changeList(all, id, 'steps', how))} inTasks={inTasks} toTasks={(step) => toTasks(id, step)} />
         )}
-        {open === 'plan' ? (
+        {open ? (
           <Form key="plan" label="Start and finish" close={close} check={({ elements }) => {
             const [from, to] = ['start', 'finish'].map((name) => elements.namedItem(name) as HTMLInputElement)
             to.setCustomValidity(from.value && to.value && to.value < from.value ? 'This is before the start' : '')
@@ -154,24 +94,25 @@ export function SkillDetails({ skill, courses, tasks, today, edit, toTasks }: { 
             </div>
           </Form>
         ) : (
-          <button key="dates" id="edit-plan" className="skill-row" data-glide onClick={() => setOpen('plan')}>
+          <button key="dates" id="edit-plan" className="skill-row" data-glide onClick={() => setOpen(true)}>
             <span>{start || finish ? [start && `Start ${dayText(start, today)}`, finish && `finish ${dayText(finish, today)}`].filter(Boolean).join(', ') : 'Start and finish'}</span>
           </button>
         )}
       </section>
 
-      <section aria-label="Resources" data-glide>
-        <h3>Resources</h3>
-        {courses.length + links.length > 0 && (
-          <Resources courses={courses} links={links.filter((l) => l !== changed)} more={(link) => <button id={`edit-${link.id}`} className="quiet" aria-label={`Edit ${link.name || link.url}`} title="Edit" onClick={() => setOpen(link.id)}><Icon path={PEN} /></button>} />
-        )}
-        {open === 'link' || changed ? linkForm(changed) : <button key="add" id="edit-link" className="skill-row" data-glide onClick={() => setOpen('link')}>Add a link</button>}
+      <section aria-label="Difficulty" data-glide>
+        <h3>Difficulty</h3>
+        <div className="skill-choice">
+          {(Object.keys(DIFFICULTIES) as (keyof typeof DIFFICULTIES)[]).map((one) => (
+            <button key={one} className="quiet" aria-pressed={one === difficulty} onClick={() => edit('', (all) => changeSkill(all, id, { difficulty: one === difficulty ? undefined : one }))}>{DIFFICULTIES[one]}</button>
+          ))}
+        </div>
       </section>
     </div>
   )
 }
 
-function LinkForm({ link, save, remove, close }: { link?: { name: string; url?: string }; save: (fields: { name: string; url: string }) => void; remove?: () => void; close: () => void }) {
+export function LinkForm({ link, save, remove, close }: { link?: { name: string; url?: string }; save: (fields: { name: string; url: string }) => void; remove?: () => void; close: () => void }) {
   return (
     <Form label={link ? `Edit ${link.name || link.url}` : 'New link'} close={close} save={(data) => save({ name: textIn(data, 'called'), url: addressOf(textIn(data, 'url'))! })} check={({ elements }) => {
       const url = elements.namedItem('url') as HTMLInputElement
@@ -319,7 +260,6 @@ export function Needs({ tree, skills, skill: { id, name }, edit, go }: { tree: S
 export function Directions({ skill: { id, directions = [] }, today, edit }: { skill: Skill; today: string; edit: EditSkills }) {
   const [open, setOpen] = useState('')
   const days = linesOf(directions, today)
-  useEffect(() => document.querySelector<HTMLElement>('.skill-details .skill-row, #new-direction')?.focus({ preventScroll: true }), [])
   return (
     <section className="skill-details" data-glide aria-label="Directions">
       <Moves when={open} />

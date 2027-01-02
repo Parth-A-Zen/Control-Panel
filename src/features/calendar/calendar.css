@@ -197,7 +197,7 @@
 .timeline-body { position: relative; height: calc(var(--hour) * 24); padding-bottom: 0; }
 .column { position: relative; cursor: pointer; }
 .column > i { display: block; pointer-events: none; }
-/* Rounded like the days of the month, and lit as far as today has gone, like the band on Today. */
+/* Rounded like the days of the month, and lit as far as today has gone, like the hours on Home. */
 .hour { height: var(--hour); border: solid transparent; border-width: 1px 0 2px; border-radius: 0.875rem; background: linear-gradient(color-mix(in srgb, var(--lamp) 16%, var(--plate)) var(--spent), var(--plate) 0) padding-box; }
 i.now { position: absolute; left: 0; right: 0.25rem; height: 4px; margin-top: -2px; background: var(--lamp); }
 /* The line goes behind what is on now, so that it never crosses out a title; its end stays in front. */

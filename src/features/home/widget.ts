@@ -5,13 +5,12 @@ import type { Known } from './rules.ts'
 /** What a widget is given: everything saved, and the ways to change it. */
 export type App = {
   state: State
-  /** The day last picked on another page. */
-  day: string
   today: string
   /** Makes a change and offers to undo it. */
   change: (what: string, change: (state: State) => State) => void
   /** Makes a change without that, such as for each letter typed. */
   update: (change: (state: State) => State) => void
+  /** In the calendar. */
   openDay: (day: string) => void
   addTask: () => void
 }

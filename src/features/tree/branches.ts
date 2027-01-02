@@ -66,21 +66,36 @@ export const spreadOf = (origin: TreeData['origin']): Point => {
   return { x: x === 1 ? -a : a, y: y === 0 ? -b : b }
 }
 
-/** Lays out everything visible from one branch. That branch always starts at the edge and has the whole screen. */
-export function layout(tree: Skills, focus: Id, origin: TreeData['origin']): Branch[] {
+/** The space there is to draw in, in drawing units. */
+export type Room = { w: number; h: number }
+export const WHOLE: Room = { w: 1600, h: 900 }
+/** The room in so many pixels: as large as the whole one in another shape, but never so large that what is in it gets too small. */
+export function roomIn(w: number, h: number): Room {
+  const scale = Math.max(0.7, Math.sqrt((w * h) / (WHOLE.w * WHOLE.h)))
+  return { w: w / scale, h: h / scale }
+}
+
+/** Lays out everything visible from one branch. That branch always starts at the edge and has all the room. */
+export function layout(tree: Skills, focus: Id, origin: TreeData['origin'], room = WHOLE): Branch[] {
   const inside = (id: Id): Skill[] => tree.inside.get(id) ?? []
   const { x: ox, y: oy } = originAt(origin)
-  const shape = shapeFor(origin)
+  const { spot: spotIn, base, waist, ...shape } = shapeFor(origin)
+  const fit = (x: number, y: number): Point => ({ x: (x * room.w) / WHOLE.w, y: (y * room.h) / WHOLE.h })
+  const spotAt = (r: number, t: number) => {
+    const { x, y } = spotIn(r, t)
+    return fit(x, y)
+  }
+  const [foot, neck] = [base, waist].map(([x, y]) => fit(x, y))
   const far = focus ? FAR_FROM_BRANCH : FAR_FROM_ROOT
-  const mirror = (p: Point): Point => ({ x: ox === 1 ? 1600 - p.x : p.x, y: oy === 0 ? 900 - p.y : p.y })
-  const shifted = (p: readonly number[], by: number): Point => ({ x: p[0] + shape.spread[0] * by, y: p[1] + shape.spread[1] * by })
+  const mirror = (p: Point): Point => ({ x: ox === 1 ? room.w - p.x : p.x, y: oy === 0 ? room.h - p.y : p.y })
+  const shifted = (p: Point, by: number): Point => ({ x: p.x + shape.spread[0] * by, y: p.y + shape.spread[1] * by })
 
   // Share the width out by how many tips each branch ends in. One with nothing in it is a tip itself.
   const tips = (id: Id, depth: number): number => (depth === LEVELS ? 1 : Math.max(1, inside(id).reduce((n, c) => n + tips(c.id, depth + 1), 0)))
-  const { even, length } = evenly(shape.spot)
+  const { even, length } = evenly(spotAt)
   const all: { skill: Skill; depth: number; spot: Point; up: Point[] }[] = []
   const visit = (skill: Skill | undefined, depth: number, from: number, to: number, off: number, index: number, up: Point[]) => {
-    const spot = shape.spot(far[depth] + off, even((from + to) / 2))
+    const spot = spotAt(far[depth] + off, even((from + to) / 2))
     if (skill) all.push({ skill, depth, spot, up })
     if (depth === LEVELS) return
     const group = inside(skill?.id ?? '')
@@ -113,7 +128,7 @@ export function layout(tree: Skills, focus: Id, origin: TreeData['origin']): Bra
     let spread = [0, 0, 0]
     if (up.length) {
       // Sets off the way its parent was heading, then bends.
-      const [before, parent] = [up[up.length - 2] ?? { x: shape.base[0], y: shape.base[1] }, up[up.length - 1]].map(mirror)
+      const [before, parent] = [up[up.length - 2] ?? foot, up[up.length - 1]].map(mirror)
       const [only] = curve([parent, mirror(spot)], towards(before, parent), 1)
       curves = [[parent, parent, parent, parent], only]
       if (depth === 1) spread = [3, 3, 1.5]
@@ -121,7 +136,7 @@ export function layout(tree: Skills, focus: Id, origin: TreeData['origin']): Bra
       // Comes in from the edge of the screen. From the main root, the boughs lie side by side and make up the trunk.
       const place = focus ? 0 : (boughs.indexOf(skill) - (boughs.length - 1) / 2) * dense
       const straight = { x: shape.heading[0] * (ox === 1 ? -1 : 1), y: shape.heading[1] * (oy === 0 ? -1 : 1) }
-      curves = curve([shifted(shape.base, place * 75), shifted(shape.waist, place * 32), spot].map(mirror), straight, 2)
+      curves = curve([shifted(foot, place * 75), shifted(neck, place * 32), spot].map(mirror), straight, 2)
       spread = focus ? [24, 9, 2] : [15, 6.5, 2]
     }
     const points = [curves[0][0], ...curves.flatMap((c) => c.slice(1))]
@@ -150,8 +165,8 @@ export function layout(tree: Skills, focus: Id, origin: TreeData['origin']): Bra
       const width = (short.length * 0.5 + 1) * unit
       return sides.some((side) => {
         const at = nameAt(side[0], side[1], size(b), width, unit)
-        const box = boxOf(within(b.x + at.x, width), b.y + at.y, width, 1.3 * unit)
-        if (box.top < 0 || box.bottom > 900 || names.some(meets(box)) || among.some(meets(box))) return false
+        const box = boxOf(within(b.x + at.x, width, room.w), b.y + at.y, width, 1.3 * unit)
+        if (box.top < 0 || box.bottom > room.h || names.some(meets(box)) || among.some(meets(box))) return false
         names.push(box)
         b.name = short
         b.shape.splice(SHAPE.side, 2, ...side)
@@ -165,7 +180,7 @@ export function layout(tree: Skills, focus: Id, origin: TreeData['origin']): Bra
 }
 
 /** The middle of a name, so that none of it is off the side. */
-export const within = (x: number, width: number) => Math.min(Math.max(x, width / 2), 1600 - width / 2)
+export const within = (x: number, width: number, all: number) => Math.min(Math.max(x, width / 2), all - width / 2)
 
 /**
  * How large each is, in rems: small enough to stay apart from the nearest. Skills side by side in the same place are alike, and so are all sets and all branches.
